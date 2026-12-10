@@ -1,0 +1,57 @@
+using Microsoft.EntityFrameworkCore;
+using OrgService.Domain;
+
+namespace OrgService.Data;
+
+public class OrgDbContext(DbContextOptions<OrgDbContext> options) : DbContext(options)
+{
+    public DbSet<Department> Departments => Set<Department>();
+    public DbSet<Employee> Employees => Set<Employee>();
+    public DbSet<AppraisalCycle> AppraisalCycles => Set<AppraisalCycle>();
+    public DbSet<CycleEmployeeSnapshot> CycleEmployeeSnapshots => Set<CycleEmployeeSnapshot>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Department>(e =>
+        {
+            e.ToTable("departments");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            e.Property(x => x.Code).HasMaxLength(32).IsRequired();
+            e.HasIndex(x => x.Code).IsUnique();
+        });
+
+        modelBuilder.Entity<Employee>(e =>
+        {
+            e.ToTable("employees");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.EmployeeCode).HasMaxLength(32).IsRequired();
+            e.Property(x => x.FullName).HasMaxLength(150).IsRequired();
+            e.Property(x => x.Email).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Designation).HasMaxLength(120).IsRequired();
+            e.Property(x => x.Role).HasMaxLength(32).IsRequired();
+            e.HasIndex(x => x.EmployeeCode).IsUnique();
+            e.HasIndex(x => x.Email).IsUnique();
+            e.HasOne(x => x.Department).WithMany(d => d.Employees).HasForeignKey(x => x.DepartmentId);
+        });
+
+        modelBuilder.Entity<AppraisalCycle>(e =>
+        {
+            e.ToTable("appraisal_cycles");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(160).IsRequired();
+            e.Property(x => x.FiscalYear).HasMaxLength(32).IsRequired();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+        });
+
+        modelBuilder.Entity<CycleEmployeeSnapshot>(e =>
+        {
+            e.ToTable("cycle_employee_snapshots");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.DepartmentName).HasMaxLength(120).IsRequired();
+            e.Property(x => x.Designation).HasMaxLength(120).IsRequired();
+            e.HasIndex(x => new { x.CycleId, x.EmployeeId }).IsUnique();
+            e.HasOne(x => x.Cycle).WithMany(c => c.Snapshots).HasForeignKey(x => x.CycleId);
+        });
+    }
+}

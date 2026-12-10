@@ -1,0 +1,216 @@
+using System.Net;
+using System.Net.Http.Json;
+using AppraisalService.Contracts;
+using AppraisalService.Data;
+using AppraisalService.Services;
+using Contracts.Events;
+using Contracts.Security;
+using FluentAssertions;
+using MassTransit;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace AppraisalService.Tests;
+
+public class FakeOrgClient : IOrgClient
+{
+    public static readonly Guid CycleId = Guid.Parse("33333333-3333-3333-3333-333333333301");
+    public static readonly Guid EmpId = Guid.Parse("99999999-9999-9999-9999-999999999901");
+    public static readonly Guid OtherEmpId = Guid.Parse("99999999-9999-9999-9999-999999999902");
+    public static readonly Guid L1Id = Guid.Parse("99999999-9999-9999-9999-999999999903");
+    public static readonly Guid UnrelatedL1Id = Guid.Parse("99999999-9999-9999-9999-999999999904");
+    public static readonly Guid HrId = Guid.Parse("99999999-9999-9999-9999-999999999905");
+
+    public Task<OrgUserDto?> GetUserAsync(Guid userId, CancellationToken ct = default)
+    {
+        if (userId == EmpId)
+        {
+            return Task.FromResult<OrgUserDto?>(new OrgUserDto(
+                EmpId, "EMP-T1", "Test Employee", "emp@test.local", "SWE",
+                Guid.NewGuid(), "Engineering", L1Id, "Test Manager", "mgr@test.local", null, "Employee"));
+        }
+        return Task.FromResult<OrgUserDto?>(null);
+    }
+
+    public Task<OrgCycleDto?> GetCycleAsync(Guid cycleId, CancellationToken ct = default) =>
+        Task.FromResult<OrgCycleDto?>(cycleId == CycleId
+            ? new OrgCycleDto(CycleId, "FY 2026-27", "FY 2026-27", "Active", 1, 8)
+            : null);
+
+    public Task<CanManageDto> CanManageAsync(Guid managerId, Guid employeeId, Guid cycleId, CancellationToken ct = default)
+    {
+        if (managerId == L1Id && employeeId == EmpId)
+            return Task.FromResult(new CanManageDto(true, "L1"));
+        return Task.FromResult(new CanManageDto(false, "None"));
+    }
+
+    public Task<List<OrgUserDto>> GetReportingTreeAsync(Guid actorId, Guid cycleId, bool includeAllForHr, CancellationToken ct = default) =>
+        Task.FromResult(new List<OrgUserDto>());
+}
+
+public class RecordingPublishEndpoint : IPublishEndpoint
+{
+    public List<object> Published { get; } = [];
+
+    public ConnectHandle ConnectPublishObserver(IPublishObserver observer) => throw new NotImplementedException();
+
+    public Task Publish<T>(T message, CancellationToken cancellationToken = default) where T : class
+    {
+        Published.Add(message);
+        return Task.CompletedTask;
+    }
+
+    public Task Publish<T>(T message, IPipe<PublishContext<T>> publishPipe, CancellationToken cancellationToken = default) where T : class =>
+        Publish(message, cancellationToken);
+
+    public Task Publish<T>(T message, IPipe<PublishContext> publishPipe, CancellationToken cancellationToken = default) where T : class =>
+        Publish(message, cancellationToken);
+
+    public Task Publish(object message, CancellationToken cancellationToken = default)
+    {
+        Published.Add(message);
+        return Task.CompletedTask;
+    }
+
+    public Task Publish(object message, IPipe<PublishContext> publishPipe, CancellationToken cancellationToken = default) =>
+        Publish(message, cancellationToken);
+
+    public Task Publish(object message, Type messageType, CancellationToken cancellationToken = default) =>
+        Publish(message, cancellationToken);
+
+    public Task Publish(object message, Type messageType, IPipe<PublishContext> publishPipe, CancellationToken cancellationToken = default) =>
+        Publish(message, cancellationToken);
+
+    public Task Publish<T>(object values, CancellationToken cancellationToken = default) where T : class =>
+        Task.CompletedTask;
+
+    public Task Publish<T>(object values, IPipe<PublishContext<T>> publishPipe, CancellationToken cancellationToken = default) where T : class =>
+        Task.CompletedTask;
+
+    public Task Publish<T>(object values, IPipe<PublishContext> publishPipe, CancellationToken cancellationToken = default) where T : class =>
+        Task.CompletedTask;
+}
+
+public class AppraisalApiFactory : WebApplicationFactory<Program>
+{
+    public RecordingPublishEndpoint Bus { get; } = new();
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.ConfigureAppConfiguration((_, cfg) =>
+        {
+            cfg.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["UseInMemoryDb"] = "true",
+                ["UseInMemoryBus"] = "true",
+                ["InternalGateway:Secret"] = "test-secret"
+            });
+        });
+
+        builder.ConfigureServices(services =>
+        {
+            services.RemoveAll<IOrgClient>();
+            services.AddSingleton<IOrgClient, FakeOrgClient>();
+
+            services.RemoveAll<IPublishEndpoint>();
+            services.AddSingleton<IPublishEndpoint>(Bus);
+        });
+    }
+}
+
+public class AppraisalApiIntegrationTests(AppraisalApiFactory factory) : IClassFixture<AppraisalApiFactory>
+{
+    private const string Secret = "test-secret";
+
+    private static HttpRequestMessage Authed(HttpMethod method, string url, Guid userId, string roles, string name = "User")
+    {
+        var req = new HttpRequestMessage(method, url);
+        req.Headers.Add(InternalHeaders.GatewaySecret, Secret);
+        req.Headers.Add(InternalHeaders.UserId, userId.ToString());
+        req.Headers.Add(InternalHeaders.UserRoles, roles);
+        req.Headers.Add(InternalHeaders.UserName, name);
+        return req;
+    }
+
+    [Fact]
+    public async Task RejectsMissingGatewaySecret()
+    {
+        var client = factory.CreateClient();
+        var resp = await client.GetAsync($"/api/appraisals/cycles/{FakeOrgClient.CycleId}/goals/me");
+        resp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task EndToEnd_GoalLifecycle_WeightageGuard_Idor_Audit_And_Events()
+    {
+        var client = factory.CreateClient();
+        var cycleId = FakeOrgClient.CycleId;
+
+        // 1. Save 80% draft -> succeeds
+        var draftReq = Authed(HttpMethod.Put, $"/api/appraisals/cycles/{cycleId}/goals/me", FakeOrgClient.EmpId, AppRoles.Employee);
+        draftReq.Content = JsonContent.Create(new SaveGoalPlanRequest([
+            new KraInput("API Reliability", "Uptime SLA", 80.00m, [new KpiInput("Uptime", "99.95", "%", "Monitor")])
+        ]));
+        var draftResp = await client.SendAsync(draftReq);
+        draftResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // 2. Submit at 80% -> 400 Bad Request
+        var badSubmit = Authed(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/goals/me/submit", FakeOrgClient.EmpId, AppRoles.Employee);
+        var badSubmitResp = await client.SendAsync(badSubmit);
+        badSubmitResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // 3. Save 100% and submit -> succeeds + emits GoalSubmittedEvent
+        var fullReq = Authed(HttpMethod.Put, $"/api/appraisals/cycles/{cycleId}/goals/me", FakeOrgClient.EmpId, AppRoles.Employee);
+        fullReq.Content = JsonContent.Create(new SaveGoalPlanRequest([
+            new KraInput("API Reliability", "Uptime SLA", 60.00m, [new KpiInput("Uptime", "99.95", "%", "Monitor")]),
+            new KraInput("Security", "Zero critical vulns", 40.00m, [new KpiInput("Trivy", "0", "issues", "CI")])
+        ]));
+        (await client.SendAsync(fullReq)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var submitReq = Authed(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/goals/me/submit", FakeOrgClient.EmpId, AppRoles.Employee);
+        var submitResp = await client.SendAsync(submitReq);
+        submitResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var submittedDto = await submitResp.Content.ReadFromJsonAsync<GoalPlanDto>();
+        submittedDto!.Status.Should().Be("Submitted");
+        factory.Bus.Published.Should().ContainItemsAssignableTo<GoalSubmittedEvent>();
+
+        // 4. IDOR Check: Unrelated L1 manager cannot view or review
+        var idorView = Authed(HttpMethod.Get, $"/api/appraisals/cycles/{cycleId}/goals/employee/{FakeOrgClient.EmpId}", FakeOrgClient.UnrelatedL1Id, AppRoles.L1Manager);
+        (await client.SendAsync(idorView)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var idorReview = Authed(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/goals/employee/{FakeOrgClient.EmpId}/review", FakeOrgClient.UnrelatedL1Id, AppRoles.L1Manager);
+        idorReview.Content = JsonContent.Create(new ReviewGoalPlanRequest("Approved", "Sneaky"));
+        (await client.SendAsync(idorReview)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // 5. Self-approval Check: Employee cannot approve own goals even with L1Manager role
+        var selfReview = Authed(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/goals/employee/{FakeOrgClient.EmpId}/review", FakeOrgClient.EmpId, AppRoles.L1Manager);
+        selfReview.Content = JsonContent.Create(new ReviewGoalPlanRequest("Approved", "Self"));
+        (await client.SendAsync(selfReview)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // 6. L1 Manager approves -> Approved + GoalReviewedEvent
+        var approveReq = Authed(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/goals/employee/{FakeOrgClient.EmpId}/review", FakeOrgClient.L1Id, AppRoles.L1Manager, "Niraj");
+        approveReq.Content = JsonContent.Create(new ReviewGoalPlanRequest("Approved", "Looks solid"));
+        var approveResp = await client.SendAsync(approveReq);
+        approveResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await approveResp.Content.ReadFromJsonAsync<GoalPlanDto>())!.Status.Should().Be("Approved");
+
+        // 7. HR Unlocks with mandatory reason -> ChangesRequested + AuditLog + GoalUnlockedEvent
+        var unlockReq = Authed(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/goals/employee/{FakeOrgClient.EmpId}/unlock", FakeOrgClient.HrId, AppRoles.Hr, "Meera");
+        unlockReq.Content = JsonContent.Create(new UnlockGoalPlanRequest("Team OKR priority shifted mid-quarter"));
+        var unlockResp = await client.SendAsync(unlockReq);
+        unlockResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await unlockResp.Content.ReadFromJsonAsync<GoalPlanDto>())!.Status.Should().Be("ChangesRequested");
+        factory.Bus.Published.Should().ContainItemsAssignableTo<GoalUnlockedEvent>();
+
+        // 8. Audit timeline has recorded all actions
+        var timelineReq = Authed(HttpMethod.Get, $"/api/appraisals/cycles/{cycleId}/goals/employee/{FakeOrgClient.EmpId}/timeline", FakeOrgClient.EmpId, AppRoles.Employee);
+        var timelineResp = await client.SendAsync(timelineReq);
+        timelineResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var events = await timelineResp.Content.ReadFromJsonAsync<List<AuditEventDto>>();
+        events!.Select(e => e.Action).Should().Contain(["GoalsDraftSaved", "GoalsSubmitted", "GoalsApproved", "GoalsUnlockedByHr"]);
+    }
+}

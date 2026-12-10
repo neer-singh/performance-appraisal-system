@@ -1,0 +1,40 @@
+using MailKit.Net.Smtp;
+using MailKit.Security;
+using MimeKit;
+
+namespace NotificationService.Services;
+
+public interface IEmailSender
+{
+    Task SendHtmlAsync(string toEmail, string toName, string subject, string htmlBody, CancellationToken ct = default);
+}
+
+public sealed class MailKitEmailSender(IConfiguration configuration, ILogger<MailKitEmailSender> logger) : IEmailSender
+{
+    public async Task SendHtmlAsync(string toEmail, string toName, string subject, string htmlBody, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(toEmail))
+        {
+            logger.LogWarning("Skipping email '{Subject}' because recipient address is empty.", subject);
+            return;
+        }
+
+        var host = configuration["Smtp:Host"] ?? "localhost";
+        var port = configuration.GetValue("Smtp:Port", 1025);
+        var fromEmail = configuration["Smtp:FromEmail"] ?? "appraisals@internal.company.local";
+        var fromName = configuration["Smtp:FromName"] ?? "PeoplePulse Appraisals";
+
+        var message = new MimeMessage();
+        message.From.Add(new MailboxAddress(fromName, fromEmail));
+        message.To.Add(new MailboxAddress(string.IsNullOrWhiteSpace(toName) ? toEmail : toName, toEmail));
+        message.Subject = subject;
+        message.Body = new BodyBuilder { HtmlBody = htmlBody }.ToMessageBody();
+
+        using var client = new SmtpClient();
+        await client.ConnectAsync(host, port, SecureSocketOptions.None, ct);
+        await client.SendAsync(message, ct);
+        await client.DisconnectAsync(true, ct);
+
+        logger.LogInformation("Sent email '{Subject}' to {Recipient}", subject, toEmail);
+    }
+}

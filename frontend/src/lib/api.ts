@@ -1,0 +1,102 @@
+import type {
+  AppraisalCycle,
+  AuditEventDto,
+  DevUserOption,
+  EmployeeProfile,
+  GoalPlanDto,
+  GoalsAnalyticsSummary,
+  KraDto,
+  TeamGoalRowDto,
+} from '../types/api';
+
+let activeDevUserId: string | null = null;
+
+export function setApiDevUserId(userId: string | null) {
+  activeDevUserId = userId;
+}
+
+export class ApiError extends Error {
+  status: number;
+  errors?: string[];
+
+  constructor(message: string, status: number, errors?: string[]) {
+    super(message);
+    this.status = status;
+    this.errors = errors;
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (!headers.has('Content-Type') && init.body) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (activeDevUserId) {
+    headers.set('X-Dev-User-Id', activeDevUserId);
+  }
+
+  const resp = await fetch(path, { ...init, headers });
+  if (!resp.ok) {
+    let message = `Request failed (${resp.status})`;
+    let errors: string[] | undefined;
+    try {
+      const payload = await resp.json();
+      if (payload?.error) message = payload.error;
+      else if (payload?.title) message = payload.title;
+      if (Array.isArray(payload?.errors)) errors = payload.errors;
+    } catch {
+      // ignore non-JSON error
+    }
+    throw new ApiError(message, resp.status, errors);
+  }
+
+  if (resp.status === 204) {
+    return undefined as T;
+  }
+  return resp.json() as Promise<T>;
+}
+
+export const api = {
+  getDevUsers: () => request<DevUserOption[]>('/api/org/dev-users'),
+  getMe: () => request<EmployeeProfile>('/api/org/me'),
+  getCycles: () => request<AppraisalCycle[]>('/api/org/cycles'),
+  createCycle: (payload: {
+    name: string;
+    fiscalYear: string;
+    goalSettingStart: string;
+    goalSettingEnd: string;
+    minKras: number;
+    maxKras: number;
+  }) => request<AppraisalCycle>('/api/org/cycles', { method: 'POST', body: JSON.stringify(payload) }),
+  activateCycle: (cycleId: string) =>
+    request<AppraisalCycle>(`/api/org/cycles/${cycleId}/activate`, { method: 'POST' }),
+
+  getMyGoals: (cycleId: string) => request<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/me`),
+  saveMyGoals: (cycleId: string, kras: KraDto[]) =>
+    request<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/me`, {
+      method: 'PUT',
+      body: JSON.stringify({ kras }),
+    }),
+  submitMyGoals: (cycleId: string) =>
+    request<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/me/submit`, { method: 'POST' }),
+
+  getTeamGoals: (cycleId: string) =>
+    request<TeamGoalRowDto[]>(`/api/appraisals/cycles/${cycleId}/goals/team`),
+  getEmployeeGoals: (cycleId: string, empId: string) =>
+    request<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/employee/${empId}`),
+  getEmployeeTimeline: (cycleId: string, empId: string) =>
+    request<AuditEventDto[]>(`/api/appraisals/cycles/${cycleId}/goals/employee/${empId}/timeline`),
+  reviewEmployeeGoals: (cycleId: string, empId: string, decision: 'Approved' | 'ChangesRequested', comment?: string) =>
+    request<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/employee/${empId}/review`, {
+      method: 'POST',
+      body: JSON.stringify({ decision, comment: comment || null }),
+    }),
+  unlockEmployeeGoals: (cycleId: string, empId: string, reason: string) =>
+    request<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/employee/${empId}/unlock`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+
+  getGoalsAnalytics: (cycleId: string) =>
+    request<GoalsAnalyticsSummary>(`/api/analytics/goals-summary?cycleId=${encodeURIComponent(cycleId)}`),
+};
