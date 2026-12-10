@@ -50,8 +50,9 @@ var authBuilder = builder.Services.AddAuthentication(options =>
 })
 .AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, options =>
 {
+    var audience = builder.Configuration["Authentication:Audience"];
     options.Authority = builder.Configuration["Authentication:Authority"];
-    options.Audience = builder.Configuration["Authentication:Audience"];
+    options.Audience = audience;
     options.RequireHttpsMetadata = builder.Configuration.GetValue<bool>("Authentication:RequireHttpsMetadata", true);
     var validIssuers = builder.Configuration.GetSection("Authentication:ValidIssuers").Get<string[]>();
     options.TokenValidationParameters = new TokenValidationParameters
@@ -59,6 +60,7 @@ var authBuilder = builder.Services.AddAuthentication(options =>
         ValidateIssuer = true,
         ValidIssuers = validIssuers is { Length: > 0 } ? validIssuers : null,
         ValidateAudience = true,
+        ValidAudiences = string.IsNullOrWhiteSpace(audience) ? null : [audience, $"api://{audience}"],
         RoleClaimType = ClaimTypes.Role,
         NameClaimType = "sub"
     };

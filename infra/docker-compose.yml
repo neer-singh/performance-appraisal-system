@@ -148,6 +148,7 @@ services:
       Authentication__RequireHttpsMetadata: ${OIDC_REQUIRE_HTTPS:-false}
       SsoPolicy__AllowedEmailDomains__0: ${SSO_PRIMARY_DOMAIN:-andortech.com}
       SsoPolicy__AllowedEmailDomains__1: ${SSO_SECONDARY_DOMAIN:-andotech.com}
+      SsoPolicy__AllowedTenantIds__0: ${ENTRA_TENANT_ID:-}
       ReverseProxy__Clusters__org-cluster__Destinations__primary__Address: http://org-service:8080
       ReverseProxy__Clusters__appraisal-cluster__Destinations__primary__Address: http://appraisal-service:8080
       ReverseProxy__Clusters__analytics-cluster__Destinations__primary__Address: http://analytics-service:8000
@@ -158,6 +159,12 @@ services:
     build:
       context: ../frontend
       dockerfile: Dockerfile
+      args:
+        VITE_SSO_PROVIDER: ${VITE_SSO_PROVIDER:-keycloak}
+        VITE_ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
+        VITE_OIDC_CLIENT_ID: ${VITE_OIDC_CLIENT_ID:-appraisal-web}
+        VITE_OIDC_AUTHORITY: ${VITE_OIDC_AUTHORITY:-http://localhost:8080/realms/appraisal}
+        VITE_AUTH_MODE: ${VITE_AUTH_MODE:-dev}
     container_name: pas-frontend
     depends_on:
       - api-gateway

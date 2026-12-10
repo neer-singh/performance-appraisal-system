@@ -14,6 +14,11 @@ public sealed class CompanyDomainMiddleware(
     IConfiguration configuration,
     ILogger<CompanyDomainMiddleware> logger)
 {
+    private readonly string[] _allowedTenantIds =
+        (configuration.GetSection("SsoPolicy").Get<CompanyDomainPolicy>()?.AllowedTenantIds ?? [])
+        .Where(t => !string.IsNullOrWhiteSpace(t))
+        .ToArray();
+
     private readonly CompanyDomainPolicy _policy =
         configuration.GetSection("SsoPolicy").Get<CompanyDomainPolicy>() ?? new CompanyDomainPolicy();
 
@@ -33,7 +38,7 @@ public sealed class CompanyDomainMiddleware(
         var hostedDomain = context.User.FindFirstValue("hd");
         var tenantId = context.User.FindFirstValue("tid");
 
-        if (!IsAllowedCompanyUser(email, hostedDomain, _policy.AllowedEmailDomains, tenantId, _policy.AllowedTenantIds))
+        if (!IsAllowedCompanyUser(email, hostedDomain, _policy.AllowedEmailDomains, tenantId, _allowedTenantIds))
         {
             logger.LogWarning(
                 "Blocked non-company user login attempt. Email={Email}, HostedDomain={HostedDomain}, TenantId={TenantId}",
