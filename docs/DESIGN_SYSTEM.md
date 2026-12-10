@@ -1,6 +1,9 @@
-# Design System — Corporate HR SaaS UI
+# Design System — AndorTech PeoplePulse (Corporate HR SaaS)
 
-**Design Philosophy:** Calm, high-trust, executive clarity inspired by Lattice, Linear, and Stripe Dashboard. Warm neutral canvas, crisp borders, high-contrast typography, semantic status pills, and zero visual clutter.
+**Brand Alignment:** Derived directly from the official **AndorTech** vector logo (`frontend/public/andortech-logo.svg`):
+- **AndorTech Crimson Mark:** `#E9292D` / `#F7212C` (`red-600` `#DC2626` for accessible WCAG AA white-text buttons)
+- **AndorTech Ink Charcoal:** `#242021` (primary brand mark paired with `#0F172A` Slate 900 UI ink)
+- **Canvas & Surfaces:** Calm executive neutrals (`#F8FAFC` canvas, `#FFFFFF` cards, `1px #E2E8F0` borders)
 
 ---
 
@@ -15,11 +18,12 @@
 | `--text-primary` | `#0F172A` (Slate 900) | Headings, primary metrics, body |
 | `--text-secondary` | `#475569` (Slate 600) | Descriptions, table sub-labels |
 | `--text-muted` | `#64748B` (Slate 500) | Timestamps, helper text |
-| `--brand-primary` | `#2563EB` (Blue 600) | Primary CTAs, active nav, focus rings |
-| `--brand-hover` | `#1D4ED8` (Blue 700) | Primary button hover |
-| `--brand-soft` | `#EFF6FF` (Blue 50) | Active nav pill background, info banners |
+| `--brand-primary` | `#DC2626` (Red 600, derived from `#E9292D`) | Primary CTAs, active nav accent, focus rings |
+| `--brand-hover` | `#B91C1C` (Red 700) | Primary button hover |
+| `--brand-soft` | `#FEF2F2` (Red 50) | Active sidebar pill background |
+| `--brand-ink` | `#242021` | Official AndorTech wordmark charcoal |
 
-### Semantic Status Colors & Pills
+### Semantic Status Colors & Pills (Kept Distinct from Brand Red)
 
 | Status | Pill Bg | Pill Text | Border | Meaning |
 |---|---|---|---|---|
@@ -33,38 +37,26 @@
 
 ## 2. Typography & Spacing
 
-- **Font Family:** `Inter, system-ui, -apple-system, sans-serif` (UI) + `JetBrains Mono, monospace` (numeric weightages, percentages, employee codes — `tabular-nums` enabled).
-- **Scale:**
-  - Page Title: `24px / 1.5rem`, `font-semibold`, `-0.02em`
-  - Section Title: `18px / 1.125rem`, `font-semibold`
-  - Card Title: `15px / 0.9375rem`, `font-medium`
-  - Body / Table Cell: `14px / 0.875rem`, `leading-5`
-  - Caption / Label: `12px / 0.75rem`, `font-medium`
-- **Spacing Scale:** 4px base grid (`4, 8, 12, 16, 24, 32px`). Cards use `p-5` (`20px`) or `p-6` (`24px`), `rounded-xl`, `border border-slate-200`, subtle `shadow-xs`.
+- **Font Family:** `Inter, system-ui, -apple-system, sans-serif` (UI) + `JetBrains Mono, monospace` (`tabular-nums` for weightages, percentages, employee codes).
+- **Scale:** Page Title `20–24px semibold`, Section `16–18px semibold`, Card `15px medium`, Body `14px`, Caption `12px`.
+- **Spacing Scale:** `4px` base grid (`4, 8, 12, 16, 20, 24, 32px`), `rounded-xl` cards, `1px` crisp borders.
 
 ---
 
-## 3. Layout Grid & Shell
+## 3. Full Responsive Breakpoints & Adaptive Patterns
 
-- **Left Sidebar (`240px` fixed on `lg+`, collapsible drawer on mobile):**
-  - Brand header ("PeoplePulse" / Internal Appraisal)
-  - Role-aware navigation groups:
-    - *Workspace:* My Goals, Self-Appraisal *(Phase 2)*, 360° Feedback *(Phase 3)*
-    - *Leadership:* Team Goals *(L1/L2)*, Calibration *(Phase 3)*, PIPs *(Phase 4)*
-    - *HR Operations:* Cycles & Governance *(HR)*, Goal Analytics *(HR/Manager)*
-- **Top Bar (`64px` height):**
-  - Active Cycle Pill (`FY 2026-27 Annual Appraisal • Active`)
-  - Current Role Badge (`Employee` / `L1 Manager` / `L2 Manager` / `HR Admin`)
-  - **Dev Mode Persona Switcher** (clearly badged `DEV MODE` — lets QA switch between Employee, L1, L2, HR without re-login)
+| Breakpoint | Width | Layout Behavior |
+|---|---|---|
+| **Mobile (`base`)** | `< 768px` (e.g., `375px–430px`) | Top bar with hamburger drawer menu; stacked cycle & persona controls; single-column KPI cards; card-based list view replaces dense tables (`md:hidden`); full-width action buttons & bottom/full drawers |
+| **Tablet (`md`)** | `768px – 1023px` | Collapsible drawer navigation; 2-column KPI summary grid; full horizontal data tables; 2-column KRA/KPI editor |
+| **Desktop (`lg+`)** | `>= 1024px` (`1280px–1440px`) | Fixed `256px` left sidebar with AndorTech logo; 4-column executive KPI grid; 2-column Apache ECharts grid; `576px` slide-over review/timeline drawer |
 
 ---
 
 ## 4. Standard Component States & Accessibility (WCAG 2.1 AA)
 
-- **Empty State:** Centered icon + concise explanation + single primary CTA (e.g., *"No KRAs added yet. Start with 3–5 focused outcomes totaling 100% weightage."* + `+ Add First KRA`).
-- **Loading State:** Skeleton cards/rows matching exact layout dimensions (no jarring layout shifts).
-- **Error State:** Accessible `role="alert"` inline banner with actionable retry button and preserved user input.
-- **Weightage Guard Bar (Sticky):** Always visible above or below KRA list:
-  - `< 100%` or `> 100%`: Amber/Red progress bar + exact delta (`85.00% / 100% — Add 15.00% to submit`) + Submit button disabled with tooltip.
-  - `== 100.00%`: Emerald bar + `100.00% Ready to Submit` + Submit button enabled.
-- **Keyboard & Focus:** All modals/drawers trap focus, support `Escape` close, and enforce `focus-visible:ring-2 focus-visible:ring-blue-600`.
+- **Empty State:** Centered icon + concise explanation + single primary CTA (`+ Add First KRA`).
+- **Loading State:** Dimension-matched skeleton cards.
+- **Error State:** `role="alert"` inline banner with actionable guidance.
+- **Sticky Weightage Bar:** Amber `< 100%`, Crimson `> 100%`, Emerald `== 100.00%` (Submit button locked until `100.00%`).
+- **Touch & Focus:** `min-h-[38px]` interactive controls on mobile, `Escape` closes drawers/modals, `focus-visible:ring-2 focus-visible:ring-red-600`.

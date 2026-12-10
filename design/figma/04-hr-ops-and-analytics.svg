@@ -7,7 +7,7 @@
   <!-- Executive KPI Row -->
   <rect x="296" y="132" width="260" height="86" rx="12" fill="#FFFFFF" stroke="#E2E8F0"/>
   <text x="316" y="158" font-family="Inter, sans-serif" font-size="12" fill="#64748B">Goal Completion Rate</text>
-  <text x="316" y="198" font-family="Inter, sans-serif" font-size="26" font-weight="700" fill="#2563EB">66.7%</text>
+  <text x="316" y="198" font-family="Inter, sans-serif" font-size="26" font-weight="700" fill="#DC2626">66.7%</text>
 
   <rect x="576" y="132" width="260" height="86" rx="12" fill="#FFFFFF" stroke="#E2E8F0"/>
   <text x="596" y="158" font-family="Inter, sans-serif" font-size="12" fill="#64748B">Submitted / Approved</text>

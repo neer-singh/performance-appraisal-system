@@ -2,11 +2,11 @@
   <rect width="1440" height="960" fill="#F8FAFC"/>
   <!-- Sidebar -->
   <rect x="0" y="0" width="256" height="960" fill="#FFFFFF" stroke="#E2E8F0"/>
-  <rect x="20" y="16" width="32" height="32" rx="8" fill="#2563EB"/>
-  <text x="64" y="34" font-family="Inter, sans-serif" font-size="14" font-weight="600" fill="#0F172A">PeoplePulse</text>
-  <text x="64" y="48" font-family="Inter, sans-serif" font-size="11" fill="#64748B">Andotech Talent</text>
-  <rect x="12" y="96" width="232" height="38" rx="8" fill="#EFF6FF"/>
-  <text x="28" y="120" font-family="Inter, sans-serif" font-size="13" font-weight="600" fill="#1D4ED8">My Goals (KRA/KPI)</text>
+  <rect x="20" y="16" width="32" height="32" rx="8" fill="#DC2626"/>
+  <text x="64" y="34" font-family="Inter, sans-serif" font-size="14" font-weight="600" fill="#242021">AndorTech</text>
+  <text x="64" y="48" font-family="Inter, sans-serif" font-size="11" fill="#64748B">PeoplePulse Talent</text>
+  <rect x="12" y="96" width="232" height="38" rx="8" fill="#FEF2F2"/>
+  <text x="28" y="120" font-family="Inter, sans-serif" font-size="13" font-weight="600" fill="#B91C1C">My Goals (KRA/KPI)</text>
   <text x="28" y="160" font-family="Inter, sans-serif" font-size="13" fill="#475569">Team Goals</text>
   <text x="28" y="196" font-family="Inter, sans-serif" font-size="13" fill="#475569">HR Cycle &amp; Unlock</text>
   <text x="28" y="232" font-family="Inter, sans-serif" font-size="13" fill="#475569">Goal Analytics</text>
@@ -15,8 +15,8 @@
   <rect x="256" y="0" width="1184" height="64" fill="#FFFFFF" stroke="#E2E8F0"/>
   <rect x="288" y="16" width="270" height="32" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
   <text x="304" y="36" font-family="Inter, sans-serif" font-size="12" font-weight="500" fill="#0F172A">FY 2026-27 Annual Appraisal (Active)</text>
-  <rect x="572" y="20" width="108" height="24" rx="12" fill="#EFF6FF" stroke="#BFDBFE"/>
-  <text x="626" y="36" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="500" fill="#1D4ED8">Role: Employee</text>
+  <rect x="572" y="20" width="108" height="24" rx="12" fill="#FEF2F2" stroke="#FECACA"/>
+  <text x="626" y="36" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="500" fill="#B91C1C">Role: Employee</text>
 
   <!-- Page Header -->
   <text x="296" y="108" font-family="Inter, sans-serif" font-size="22" font-weight="600" fill="#0F172A">My Goals (KRA / KPI)</text>
@@ -33,7 +33,7 @@
   <text x="1022" y="183" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="500" fill="#334155">+ Add KRA</text>
   <rect x="1086" y="160" width="112" height="36" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
   <text x="1142" y="183" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="500" fill="#334155">Save Draft</text>
-  <rect x="1210" y="160" width="166" height="36" rx="8" fill="#2563EB"/>
+  <rect x="1210" y="160" width="166" height="36" rx="8" fill="#DC2626"/>
   <text x="1293" y="183" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#FFFFFF">Submit for Approval</text>
 
   <!-- KRA Card 1 -->

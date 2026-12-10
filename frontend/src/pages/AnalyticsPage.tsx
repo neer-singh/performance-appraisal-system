@@ -110,10 +110,10 @@ export function AnalyticsPage() {
       </div>
 
       {/* Executive KPI Cards */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="text-xs font-medium text-slate-500">Goal Completion Rate</div>
-          <div className="mt-1 text-2xl font-semibold text-blue-600 tabular-nums">{data.completionRatePct}%</div>
+          <div className="mt-1 text-2xl font-semibold text-red-600 tabular-nums">{data.completionRatePct}%</div>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="text-xs font-medium text-slate-500">Submitted / Approved</div>

@@ -82,7 +82,7 @@ function KpiRows({
           <button
             type="button"
             onClick={() => append({ metricName: '', targetValue: '', unit: '%', measurementMethod: '' })}
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50"
+            className="inline-flex min-h-[34px] items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50"
           >
             <Plus className="h-3.5 w-3.5" /> Add KPI
           </button>
@@ -313,8 +313,8 @@ export function MyGoalsEditor({
 
       {/* Sticky 100% Weightage Progress Bar */}
       <div className="sticky top-16 z-20 rounded-xl border border-slate-200 bg-white/95 p-4 shadow-sm backdrop-blur">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="min-w-[240px] flex-1">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between text-xs font-medium">
               <span className="text-slate-600">Total KRA Weightage Allocation</span>
               <span
@@ -347,7 +347,7 @@ export function MyGoalsEditor({
           </div>
 
           {canEdit && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
               <button
                 type="button"
                 onClick={() =>
@@ -358,7 +358,7 @@ export function MyGoalsEditor({
                     kpis: [{ metricName: '', targetValue: '', unit: '%', measurementMethod: '' }],
                   })
                 }
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
                 <Plus className="h-3.5 w-3.5" /> Add KRA
               </button>
@@ -367,7 +367,7 @@ export function MyGoalsEditor({
                 type="button"
                 onClick={handleSaveOnly}
                 disabled={isSaving || isSubmitting}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
               >
                 <Save className="h-3.5 w-3.5" /> {isSaving ? 'Saving...' : 'Save Draft'}
               </button>
@@ -376,7 +376,7 @@ export function MyGoalsEditor({
                 type="button"
                 onClick={() => setConfirmOpen(true)}
                 disabled={!isWeightage100 || isSaving || isSubmitting}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                className="col-span-2 inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-slate-300 sm:col-span-1"
               >
                 <Send className="h-3.5 w-3.5" />
                 {isSubmitting ? 'Submitting...' : 'Submit for Approval'}
@@ -392,7 +392,7 @@ export function MyGoalsEditor({
       {/* Empty State or KRA Cards */}
       {kraFields.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-blue-600">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-600">
             <Target className="h-6 w-6" />
           </div>
           <h3 className="mt-4 text-base font-semibold text-slate-900">Start setting your cycle goals</h3>
@@ -410,7 +410,7 @@ export function MyGoalsEditor({
                   kpis: [{ metricName: '', targetValue: '', unit: '%', measurementMethod: '' }],
                 })
               }
-              className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+              className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
             >
               <Plus className="h-4 w-4" /> Add First KRA
             </button>
@@ -522,7 +522,7 @@ export function MyGoalsEditor({
             <button
               type="button"
               onClick={handleConfirmSubmit}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+              className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
             >
               Confirm &amp; Submit
             </button>

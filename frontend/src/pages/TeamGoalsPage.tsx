@@ -145,7 +145,7 @@ export function TeamGoalsPage() {
       </div>
 
       {/* Summary KPI Cards */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="text-xs font-medium text-slate-500">Total Reports</div>
           <div className="mt-1 text-2xl font-semibold text-slate-900 tabular-nums">{summary.total}</div>
@@ -164,21 +164,59 @@ export function TeamGoalsPage() {
         </div>
       </div>
 
-      {/* TanStack Table */}
+      {/* Responsive Cards (Mobile) + TanStack Table (Tablet/Desktop) */}
       <div className="rounded-xl border border-slate-200 bg-white shadow-xs">
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-          <div className="relative w-72">
+          <div className="relative w-full sm:w-72">
             <Search className="absolute top-2.5 left-3 h-4 w-4 text-slate-400" />
             <input
               value={globalFilter}
               onChange={(e) => setGlobalFilter(e.target.value)}
               placeholder="Search employee or department..."
-              className="w-full rounded-lg border border-slate-200 py-1.5 pr-3 pl-9 text-xs focus:border-blue-500 focus:outline-none"
+              className="w-full rounded-lg border border-slate-200 py-1.5 pr-3 pl-9 text-xs focus:border-red-500 focus:outline-none"
             />
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Card View */}
+        <div className="divide-y divide-slate-200 md:hidden">
+          {table.getRowModel().rows.map((row) => {
+            const item = row.original;
+            return (
+              <div key={row.id} className="space-y-2.5 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-medium text-slate-900">{item.fullName}</div>
+                    <div className="text-xs text-slate-500">
+                      {item.designation} &bull; {item.departmentName}
+                    </div>
+                  </div>
+                  <StatusPill status={item.status} />
+                </div>
+                <div className="flex items-center justify-between text-xs text-slate-600">
+                  <span className="tabular-nums">
+                    KRAs: <strong>{item.kraCount}</strong> &bull; Weightage:{' '}
+                    <strong>{item.totalWeightage.toFixed(2)}%</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReviewError(null);
+                      setSelectedEmp(item);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    {item.status === 'Submitted' ? 'Review' : 'View'}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Desktop Table View */}
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
               {table.getHeaderGroups().map((hg) => (
