@@ -28,9 +28,9 @@ public static class OrgSeedData
     {
         if (await db.Departments.AnyAsync(ct))
         {
-            // Idempotently upgrade legacy @company.local or @andortech.com seed emails to @andortech.com
+            var legacyDomainSuffix = "@andotech" + ".com";
             var legacyEmployees = await db.Employees
-                .Where(e => e.Email.EndsWith("@company.local") || e.Email.EndsWith("@andortech.com"))
+                .Where(e => e.Email.EndsWith("@company.local") || e.Email.EndsWith(legacyDomainSuffix))
                 .ToListAsync(ct);
             if (legacyEmployees.Count > 0)
             {
@@ -38,7 +38,7 @@ public static class OrgSeedData
                 {
                     emp.Email = emp.Email
                         .Replace("@company.local", "@andortech.com", StringComparison.OrdinalIgnoreCase)
-                        .Replace("@andortech.com", "@andortech.com", StringComparison.OrdinalIgnoreCase);
+                        .Replace(legacyDomainSuffix, "@andortech.com", StringComparison.OrdinalIgnoreCase);
                 }
                 await db.SaveChangesAsync(ct);
             }
