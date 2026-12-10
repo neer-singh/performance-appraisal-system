@@ -171,7 +171,8 @@ export function AdminPortalPage() {
     setEmail('');
     setDesignation('');
     setDepartmentId(departments[0]?.id ?? '');
-    setL1ManagerId('');
+    const defaultMgr = users.find((u) => u.isActive !== false && u.role === 'Manager') ?? users.find((u) => u.role === 'Admin');
+    setL1ManagerId(defaultMgr?.id ?? '');
     setRole('Employee');
     setAddUserOpen(true);
   };
@@ -604,7 +605,14 @@ export function AdminPortalPage() {
               <label className="text-xs font-medium text-slate-700">Role</label>
               <select
                 value={role}
-                onChange={(e) => setRole(e.target.value as UserRole)}
+                onChange={(e) => {
+                  const nextRole = e.target.value as UserRole;
+                  setRole(nextRole);
+                  if (nextRole === 'Employee' && !l1ManagerId) {
+                    const fallbackMgr = managerCandidates.find((m) => m.role === 'Manager') ?? managerCandidates[0];
+                    if (fallbackMgr) setL1ManagerId(fallbackMgr.id);
+                  }
+                }}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
                 <option value="Employee">Employee</option>
@@ -627,13 +635,21 @@ export function AdminPortalPage() {
               </select>
             </div>
             <div>
-              <label className="text-xs font-medium text-slate-700">Reports To (Manager)</label>
+              <label className="text-xs font-medium text-slate-700">
+                Reports To (Manager){role === 'Employee' ? ' *' : ''}
+              </label>
               <select
                 value={l1ManagerId}
                 onChange={(e) => setL1ManagerId(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
-                <option value="">None (Top Level)</option>
+                {role !== 'Employee' ? (
+                  <option value="">None (Top Level)</option>
+                ) : (
+                  <option value="" disabled>
+                    Select a manager...
+                  </option>
+                )}
                 {managerCandidates.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.fullName} ({m.role})
@@ -642,6 +658,12 @@ export function AdminPortalPage() {
               </select>
             </div>
           </div>
+
+          <p className="text-[11px] text-slate-500">
+            {role === 'Employee'
+              ? 'Required: Every Employee must be assigned to a Manager. Employees cannot view Manager or peer data.'
+              : 'Optional: A Manager can report to another Manager (superior sees subtree only; peer managers stay isolated).'}
+          </p>
 
           {errorMsg && <p className="text-xs text-red-600">{errorMsg}</p>}
 
@@ -661,6 +683,7 @@ export function AdminPortalPage() {
                 !email.trim() ||
                 !designation.trim() ||
                 !departmentId ||
+                (role === 'Employee' && !l1ManagerId) ||
                 createUserMutation.isPending
               }
               onClick={() => createUserMutation.mutate()}
@@ -704,7 +727,14 @@ export function AdminPortalPage() {
               <label className="text-xs font-medium text-slate-700">Role</label>
               <select
                 value={role}
-                onChange={(e) => setRole(e.target.value as UserRole)}
+                onChange={(e) => {
+                  const nextRole = e.target.value as UserRole;
+                  setRole(nextRole);
+                  if (nextRole === 'Employee' && !l1ManagerId) {
+                    const fallbackMgr = managerCandidates.find((m) => m.role === 'Manager') ?? managerCandidates[0];
+                    if (fallbackMgr) setL1ManagerId(fallbackMgr.id);
+                  }
+                }}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
                 <option value="Employee">Employee</option>
@@ -727,13 +757,21 @@ export function AdminPortalPage() {
               </select>
             </div>
             <div>
-              <label className="text-xs font-medium text-slate-700">Reports To (L1 Manager)</label>
+              <label className="text-xs font-medium text-slate-700">
+                Reports To (L1 Manager){role === 'Employee' ? ' *' : ''}
+              </label>
               <select
                 value={l1ManagerId}
                 onChange={(e) => setL1ManagerId(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
-                <option value="">None (Top Level)</option>
+                {role !== 'Employee' ? (
+                  <option value="">None (Top Level)</option>
+                ) : (
+                  <option value="" disabled>
+                    Select a manager...
+                  </option>
+                )}
                 {managerCandidates.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.fullName} ({m.role})
@@ -742,6 +780,12 @@ export function AdminPortalPage() {
               </select>
             </div>
           </div>
+
+          <p className="text-[11px] text-slate-500">
+            {role === 'Employee'
+              ? 'Required: Every Employee must have a Manager.'
+              : 'Optional: Superior Managers see their reporting chain; peer Managers cannot view each other.'}
+          </p>
 
           <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
             <input
@@ -765,7 +809,12 @@ export function AdminPortalPage() {
             </button>
             <button
               type="button"
-              disabled={!fullName.trim() || !designation.trim() || updateUserMutation.isPending}
+              disabled={
+                !fullName.trim() ||
+                !designation.trim() ||
+                (role === 'Employee' && !l1ManagerId) ||
+                updateUserMutation.isPending
+              }
               onClick={() => updateUserMutation.mutate()}
               className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:bg-slate-300"
             >

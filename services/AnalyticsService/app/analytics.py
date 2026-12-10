@@ -166,12 +166,22 @@ def fetch_and_compute_goals_summary(
             else:
                 cur.execute(
                     """
-                    SELECT "EmployeeId"::text, "DepartmentName", "L1ManagerId"::text, "L2ManagerId"::text
-                    FROM cycle_employee_snapshots
-                    WHERE "CycleId"::text = %s
-                      AND ("L1ManagerId"::text = %s OR "L2ManagerId"::text = %s)
+                    WITH RECURSIVE reporting_tree AS (
+                        SELECT "EmployeeId"::text AS emp_id, "DepartmentName", "L1ManagerId"::text AS l1_id, "L2ManagerId"::text AS l2_id
+                        FROM cycle_employee_snapshots
+                        WHERE "CycleId"::text = %s
+                          AND ("L1ManagerId"::text = %s OR "L2ManagerId"::text = %s)
+                        UNION
+                        SELECT s."EmployeeId"::text, s."DepartmentName", s."L1ManagerId"::text, s."L2ManagerId"::text
+                        FROM cycle_employee_snapshots s
+                        INNER JOIN reporting_tree rt ON s."L1ManagerId"::text = rt.emp_id
+                        WHERE s."CycleId"::text = %s
+                          AND s."EmployeeId"::text <> %s
+                    )
+                    SELECT emp_id, "DepartmentName", l1_id, l2_id
+                    FROM reporting_tree
                     """,
-                    (cycle_id, actor_id, actor_id),
+                    (cycle_id, actor_id, actor_id, cycle_id, actor_id),
                 )
             snapshots = [
                 {

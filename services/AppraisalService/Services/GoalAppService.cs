@@ -25,13 +25,20 @@ public sealed class GoalAppService(
         CancellationToken ct = default)
     {
         var isAdmin = actorRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase);
+        var isManager = actorRoles.Contains(AppRoles.Manager, StringComparer.OrdinalIgnoreCase);
         if (targetEmployeeId != actorId && !isAdmin)
         {
+            if (!isManager)
+            {
+                return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden,
+                    Error: "Employees cannot view manager or peer goal plans.");
+            }
+
             var canManage = await orgClient.CanManageAsync(actorId, targetEmployeeId, cycleId, ct);
             if (!canManage.CanManage)
             {
                 return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden,
-                    Error: "You are not authorized to view this employee's goals.");
+                    Error: "You are not authorized to view another manager's or unrelated team's goals.");
             }
         }
 
@@ -490,8 +497,12 @@ public sealed class GoalAppService(
         CancellationToken ct = default)
     {
         var isAdmin = actorRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase);
+        var isManager = actorRoles.Contains(AppRoles.Manager, StringComparer.OrdinalIgnoreCase);
         if (targetEmployeeId != actorId && !isAdmin)
         {
+            if (!isManager)
+                return new ServiceResult<List<AuditEventDto>>(false, StatusCodes.Status403Forbidden, Error: "Employees cannot view manager or peer timelines.");
+
             var canManage = await orgClient.CanManageAsync(actorId, targetEmployeeId, cycleId, ct);
             if (!canManage.CanManage)
                 return new ServiceResult<List<AuditEventDto>>(false, StatusCodes.Status403Forbidden, Error: "Access denied.");

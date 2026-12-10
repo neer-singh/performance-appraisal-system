@@ -181,7 +181,13 @@ public class AppraisalApiIntegrationTests(AppraisalApiFactory factory) : IClassF
         submittedDto!.Status.Should().Be("Submitted");
         factory.Bus.Published.Should().ContainItemsAssignableTo<GoalSubmittedEvent>();
 
-        // 4. IDOR Check: Unrelated Manager cannot view or review
+        // 4. IDOR Check: Employee cannot view Manager or Team; Unrelated Manager cannot view or review
+        var empViewMgr = Authed(HttpMethod.Get, $"/api/appraisals/cycles/{cycleId}/goals/employee/{FakeOrgClient.L1Id}", FakeOrgClient.EmpId, AppRoles.Employee);
+        (await client.SendAsync(empViewMgr)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var empViewTeam = Authed(HttpMethod.Get, $"/api/appraisals/cycles/{cycleId}/goals/team", FakeOrgClient.EmpId, AppRoles.Employee);
+        (await client.SendAsync(empViewTeam)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
         var idorView = Authed(HttpMethod.Get, $"/api/appraisals/cycles/{cycleId}/goals/employee/{FakeOrgClient.EmpId}", FakeOrgClient.UnrelatedL1Id, AppRoles.Manager);
         (await client.SendAsync(idorView)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 

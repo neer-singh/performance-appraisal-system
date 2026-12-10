@@ -57,6 +57,9 @@ flowchart LR
 
 ### Authorization (3 Roles + Recursive Hierarchy ABAC)
 
+- **Mandatory Manager Assignment:** Every `Employee` MUST have an assigned `L1ManagerId` (must be a `Manager` or `Admin`; an `Employee` cannot be assigned as a manager).
+- **Strict Subtree & Isolation Rule:** Employees can never see Manager or peer data. Managers see direct and skip-level reports in their own reporting chain (including subordinate Managers who report to them), while peer/unrelated Managers and upward Managers remain strictly isolated (`403 Forbidden`).
+
 | Action | Employee | Manager (incl. Manager-under-Manager) | Admin |
 |---|---|---|---|
 | Read/Edit Own `Draft` or `ChangesRequested` Goals | Allow | Allow (own) | Allow (own) |

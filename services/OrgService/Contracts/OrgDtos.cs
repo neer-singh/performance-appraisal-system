@@ -51,6 +51,10 @@ public class CreateUserValidator : AbstractValidator<CreateUserRequest>
         RuleFor(x => x.Designation).NotEmpty().MaximumLength(120);
         RuleFor(x => x.Role).Must(r => r is AppRoles.Admin or AppRoles.Manager or AppRoles.Employee)
             .WithMessage("Role must be Admin, Manager, or Employee.");
+        RuleFor(x => x.L1ManagerId)
+            .NotNull()
+            .When(x => string.Equals(x.Role, AppRoles.Employee, StringComparison.OrdinalIgnoreCase))
+            .WithMessage("Every Employee must have an assigned Manager.");
     }
 }
 
@@ -62,6 +66,10 @@ public class UpdateUserValidator : AbstractValidator<UpdateUserRequest>
         RuleFor(x => x.Designation).NotEmpty().MaximumLength(120);
         RuleFor(x => x.Role).Must(r => r is AppRoles.Admin or AppRoles.Manager or AppRoles.Employee)
             .WithMessage("Role must be Admin, Manager, or Employee.");
+        RuleFor(x => x.L1ManagerId)
+            .NotNull()
+            .When(x => string.Equals(x.Role, AppRoles.Employee, StringComparison.OrdinalIgnoreCase))
+            .WithMessage("Every Employee must have an assigned Manager.");
     }
 }
 

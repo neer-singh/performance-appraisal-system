@@ -65,6 +65,16 @@ public class OrgApiIntegrationTests(OrgApiFactory factory) : IClassFixture<OrgAp
         var l2Resp = await (await client.SendAsync(l2Req)).Content.ReadFromJsonAsync<CanManageResponse>();
         l2Resp!.CanManage.Should().BeTrue();
         l2Resp.Relationship.Should().Be("L2");
+
+        // Subordinate Manager (Kavita) CANNOT manage superior Manager (Niraj), and Employee CANNOT manage anyone
+        var upwardReq = WithHeaders(HttpMethod.Get,
+            $"/internal/reporting/can-manage/{OrgSeedData.MgrKavitaId}/{OrgSeedData.MgrNirajId}?cycleId={OrgSeedData.ActiveCycleId}",
+            OrgSeedData.MgrKavitaId, AppRoles.Manager);
+        var upwardResp = await (await client.SendAsync(upwardReq)).Content.ReadFromJsonAsync<CanManageResponse>();
+        upwardResp!.CanManage.Should().BeFalse();
+
+        var empTreeReq = WithHeaders(HttpMethod.Get, "/api/org/team", OrgSeedData.EmpAaravId, AppRoles.Employee);
+        (await client.SendAsync(empTreeReq)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Fact]
@@ -76,6 +86,15 @@ public class OrgApiIntegrationTests(OrgApiFactory factory) : IClassFixture<OrgAp
         var empReq = WithHeaders(HttpMethod.Post, "/api/org/cycles", OrgSeedData.EmpAaravId, AppRoles.Employee);
         empReq.Content = JsonContent.Create(new CreateCycleRequest("Unauthorized Cycle", "FY27", new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 30)));
         (await client.SendAsync(empReq)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // Employee without L1ManagerId must be rejected; Employee cannot be assigned as another user's manager
+        var noMgrReq = WithHeaders(HttpMethod.Post, "/api/org/admin/users", OrgSeedData.AdminPrangyaId, AppRoles.Admin);
+        noMgrReq.Content = JsonContent.Create(new CreateUserRequest("EMP-099", "Orphan User", "orphan@andortech.com", "QA", OrgSeedData.DeptEngId, null, AppRoles.Employee));
+        (await client.SendAsync(noMgrReq)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var empAsMgrReq = WithHeaders(HttpMethod.Post, "/api/org/admin/users", OrgSeedData.AdminPrangyaId, AppRoles.Admin);
+        empAsMgrReq.Content = JsonContent.Create(new CreateUserRequest("EMP-098", "Bad Hierarchy", "bad@andortech.com", "QA", OrgSeedData.DeptEngId, OrgSeedData.EmpAaravId, AppRoles.Employee));
+        (await client.SendAsync(empAsMgrReq)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         // Admin creates and activates cycle -> snapshots 5+ active users
         var adminCreate = WithHeaders(HttpMethod.Post, "/api/org/cycles", OrgSeedData.AdminPrangyaId, AppRoles.Admin);

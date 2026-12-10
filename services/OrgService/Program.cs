@@ -254,7 +254,13 @@ app.MapPost("/api/org/admin/users", async (
     {
         var l1 = await db.Employees.FirstOrDefaultAsync(e => e.Id == request.L1ManagerId.Value && e.IsActive, ct);
         if (l1 is null) return Results.BadRequest(new { error = "Selected manager not found." });
+        if (string.Equals(l1.Role, AppRoles.Employee, StringComparison.OrdinalIgnoreCase))
+            return Results.BadRequest(new { error = "An Employee cannot be assigned as a Manager." });
         l2ManagerId = l1.L1ManagerId;
+    }
+    else if (string.Equals(request.Role, AppRoles.Employee, StringComparison.OrdinalIgnoreCase))
+    {
+        return Results.BadRequest(new { error = "Every Employee must have an assigned Manager." });
     }
 
     var emp = new Employee
@@ -322,9 +328,22 @@ app.MapPut("/api/org/admin/users/{id:guid}", async (
     var allEmployees = await db.Employees.ToListAsync(ct);
     var empMap = allEmployees.ToDictionary(e => e.Id);
 
-    // Prevent circular reporting loop (cannot assign a subordinate as one's manager)
+    if (string.Equals(request.Role, AppRoles.Employee, StringComparison.OrdinalIgnoreCase))
+    {
+        if (!request.L1ManagerId.HasValue)
+            return Results.BadRequest(new { error = "Every Employee must have an assigned Manager." });
+        if (allEmployees.Any(e => e.L1ManagerId == id && e.IsActive))
+            return Results.BadRequest(new { error = "Reassign direct reports before changing a Manager to Employee." });
+    }
+
+    // Validate manager role + prevent circular reporting loop
     if (request.L1ManagerId.HasValue)
     {
+        if (!empMap.TryGetValue(request.L1ManagerId.Value, out var selectedMgr) || !selectedMgr.IsActive)
+            return Results.BadRequest(new { error = "Selected manager not found." });
+        if (string.Equals(selectedMgr.Role, AppRoles.Employee, StringComparison.OrdinalIgnoreCase))
+            return Results.BadRequest(new { error = "An Employee cannot be assigned as a Manager." });
+
         var cursor = request.L1ManagerId;
         var visited = new HashSet<Guid> { id };
         while (cursor.HasValue)
@@ -400,6 +419,12 @@ app.MapGet("/api/org/team", async (Guid? cycleId, HttpContext ctx, OrgDbContext 
     var employees = await db.Employees.Include(e => e.Department).Where(e => e.IsActive).ToListAsync(ct);
     var empLookup = employees.ToDictionary(e => e.Id);
 
+    if (!includeAllForAdmin &&
+        (!empLookup.TryGetValue(managerId, out var actor) || string.Equals(actor.Role, AppRoles.Employee, StringComparison.OrdinalIgnoreCase)))
+    {
+        return Results.Ok(new List<EmployeeSummaryDto>());
+    }
+
     Dictionary<Guid, (Guid? L1, Guid? L2)> hierarchyMap;
     if (targetCycleId.HasValue)
     {
@@ -449,6 +474,12 @@ app.MapGet("/internal/reporting/can-manage/{managerId:guid}/{employeeId:guid}", 
     CancellationToken ct) =>
 {
     var employees = await db.Employees.Where(e => e.IsActive).ToListAsync(ct);
+    var actor = employees.FirstOrDefault(e => e.Id == managerId);
+    if (actor is null || string.Equals(actor.Role, AppRoles.Employee, StringComparison.OrdinalIgnoreCase))
+    {
+        return Results.Ok(new CanManageResponse(false, "None"));
+    }
+
     Dictionary<Guid, (Guid? L1, Guid? L2)> map;
 
     if (cycleId.HasValue)
@@ -476,6 +507,12 @@ app.MapGet("/internal/reporting/tree/{managerId:guid}", async (
 {
     var employees = await db.Employees.Include(e => e.Department).Where(e => e.IsActive).ToListAsync(ct);
     var empLookup = employees.ToDictionary(e => e.Id);
+
+    if (!includeAllForAdmin &&
+        (!empLookup.TryGetValue(managerId, out var actor) || string.Equals(actor.Role, AppRoles.Employee, StringComparison.OrdinalIgnoreCase)))
+    {
+        return Results.Ok(new List<EmployeeSummaryDto>());
+    }
 
     Dictionary<Guid, (Guid? L1, Guid? L2)> map;
     Dictionary<Guid, CycleEmployeeSnapshot>? snapLookup = null;
