@@ -1,9 +1,11 @@
-# Design System — AndorTech PeoplePulse v2 (Obsidian-Rail & Tactile Bento)
+# Design System — AndorTech PeoplePulse (`shadcn/ui` + Obsidian-Rail & Tactile Bento)
 
-## Aesthetic Direction: Obsidian-Rail + Precision Bento UI (Mercury / Linear / Attio Inspired)
-- **NO Glassmorphism / NO Blurry Frost / NO Generic Pink M3 Tints:** Replaces flat boxes and blurry transparency with **architectural contrast** — a sleek dark **Obsidian Charcoal navigation rail (`#18181B`)** paired with a crisp **Platinum Alabaster workspace (`#F4F5F7`)** and **Tactile Elevated White Bento Cards (`#FFFFFF`)**.
-- **Soft Tactile Micro-Depth (Modernized Neumorphic Touches):** Recessed `#ECEEF2` segmented tab wells and weightage tracks with crisp `#FFFFFF` raised active pills (`0 2px 6px rgba(15,23,42,0.08)`), clean `1px solid #E4E4E7` borders, and `16px` card radii.
-- **Official AndorTech Brand Logo (`andortech-logo.svg`):** Displayed inside a crisp white pill header in the dark Obsidian sidebar (or light header bar on mobile): **exact overlapping two-tone right-triangle mark** (top crimson `#E9292D` + bottom charcoal `#242021`) next to the bold geometric `#F7212C` **AndorTech** wordmark, paired with `PEOPLEPULSE` subtitle.
+## Core Architecture: Commercial HR SaaS Built Fast on `shadcn/ui`
+- **Popular React Library Foundation (`shadcn/ui` + Tailwind CSS + Lucide Icons + TanStack Table + Apache ECharts):** Every view uses standard, composable **`shadcn/ui`** primitives (`Card`, `Badge`, `Button`, `Tabs`, `Table`, `Sheet`, `Select`, `Progress`, `Input`, `Textarea`) with minimal custom CSS overrides — enabling fast React delivery while preserving our signature Obsidian-Rail + Bento visual identity.
+- **NO Glassmorphism / NO Blurry Frost / NO Generic Pink M3 Tints:** Architectural contrast between a sleek **Obsidian Charcoal navigation rail (`#18181B`)**, crisp **Platinum Stone canvas (`#F4F5F7`)**, and clean **`shadcn/ui` white Bento cards (`#FFFFFF`, `1px solid #E4E4E7`, `16px` radius)**.
+- **Commercial SaaS Navigation & Module Naming:**
+  - `OKRs & Goals` | `Team Alignment` | `People & Cycles` | `Self-Review` | `Manager Reviews` | `360° Feedback` | `Calibration & 9-Box` | `Compensation & Promos` | `Growth Plans (PIP)` | `People Analytics`
+- **Official AndorTech Brand Logo (`andortech-logo.svg`):** Crisp white rounded pill in Desktop sidebar (`#18181B` header + `26x26px` white icon box on Mobile) featuring the overlapping crimson `#E9292D` + charcoal `#242021` right triangle + bold crimson `AndorTech` + `PEOPLEPULSE`.
 
 ## Color Tokens
 - **Navigation Sidebar (Obsidian Charcoal):** `#18181B` (`hover: #27272A`, active nav pill: `#27272A` with `3px` left `#E9292D` crimson indicator bar + `#FFFFFF` text)
