@@ -141,7 +141,7 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
       <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
         <div className="flex h-16 items-center justify-between border-b border-slate-200 px-5">
           <div className="flex flex-col">
-            <img src="/andortech-logo.svg" alt="AndorTech" className="h-5 w-auto object-contain" />
+            <img src="/andortech-logo.png" alt="AndorTech" className="h-4 w-auto max-w-full object-contain object-left" />
             <div className="mt-1 text-[10px] font-medium tracking-wide text-slate-500 uppercase">
               PeoplePulse Appraisals
             </div>
@@ -160,7 +160,7 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
           <aside className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col bg-white shadow-2xl">
             <div className="flex h-16 items-center justify-between border-b border-slate-200 px-5">
               <div className="flex flex-col">
-                <img src="/andortech-logo.svg" alt="AndorTech" className="h-5 w-auto object-contain" />
+                <img src="/andortech-logo.png" alt="AndorTech" className="h-4 w-auto max-w-full object-contain object-left" />
                 <span className="mt-1 text-[10px] font-medium tracking-wide text-slate-500 uppercase">
                   PeoplePulse Appraisals
                 </span>
@@ -193,9 +193,9 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
             </button>
 
             <img
-              src="/andortech-logo.svg"
+              src="/andortech-logo.png"
               alt="AndorTech"
-              className="h-4 w-auto object-contain lg:hidden"
+              className="h-3.5 w-auto max-w-[140px] object-contain lg:hidden"
             />
 
             <div className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs">
