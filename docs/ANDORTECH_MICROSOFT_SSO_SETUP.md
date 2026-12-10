@@ -1,8 +1,12 @@
-# AndorTech Microsoft 365 Business Basic SSO Setup Guide
+# AndorTech Microsoft Entra ID P1 SSO Setup Guide
 
-**Good news:** **Microsoft 365 Business Basic** includes **Microsoft Entra ID Free** at **$0 extra cost**, supporting unlimited single-tenant OIDC/OAuth 2.0 SSO for internal company apps.
+**Confirmed License:** AndorTech has **Microsoft Entra ID P1** active (**$0 extra cost** for this app).
 
-When configured as **Single Tenant ("Accounts in this organizational directory only")**, Microsoft Entra ID automatically blocks personal `@gmail.com` / `@outlook.com` accounts and gives AndorTech employees **seamless passwordless sign-in** if they are already signed into Microsoft 365 / Edge / Windows.
+Because you have **Microsoft Entra ID P1**, you get:
+- Unlimited **Single-Tenant OIDC SSO** (`@andortech.com` only, seamless passwordless M365 login)
+- **Group-Based App Role Assignment** (bind Entra Security Groups directly to `HR`, `L2Manager`, `L1Manager`, `Employee`)
+- **Conditional Access Policies** (require MFA for HR/Directors or restrict access by location/device)
+- **Automated SCIM Provisioning** (optional for future employee sync)
 
 ---
 

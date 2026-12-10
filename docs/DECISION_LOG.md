@@ -46,8 +46,8 @@ Every decision below is documented with its rationale, trade-offs, and **reversi
 - **Trade-off:** Must remain strictly disabled in staging/production (enforced in code: throws on startup if `DevAuth:Enabled` in Production).
 - **Reversibility:** Disable via `DevAuth__Enabled=false` env var.
 
-### ADR-008: Zero-Cost AndorTech-Only SSO via Microsoft 365 Business Basic (Entra ID Free)
-- **Decision:** Standardize on **Microsoft Entra ID Free Single-Tenant OIDC PKCE** (included at `$0` extra cost with AndorTech's existing Microsoft 365 Business Basic license), enforced by `CompanyDomainMiddleware` (`@andortech.com` email domain + optional `tid` tenant allowlist), with Keycloak retained as local dev/self-hosted OIDC fallback.
-- **Rationale:** Delivers seamless passwordless Microsoft 365 sign-in for ~200 `@andortech.com` employees while Microsoft itself blocks external/personal accounts at the tenant boundary.
-- **Trade-off:** Conditional Access and automated SCIM sync are not included on Entra ID Free (not required for ~200 employees; `OrgService` manages internal reporting trees).
+### ADR-008: Zero-Cost AndorTech-Only SSO via Existing Microsoft Entra ID P1
+- **Decision:** Standardize on **Microsoft Entra ID P1 Single-Tenant OIDC PKCE** (confirmed already licensed by AndorTech — `$0` incremental cost), enforced by `CompanyDomainMiddleware` (`@andortech.com` email domain + `tid` tenant allowlist), with Keycloak retained as local dev/self-hosted OIDC fallback.
+- **Rationale:** Delivers seamless passwordless Microsoft 365 sign-in for ~200 `@andortech.com` employees, blocks external/personal accounts at the Microsoft tenant boundary, and unlocks Entra ID P1 **Conditional Access (MFA for HR/L2)** and **Group-Based Role Assignment** at no extra charge.
+- **Trade-off:** Requires one 5-minute App Registration in `entra.microsoft.com`.
 - **Reversibility:** Toggle `VITE_SSO_PROVIDER=keycloak` and `OIDC_AUTHORITY` to switch to self-hosted Keycloak or any OIDC IdP at any time.
