@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900">
+  <rect width="1440" height="900" fill="#F8FAFC"/>
+  <rect x="0" y="0" width="256" height="900" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <rect x="256" y="0" width="1184" height="64" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <text x="296" y="108" font-family="Inter, sans-serif" font-size="22" font-weight="600" fill="#0F172A">Team Goals &amp; Reviews (L1 Manager)</text>
+
+  <!-- Summary KPI Cards -->
+  <rect x="296" y="132" width="140" height="84" rx="12" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <text x="314" y="158" font-family="Inter, sans-serif" font-size="12" fill="#64748B">Total Reports</text>
+  <text x="314" y="196" font-family="Inter, sans-serif" font-size="24" font-weight="700" fill="#0F172A">4</text>
+
+  <rect x="452" y="132" width="150" height="84" rx="12" fill="#EFF6FF" stroke="#BFDBFE"/>
+  <text x="470" y="158" font-family="Inter, sans-serif" font-size="12" fill="#1D4ED8">Pending Review</text>
+  <text x="470" y="196" font-family="Inter, sans-serif" font-size="24" font-weight="700" fill="#1D4ED8">1</text>
+
+  <rect x="618" y="132" width="160" height="84" rx="12" fill="#FFFBEB" stroke="#FDE68A"/>
+  <text x="636" y="158" font-family="Inter, sans-serif" font-size="12" fill="#B45309">Changes Requested</text>
+  <text x="636" y="196" font-family="Inter, sans-serif" font-size="24" font-weight="700" fill="#B45309">1</text>
+
+  <rect x="794" y="132" width="140" height="84" rx="12" fill="#ECFDF5" stroke="#A7F3D0"/>
+  <text x="812" y="158" font-family="Inter, sans-serif" font-size="12" fill="#047857">Approved</text>
+  <text x="812" y="196" font-family="Inter, sans-serif" font-size="24" font-weight="700" fill="#047857">1</text>
+
+  <!-- Table -->
+  <rect x="296" y="236" width="638" height="460" rx="12" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <rect x="296" y="236" width="638" height="44" rx="12" fill="#F8FAFC"/>
+  <text x="316" y="264" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#64748B">EMPLOYEE</text>
+  <text x="530" y="264" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#64748B">WEIGHTAGE</text>
+  <text x="660" y="264" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#64748B">STATUS</text>
+
+  <text x="316" y="314" font-family="Inter, sans-serif" font-size="13" font-weight="600" fill="#0F172A">Aarav Mehta</text>
+  <text x="530" y="314" font-family="JetBrains Mono, monospace" font-size="12" fill="#0F172A">100.00%</text>
+  <rect x="656" y="296" width="84" height="24" rx="12" fill="#EFF6FF"/>
+  <text x="698" y="312" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#1D4ED8">Submitted</text>
+
+  <text x="316" y="370" font-family="Inter, sans-serif" font-size="13" font-weight="600" fill="#0F172A">Priya Nair</text>
+  <text x="530" y="370" font-family="JetBrains Mono, monospace" font-size="12" fill="#0F172A">100.00%</text>
+  <rect x="656" y="352" width="84" height="24" rx="12" fill="#ECFDF5"/>
+  <text x="698" y="368" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#047857">Approved</text>
+
+  <!-- Slide-over Review Drawer -->
+  <rect x="960" y="64" width="480" height="836" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="992" y="106" font-family="Inter, sans-serif" font-size="16" font-weight="600" fill="#0F172A">Aarav Mehta — Goal Plan</text>
+  <text x="992" y="126" font-family="Inter, sans-serif" font-size="12" fill="#64748B">Senior Backend Engineer • Engineering</text>
+  <rect x="992" y="152" width="416" height="58" rx="10" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <rect x="1142" y="165" width="136" height="32" rx="8" fill="#FFFBEB" stroke="#FDE68A"/>
+  <text x="1210" y="185" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#B45309">Request Changes</text>
+  <rect x="1288" y="165" width="104" height="32" rx="8" fill="#059669"/>
+  <text x="1340" y="185" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#FFFFFF">Approve All</text>
+</svg>

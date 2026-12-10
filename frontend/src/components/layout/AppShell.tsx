@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   ClipboardCheck,
   ShieldCheck,
-  Sparkles,
   Target,
   Users,
 } from 'lucide-react';
@@ -20,7 +19,16 @@ interface AppShellProps {
 }
 
 export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
-  const { currentUser, devUsers, selectedUserId, switchDevUser, activeCycle, cycles, selectCycleId } = useAuth();
+  const {
+    currentUser,
+    devUsers,
+    selectedUserId,
+    switchDevUser,
+    activeCycle,
+    cycles,
+    selectCycleId,
+    openSsoScreen,
+  } = useAuth();
 
   const role = currentUser?.role ?? 'Employee';
   const isManager = role === 'L1Manager' || role === 'L2Manager';
@@ -42,13 +50,12 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
     <div className="flex min-h-screen bg-slate-50 text-slate-900">
       {/* Left Sidebar */}
       <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
-        <div className="flex h-16 items-center gap-2.5 border-b border-slate-200 px-5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white">
-            <Sparkles className="h-4 w-4" />
-          </div>
-          <div>
-            <div className="text-sm font-semibold tracking-tight text-slate-900">PeoplePulse</div>
-            <div className="text-[11px] text-slate-500">Performance &amp; Talent</div>
+        <div className="flex h-16 items-center justify-between border-b border-slate-200 px-5">
+          <div className="flex flex-col">
+            <img src="/andortech-logo.svg" alt="AndorTech" className="h-5 w-auto object-contain" />
+            <div className="mt-1 text-[10px] font-medium tracking-wide text-slate-500 uppercase">
+              PeoplePulse Appraisals
+            </div>
           </div>
         </div>
 
@@ -167,6 +174,13 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
                 </select>
               </div>
             )}
+            <button
+              type="button"
+              onClick={openSsoScreen}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+            >
+              Andotech SSO
+            </button>
           </div>
         </header>
 

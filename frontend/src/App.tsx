@@ -6,6 +6,7 @@ import { MyGoalsPage } from './pages/MyGoalsPage';
 import { TeamGoalsPage } from './pages/TeamGoalsPage';
 import { HrOperationsPage } from './pages/HrOperationsPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
+import { SsoLoginPage } from './pages/SsoLoginPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -17,7 +18,7 @@ const queryClient = new QueryClient({
 });
 
 function MainRouter() {
-  const { currentUser } = useAuth();
+  const { currentUser, showSsoGate, domainError, devUsers, enterDevMode, signOutSso } = useAuth();
   const [activeTab, setActiveTab] = useState<NavTab>('my-goals');
 
   useEffect(() => {
@@ -28,6 +29,17 @@ function MainRouter() {
       setActiveTab('team-goals');
     }
   }, [currentUser?.role, activeTab]);
+
+  if (showSsoGate) {
+    return (
+      <SsoLoginPage
+        domainError={domainError}
+        onClearError={signOutSso}
+        onUseDevMode={enterDevMode}
+        devModeAvailable={devUsers.length > 0}
+      />
+    );
+  }
 
   return (
     <AppShell activeTab={activeTab} onSelectTab={setActiveTab}>

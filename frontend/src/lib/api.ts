@@ -10,19 +10,26 @@ import type {
 } from '../types/api';
 
 let activeDevUserId: string | null = null;
+let activeBearerToken: string | null = null;
 
 export function setApiDevUserId(userId: string | null) {
   activeDevUserId = userId;
 }
 
+export function setApiBearerToken(token: string | null) {
+  activeBearerToken = token;
+}
+
 export class ApiError extends Error {
   status: number;
+  code?: string;
   errors?: string[];
 
-  constructor(message: string, status: number, errors?: string[]) {
+  constructor(message: string, status: number, errors?: string[], code?: string) {
     super(message);
     this.status = status;
     this.errors = errors;
+    this.code = code;
   }
 }
 
@@ -31,23 +38,27 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!headers.has('Content-Type') && init.body) {
     headers.set('Content-Type', 'application/json');
   }
-  if (activeDevUserId) {
+  if (activeBearerToken) {
+    headers.set('Authorization', `Bearer ${activeBearerToken}`);
+  } else if (activeDevUserId) {
     headers.set('X-Dev-User-Id', activeDevUserId);
   }
 
   const resp = await fetch(path, { ...init, headers });
   if (!resp.ok) {
     let message = `Request failed (${resp.status})`;
+    let code: string | undefined;
     let errors: string[] | undefined;
     try {
       const payload = await resp.json();
       if (payload?.error) message = payload.error;
       else if (payload?.title) message = payload.title;
+      if (payload?.code) code = payload.code;
       if (Array.isArray(payload?.errors)) errors = payload.errors;
     } catch {
       // ignore non-JSON error
     }
-    throw new ApiError(message, resp.status, errors);
+    throw new ApiError(message, resp.status, errors, code);
   }
 
   if (resp.status === 204) {

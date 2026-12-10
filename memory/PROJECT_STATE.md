@@ -10,16 +10,16 @@
 
 | Role | Name | Code | Email | GUID |
 |---|---|---|---|---|
-| `HR` | Meera Krishnan | `EMP-001` | `meera.hr@company.local` | `22222222-2222-2222-2222-222222222201` |
-| `L2Manager` | Prangya Mishra | `EMP-002` | `prangya.director@company.local` | `22222222-2222-2222-2222-222222222202` |
-| `L1Manager` (Eng) | Niraj Singh | `EMP-003` | `niraj.l1@company.local` | `22222222-2222-2222-2222-222222222203` |
-| `L1Manager` (Prod) | Kavita Rao | `EMP-004` | `kavita.l1@company.local` | `22222222-2222-2222-2222-222222222204` |
-| `Employee` (Eng) | Aarav Mehta (`Submitted`) | `EMP-005` | `aarav.mehta@company.local` | `22222222-2222-2222-2222-222222222205` |
-| `Employee` (Eng) | Priya Nair (`Approved`) | `EMP-006` | `priya.nair@company.local` | `22222222-2222-2222-2222-222222222206` |
-| `Employee` (Eng) | Rohan Kulkarni (`Draft 80%`) | `EMP-007` | `rohan.kulkarni@company.local` | `22222222-2222-2222-2222-222222222207` |
-| `Employee` (Eng) | Vikram Desai (`ChangesRequested`) | `EMP-008` | `vikram.desai@company.local` | `22222222-2222-2222-2222-222222222208` |
-| `Employee` (Prod) | Sneha Iyer (`NotStarted`) | `EMP-009` | `sneha.iyer@company.local` | `22222222-2222-2222-2222-222222222209` |
-| `Employee` (Prod) | Ananya Sharma (`NotStarted`) | `EMP-010` | `ananya.sharma@company.local` | `22222222-2222-2222-2222-222222222210` |
+| `HR` | Meera Krishnan | `EMP-001` | `meera.hr@andortech.com` | `22222222-2222-2222-2222-222222222201` |
+| `L2Manager` | Prangya Mishra | `EMP-002` | `prangya.director@andortech.com` | `22222222-2222-2222-2222-222222222202` |
+| `L1Manager` (Eng) | Niraj Singh | `EMP-003` | `niraj.l1@andortech.com` | `22222222-2222-2222-2222-222222222203` |
+| `L1Manager` (Prod) | Kavita Rao | `EMP-004` | `kavita.l1@andortech.com` | `22222222-2222-2222-2222-222222222204` |
+| `Employee` (Eng) | Aarav Mehta (`Submitted`) | `EMP-005` | `aarav.mehta@andortech.com` | `22222222-2222-2222-2222-222222222205` |
+| `Employee` (Eng) | Priya Nair (`Approved`) | `EMP-006` | `priya.nair@andortech.com` | `22222222-2222-2222-2222-222222222206` |
+| `Employee` (Eng) | Rohan Kulkarni (`Draft 80%`) | `EMP-007` | `rohan.kulkarni@andortech.com` | `22222222-2222-2222-2222-222222222207` |
+| `Employee` (Eng) | Vikram Desai (`ChangesRequested`) | `EMP-008` | `vikram.desai@andortech.com` | `22222222-2222-2222-2222-222222222208` |
+| `Employee` (Prod) | Sneha Iyer (`NotStarted`) | `EMP-009` | `sneha.iyer@andortech.com` | `22222222-2222-2222-2222-222222222209` |
+| `Employee` (Prod) | Ananya Sharma (`NotStarted`) | `EMP-010` | `ananya.sharma@andortech.com` | `22222222-2222-2222-2222-222222222210` |
 
 - **Active Cycle (`FY 2026-27 Annual Appraisal`):** `33333333-3333-3333-3333-333333333301`
 

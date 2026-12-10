@@ -60,6 +60,33 @@ var authBuilder = builder.Services.AddAuthentication(options =>
         RoleClaimType = ClaimTypes.Role,
         NameClaimType = "sub"
     };
+    options.Events = new JwtBearerEvents
+    {
+        OnTokenValidated = ctx =>
+        {
+            // Map Keycloak realm_access / resource_access roles or standard roles into ClaimTypes.Role
+            if (ctx.Principal?.Identity is ClaimsIdentity identity)
+            {
+                var realmAccess = ctx.Principal.FindFirst("realm_access")?.Value;
+                if (!string.IsNullOrWhiteSpace(realmAccess))
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(realmAccess);
+                    if (doc.RootElement.TryGetProperty("roles", out var rolesEl) && rolesEl.ValueKind == System.Text.Json.JsonValueKind.Array)
+                    {
+                        foreach (var r in rolesEl.EnumerateArray())
+                        {
+                            var roleName = r.GetString();
+                            if (!string.IsNullOrWhiteSpace(roleName) && !identity.HasClaim(ClaimTypes.Role, roleName))
+                            {
+                                identity.AddClaim(new Claim(ClaimTypes.Role, roleName));
+                            }
+                        }
+                    }
+                }
+            }
+            return Task.CompletedTask;
+        }
+    };
 });
 
 if (devAuthEnabled)
@@ -159,6 +186,7 @@ app.Use(async (ctx, next) =>
 });
 
 app.UseAuthentication();
+app.UseMiddleware<CompanyDomainMiddleware>();
 app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "ApiGateway", devAuthEnabled }));

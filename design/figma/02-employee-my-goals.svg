@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="960" viewBox="0 0 1440 960">
+  <rect width="1440" height="960" fill="#F8FAFC"/>
+  <!-- Sidebar -->
+  <rect x="0" y="0" width="256" height="960" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <rect x="20" y="16" width="32" height="32" rx="8" fill="#2563EB"/>
+  <text x="64" y="34" font-family="Inter, sans-serif" font-size="14" font-weight="600" fill="#0F172A">PeoplePulse</text>
+  <text x="64" y="48" font-family="Inter, sans-serif" font-size="11" fill="#64748B">Andotech Talent</text>
+  <rect x="12" y="96" width="232" height="38" rx="8" fill="#EFF6FF"/>
+  <text x="28" y="120" font-family="Inter, sans-serif" font-size="13" font-weight="600" fill="#1D4ED8">My Goals (KRA/KPI)</text>
+  <text x="28" y="160" font-family="Inter, sans-serif" font-size="13" fill="#475569">Team Goals</text>
+  <text x="28" y="196" font-family="Inter, sans-serif" font-size="13" fill="#475569">HR Cycle &amp; Unlock</text>
+  <text x="28" y="232" font-family="Inter, sans-serif" font-size="13" fill="#475569">Goal Analytics</text>
+
+  <!-- Top Bar -->
+  <rect x="256" y="0" width="1184" height="64" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <rect x="288" y="16" width="270" height="32" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="304" y="36" font-family="Inter, sans-serif" font-size="12" font-weight="500" fill="#0F172A">FY 2026-27 Annual Appraisal (Active)</text>
+  <rect x="572" y="20" width="108" height="24" rx="12" fill="#EFF6FF" stroke="#BFDBFE"/>
+  <text x="626" y="36" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="500" fill="#1D4ED8">Role: Employee</text>
+
+  <!-- Page Header -->
+  <text x="296" y="108" font-family="Inter, sans-serif" font-size="22" font-weight="600" fill="#0F172A">My Goals (KRA / KPI)</text>
+  <rect x="515" y="88" width="90" height="24" rx="12" fill="#ECFDF5" stroke="#A7F3D0"/>
+  <text x="560" y="104" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#047857">100% Valid</text>
+
+  <!-- Sticky Weightage Bar -->
+  <rect x="296" y="132" width="1104" height="92" rx="12" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <text x="320" y="160" font-family="Inter, sans-serif" font-size="12" font-weight="500" fill="#475569">Total KRA Weightage Allocation</text>
+  <text x="860" y="160" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700" fill="#047857">100.00% / 100.00%</text>
+  <rect x="320" y="172" width="590" height="10" rx="5" fill="#10B981"/>
+  <text x="320" y="204" font-family="Inter, sans-serif" font-size="12" fill="#64748B">Weightage is balanced at 100.00% and ready for manager approval.</text>
+  <rect x="970" y="160" width="104" height="36" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="1022" y="183" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="500" fill="#334155">+ Add KRA</text>
+  <rect x="1086" y="160" width="112" height="36" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="1142" y="183" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="500" fill="#334155">Save Draft</text>
+  <rect x="1210" y="160" width="166" height="36" rx="8" fill="#2563EB"/>
+  <text x="1293" y="183" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#FFFFFF">Submit for Approval</text>
+
+  <!-- KRA Card 1 -->
+  <rect x="296" y="244" width="1104" height="270" rx="12" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <text x="320" y="278" font-family="Inter, sans-serif" font-size="15" font-weight="600" fill="#0F172A">1. API Platform Reliability &amp; Latency</text>
+  <rect x="1274" y="258" width="96" height="32" rx="8" fill="#F1F5F9"/>
+  <text x="1322" y="279" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700" fill="#0F172A">40.00%</text>
+  <rect x="320" y="302" width="1056" height="184" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="336" y="326" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#475569">MEASURABLE KPIS (2)</text>
+  <rect x="336" y="340" width="1024" height="54" rx="8" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <text x="352" y="372" font-family="Inter, sans-serif" font-size="12" font-weight="500" fill="#0F172A">API Availability SLA</text>
+  <text x="720" y="372" font-family="JetBrains Mono, monospace" font-size="12" fill="#0F172A">99.95 %</text>
+  <text x="920" y="372" font-family="Inter, sans-serif" font-size="12" fill="#64748B">Prometheus uptime monitor</text>
+  <rect x="336" y="406" width="1024" height="54" rx="8" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <text x="352" y="438" font-family="Inter, sans-serif" font-size="12" font-weight="500" fill="#0F172A">Checkout p99 Latency</text>
+  <text x="720" y="438" font-family="JetBrains Mono, monospace" font-size="12" fill="#0F172A">&lt;180 ms</text>
+  <text x="920" y="438" font-family="Inter, sans-serif" font-size="12" fill="#64748B">OpenTelemetry trace percentiles</text>
+
+  <!-- KRA Card 2 -->
+  <rect x="296" y="534" width="1104" height="190" rx="12" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <text x="320" y="568" font-family="Inter, sans-serif" font-size="15" font-weight="600" fill="#0F172A">2. Microservice Event-Driven Migration (RabbitMQ)</text>
+  <rect x="1274" y="548" width="96" height="32" rx="8" fill="#F1F5F9"/>
+  <text x="1322" y="569" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700" fill="#0F172A">35.00%</text>
+  <rect x="320" y="594" width="1056" height="104" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <rect x="336" y="618" width="1024" height="54" rx="8" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <text x="352" y="650" font-family="Inter, sans-serif" font-size="12" font-weight="500" fill="#0F172A">Events Migrated to Outbox</text>
+  <text x="720" y="650" font-family="JetBrains Mono, monospace" font-size="12" fill="#0F172A">100 %</text>
+
+  <!-- KRA Card 3 -->
+  <rect x="296" y="744" width="1104" height="170" rx="12" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <text x="320" y="778" font-family="Inter, sans-serif" font-size="15" font-weight="600" fill="#0F172A">3. Engineering Mentorship &amp; Code Quality</text>
+  <rect x="1274" y="758" width="96" height="32" rx="8" fill="#F1F5F9"/>
+  <text x="1322" y="779" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700" fill="#0F172A">25.00%</text>
+</svg>

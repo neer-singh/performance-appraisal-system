@@ -10,6 +10,7 @@
 |---|---|---|---|---|
 | 2026-12-10 16:25 | Public SaaS Docs & Product Tours (Lattice, Culture Amp, 15Five, Leapsome, Darwinbox, Keka, BambooHR, Workday) | Public Web Search (no login needed) | Stage 1 SaaS Benchmark Research across all 9 appraisal features | No Gmail login required; public docs & reviews yielded full workflow/privacy details |
 | 2026-12-10 16:25 | Open-Source HRMS Docs (Frappe HR, Horilla, OrangeHRM) | Public Web Search (no login needed) | Reference open-source goal/KRA, appraisal formula, and competency architectures | Verified MIT / open-source licenses |
+| 2026-12-10 17:20 | AndorTech Official Website (`https://www.andortech.com`) | Public HTTPS fetch (no login needed) | Extract official vector SVG brand logo (`frontend/public/andortech-logo.svg`, `design/figma/assets/andortech-logo.svg`) and verify `andortech.com` domain | Verified official AndorTech logo & domain |
 
 ---
 
@@ -91,4 +92,5 @@
 | PostgreSQL 16 | `localhost:5432` | User: `postgres` / Pass: `postgres_dev_only` | Databases: `org_db`, `appraisal_db` |
 | RabbitMQ AMQP / Management UI | `localhost:5672` / `http://localhost:15672` | User: `guest` / Pass: `guest` | Local dev broker only |
 | Mailpit SMTP / Web UI | `localhost:1025` / `http://localhost:8025` | No auth (local dev) | Inspect transactional appraisal emails |
-| Keycloak (Optional Profile) | `http://localhost:8080` | Admin: `admin` / `admin_dev_only` | Enabled via `--profile keycloak` |
+| Keycloak (Optional Profile) | `http://localhost:8080` | Admin: `admin` / `admin_dev_only`; Realm `appraisal` dev SSO users (`*@andotech.com`): `AndotechDev!2026` | Enabled via `--profile keycloak`; Google Workspace `hd=andotech.com` template |
+| Global MCP Config (`~/.gemini/config/mcp_config.json`) | Remote Streamable HTTP (`mcp.figma.com/mcp`, `stitch.googleapis.com/mcp`) | Figma OAuth / `STITCH_API_KEY` env var | Configured for Figma & Google Stitch MCP on next session reload |

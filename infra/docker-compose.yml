@@ -39,10 +39,14 @@ services:
     image: quay.io/keycloak/keycloak:26.0
     container_name: pas-keycloak
     profiles: ["keycloak"]
-    command: start-dev
+    command: start-dev --import-realm
     environment:
       KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin_dev_only}
+      GOOGLE_WORKSPACE_CLIENT_ID: ${GOOGLE_WORKSPACE_CLIENT_ID:-replace-with-google-client-id}
+      GOOGLE_WORKSPACE_CLIENT_SECRET: ${GOOGLE_WORKSPACE_CLIENT_SECRET:-replace-with-google-client-secret}
+    volumes:
+      - ./keycloak/andotech-realm.json:/opt/keycloak/data/import/andotech-realm.json:ro
     ports:
       - "8080:8080"
 
@@ -138,6 +142,8 @@ services:
       Authentication__Authority: ${OIDC_AUTHORITY:-http://keycloak:8080/realms/appraisal}
       Authentication__Audience: ${OIDC_AUDIENCE:-appraisal-api}
       Authentication__RequireHttpsMetadata: ${OIDC_REQUIRE_HTTPS:-false}
+      SsoPolicy__AllowedEmailDomains__0: ${SSO_PRIMARY_DOMAIN:-andotech.com}
+      SsoPolicy__AllowedEmailDomains__1: ${SSO_SECONDARY_DOMAIN:-andortech.com}
       ReverseProxy__Clusters__org-cluster__Destinations__primary__Address: http://org-service:8080
       ReverseProxy__Clusters__appraisal-cluster__Destinations__primary__Address: http://appraisal-service:8080
       ReverseProxy__Clusters__analytics-cluster__Destinations__primary__Address: http://analytics-service:8000
