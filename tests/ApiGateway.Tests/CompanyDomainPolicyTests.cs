@@ -21,4 +21,14 @@ public class CompanyDomainPolicyTests
         CompanyDomainMiddleware.IsAllowedCompanyUser(email, hostedDomain, AllowedDomains)
             .Should().Be(expected);
     }
+
+    [Theory]
+    [InlineData("niraj@andortech.com", "tenant-andortech-123", true)]
+    [InlineData("niraj@andortech.com", "tenant-foreign-999", false)]
+    public void IsAllowedCompanyUser_EnforcesMicrosoftEntraTenantId(string email, string tenantId, bool expected)
+    {
+        CompanyDomainMiddleware.IsAllowedCompanyUser(
+                email, null, AllowedDomains, tenantId, ["tenant-andortech-123"])
+            .Should().Be(expected);
+    }
 }

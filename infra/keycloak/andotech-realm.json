@@ -52,17 +52,17 @@
   ],
   "identityProviders": [
     {
-      "alias": "google",
-      "displayName": "Sign in with Andotech Google Workspace",
-      "providerId": "google",
+      "alias": "microsoft",
+      "displayName": "Sign in with AndorTech Microsoft 365",
+      "providerId": "microsoft",
       "enabled": false,
       "trustEmail": true,
       "firstBrokerLoginFlowAlias": "first broker login",
       "config": {
-        "clientId": "${GOOGLE_WORKSPACE_CLIENT_ID}",
-        "clientSecret": "${GOOGLE_WORKSPACE_CLIENT_SECRET}",
-        "hostedDomain": "andortech.com",
-        "defaultScope": "openid email profile"
+        "clientId": "${ENTRA_CLIENT_ID}",
+        "clientSecret": "${ENTRA_CLIENT_SECRET}",
+        "tenantId": "${ENTRA_TENANT_ID}",
+        "defaultScope": "openid profile email"
       }
     }
   ],

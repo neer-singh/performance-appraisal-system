@@ -66,9 +66,17 @@ var authBuilder = builder.Services.AddAuthentication(options =>
     {
         OnTokenValidated = ctx =>
         {
-            // Map Keycloak realm_access / resource_access roles or standard roles into ClaimTypes.Role
+            // Map Keycloak realm_access roles AND Microsoft Entra ID "roles" claims into ClaimTypes.Role
             if (ctx.Principal?.Identity is ClaimsIdentity identity)
             {
+                foreach (var roleClaim in ctx.Principal.FindAll("roles").ToList())
+                {
+                    if (!string.IsNullOrWhiteSpace(roleClaim.Value) && !identity.HasClaim(ClaimTypes.Role, roleClaim.Value))
+                    {
+                        identity.AddClaim(new Claim(ClaimTypes.Role, roleClaim.Value));
+                    }
+                }
+
                 var realmAccess = ctx.Principal.FindFirst("realm_access")?.Value;
                 if (!string.IsNullOrWhiteSpace(realmAccess))
                 {

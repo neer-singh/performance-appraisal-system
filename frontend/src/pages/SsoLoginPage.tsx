@@ -40,10 +40,10 @@ export function SsoLoginPage({
         <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700">
           <div className="flex items-center gap-2 font-semibold text-slate-900">
             <ShieldCheck className="h-4 w-4 text-red-600" />
-            Company-Only Single Sign-On (SSO)
+            AndorTech Microsoft 365 SSO Only
           </div>
           <p className="mt-1 text-slate-600">
-            Access is restricted exclusively to verified <strong>@andortech.com</strong> corporate accounts.
+            Access is restricted exclusively to verified <strong>@andortech.com</strong> Microsoft 365 accounts (no separate password required once signed into Microsoft 365).
           </p>
         </div>
 
