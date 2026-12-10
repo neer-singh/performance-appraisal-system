@@ -34,7 +34,11 @@
 
 ---
 
-## 3. Standard Verification Commands (Docker Running)
+## 3. Execution & Testing Rule (User Preference)
+- **DO NOT** run tests (`dotnet test`, `pytest`, `vitest`) or Docker commands (`docker compose`, `docker run`, container rebuilds) automatically after every change.
+- **Wait for explicit user instruction** before running test suites or Docker builds/containers.
+
+## 4. Standard Verification Commands (Run Only When User Asks)
 ```powershell
 # .NET 10 unit + integration tests
 docker run --rm -v "${PWD}:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 bash -c "dotnet restore PerformanceAppraisal.sln && dotnet test PerformanceAppraisal.sln --verbosity normal"
