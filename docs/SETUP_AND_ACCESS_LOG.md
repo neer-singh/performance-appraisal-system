@@ -11,6 +11,7 @@
 | 2026-12-10 16:25 | Public SaaS Docs & Product Tours (Lattice, Culture Amp, 15Five, Leapsome, Darwinbox, Keka, BambooHR, Workday) | Public Web Search (no login needed) | Stage 1 SaaS Benchmark Research across all 9 appraisal features | No Gmail login required; public docs & reviews yielded full workflow/privacy details |
 | 2026-12-10 16:25 | Open-Source HRMS Docs (Frappe HR, Horilla, OrangeHRM) | Public Web Search (no login needed) | Reference open-source goal/KRA, appraisal formula, and competency architectures | Verified MIT / open-source licenses |
 | 2026-12-10 17:20 | AndorTech Official Website (`https://www.andortech.com`) | Public HTTPS fetch (no login needed) | Extract official vector SVG brand logo (`frontend/public/andortech-logo.svg`, `design/figma/assets/andortech-logo.svg`) and verify `andortech.com` domain | Verified official AndorTech logo & domain |
+| 2026-12-11 00:02 | Google Stitch (`https://stitch.google.com/settings`) | `neersingh0510@gmail.com` (user-signed Chrome via `chrome-devtools` `--autoConnect`) | Navigate to Stitch Settings and click **Create key** for Stitch API access | Raw API key intentionally NOT read or logged in files/transcripts |
 
 ---
 
