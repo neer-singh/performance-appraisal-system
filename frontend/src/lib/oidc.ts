@@ -27,7 +27,28 @@ export function clearSsoToken() {
   sessionStorage.removeItem(TOKEN_STORAGE_KEY);
 }
 
-export async function startAndotechSsoLogin() {
+export async function startAndotechSsoLogin(): Promise<{ ok: boolean; error?: string }> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 2000);
+  try {
+    const probe = await fetch(`${OIDC_AUTHORITY}/.well-known/openid-configuration`, {
+      signal: controller.signal,
+    });
+    if (!probe.ok) {
+      return {
+        ok: false,
+        error: `AndorTech SSO server (${OIDC_AUTHORITY}) returned HTTP ${probe.status}. Start Keycloak with '--profile keycloak' or use Local Dev QA Switcher.`,
+      };
+    }
+  } catch {
+    return {
+      ok: false,
+      error: `AndorTech SSO server (${OIDC_AUTHORITY}) is not started yet. Start it with 'docker compose -f infra/docker-compose.yml --profile keycloak up -d' or use Local Dev QA Switcher.`,
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+
   const random = crypto.getRandomValues(new Uint8Array(32));
   const verifier = base64UrlEncode(random);
   const challenge = await createPkceChallenge(verifier);
@@ -44,6 +65,7 @@ export async function startAndotechSsoLogin() {
   authUrl.searchParams.set('hd', 'andortech.com');
 
   window.location.assign(authUrl.toString());
+  return { ok: true };
 }
 
 export async function completeSsoCallbackIfPresent(): Promise<string | null> {

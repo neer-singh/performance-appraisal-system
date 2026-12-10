@@ -53,9 +53,11 @@ var authBuilder = builder.Services.AddAuthentication(options =>
     options.Authority = builder.Configuration["Authentication:Authority"];
     options.Audience = builder.Configuration["Authentication:Audience"];
     options.RequireHttpsMetadata = builder.Configuration.GetValue<bool>("Authentication:RequireHttpsMetadata", true);
+    var validIssuers = builder.Configuration.GetSection("Authentication:ValidIssuers").Get<string[]>();
     options.TokenValidationParameters = new TokenValidationParameters
     {
         ValidateIssuer = true,
+        ValidIssuers = validIssuers is { Length: > 0 } ? validIssuers : null,
         ValidateAudience = true,
         RoleClaimType = ClaimTypes.Role,
         NameClaimType = "sub"

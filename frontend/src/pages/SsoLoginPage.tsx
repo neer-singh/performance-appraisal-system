@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { AlertTriangle, LogIn, ShieldCheck } from 'lucide-react';
 import { startAndotechSsoLogin } from '../lib/oidc';
 
@@ -12,6 +13,22 @@ export function SsoLoginPage({
   onUseDevMode?: () => void;
   devModeAvailable?: boolean;
 }) {
+  const [ssoNotice, setSsoNotice] = useState<string | null>(null);
+  const [checkingSso, setCheckingSso] = useState(false);
+
+  const activeError = domainError ?? ssoNotice;
+
+  const handleSsoClick = async () => {
+    onClearError?.();
+    setSsoNotice(null);
+    setCheckingSso(true);
+    const res = await startAndotechSsoLogin();
+    setCheckingSso(false);
+    if (!res.ok && res.error) {
+      setSsoNotice(res.error);
+    }
+  };
+
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-8">
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
@@ -30,15 +47,17 @@ export function SsoLoginPage({
           </p>
         </div>
 
-        {domainError && (
+        {activeError && (
           <div
             role="alert"
             className="mt-4 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800"
           >
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
             <div>
-              <div className="font-semibold">Non-Company Account Blocked (403)</div>
-              <p className="mt-0.5">{domainError}</p>
+              <div className="font-semibold">
+                {domainError ? 'Non-Company Account Blocked (403)' : 'SSO Server Not Started'}
+              </div>
+              <p className="mt-0.5">{activeError}</p>
             </div>
           </div>
         )}
@@ -46,13 +65,12 @@ export function SsoLoginPage({
         <div className="mt-6 space-y-3">
           <button
             type="button"
-            onClick={() => {
-              onClearError?.();
-              void startAndotechSsoLogin();
-            }}
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white shadow-xs hover:bg-red-700"
+            disabled={checkingSso}
+            onClick={() => void handleSsoClick()}
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white shadow-xs hover:bg-red-700 disabled:opacity-60"
           >
-            <LogIn className="h-4 w-4" /> Sign in with AndorTech SSO
+            <LogIn className="h-4 w-4" />
+            {checkingSso ? 'Connecting to AndorTech SSO...' : 'Sign in with AndorTech SSO'}
           </button>
 
           {devModeAvailable && onUseDevMode && (
