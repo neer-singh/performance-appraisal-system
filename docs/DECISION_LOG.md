@@ -46,8 +46,17 @@ Every decision below is documented with its rationale, trade-offs, and **reversi
 - **Trade-off:** Must remain strictly disabled in staging/production (enforced in code: throws on startup if `DevAuth:Enabled` in Production).
 - **Reversibility:** Disable via `DevAuth__Enabled=false` env var.
 
-### ADR-008: Zero-Cost AndorTech-Only SSO via Existing Microsoft Entra ID P1
+### ADR-008: Zero-Cost AndorTech-Only SSO via Existing Microsoft Entra ID P1 (Superseded for Phase 1 by ADR-009)
 - **Decision:** Standardize on **Microsoft Entra ID P1 Single-Tenant OIDC PKCE** (confirmed already licensed by AndorTech — `$0` incremental cost), enforced by `CompanyDomainMiddleware` (`@andortech.com` email domain + `tid` tenant allowlist), with Keycloak retained as local dev/self-hosted OIDC fallback.
 - **Rationale:** Delivers seamless passwordless Microsoft 365 sign-in for ~200 `@andortech.com` employees, blocks external/personal accounts at the Microsoft tenant boundary, and unlocks Entra ID P1 **Conditional Access (MFA for HR/L2)** and **Group-Based Role Assignment** at no extra charge.
 - **Trade-off:** Requires one 5-minute App Registration in `entra.microsoft.com`.
-- **Reversibility:** Toggle `VITE_SSO_PROVIDER=keycloak` and `OIDC_AUTHORITY` to switch to self-hosted Keycloak or any OIDC IdP at any time.
+- **Reversibility:** Preserved as a plug-in option via `IUserIdentityResolver` (see ADR-009).
+
+### ADR-009: 3-Role Model (`Admin`, `Manager`, `Employee`) + Hardcoded 5-User Pluggable Auth Seam
+- **Decision:**
+  1. Simplify system roles from 4 (`Employee`, `L1Manager`, `L2Manager`, `HR`) down to **3 roles (`Admin`, `Manager`, `Employee`)**, where multi-level hierarchy happens naturally via `l1_manager_id` (a `Manager` can report under another `Manager`).
+  2. Remove SSO/Keycloak/Entra/passwords from the active build and run a **hardcoded 5-user dataset** (`Prangya Mishra [Admin]`, `Niraj Singh [Manager]`, `Kavita Rao [Manager under Niraj]`, `Aarav Mehta [Employee]`, `Priya Nair [Employee]`) plus a full **Admin Portal** for managing users, roles, and reporting chains.
+  3. Isolate identity resolution behind a single pluggable interface `IUserIdentityResolver` (`gateway/ApiGateway/Security/PluggableIdentityHandler.cs`) and a matching `setApiDevUserId` hook in `frontend/src/lib/api.ts`.
+- **Rationale:** Leadership/Prangya prefers waiting until the product matures before seeking Microsoft Entra Admin approval. Removing Keycloak/SSO now eliminates infra complexity while keeping downstream `.NET` and `Python` microservices 100% SSO-ready (`X-User-Id` + `X-User-Roles`).
+- **Trade-off:** Anyone on the local network can switch among the 5 users until an interim or SSO resolver is plugged in (must NOT be exposed directly to untrusted internet without plugging in auth).
+- **Reversibility / Future Swap Path:** Swap `HeaderUserIdentityResolver` for **Passwordless Email Magic-Link / OTP**, **WebAuthn Passkeys**, or **Microsoft Entra ID OIDC** in **one Gateway file + one Frontend auth helper**, with zero changes to `OrgService`, `AppraisalService`, `AnalyticsService`, or `NotificationService`.

@@ -73,7 +73,7 @@ def test_compute_goals_summary_funnel_and_departments():
     assert depts["Product"]["completionPct"] == 0.0
 
 
-def test_hr_role_passes_auth_guard_with_mocked_fetch(monkeypatch):
+def test_admin_role_passes_auth_guard_with_mocked_fetch(monkeypatch):
     def fake_fetch(cycle_id, actor_id, is_hr, org_dsn, appraisal_dsn):
         return {
             "totalEmployees": 2,
@@ -93,8 +93,8 @@ def test_hr_role_passes_auth_guard_with_mocked_fetch(monkeypatch):
         "/internal/analytics/goals-summary?cycleId=33333333-3333-3333-3333-333333333301",
         headers={
             "X-Internal-Gateway-Secret": settings.internal_gateway_secret,
-            "X-User-Id": "hr-1",
-            "X-User-Roles": "HR",
+            "X-User-Id": "admin-1",
+            "X-User-Roles": "Admin",
         },
     )
     assert resp.status_code == 200

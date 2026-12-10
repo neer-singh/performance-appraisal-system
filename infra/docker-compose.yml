@@ -35,25 +35,6 @@ services:
       - "1025:1025"
       - "8025:8025"
 
-  keycloak:
-    image: quay.io/keycloak/keycloak:26.0
-    container_name: pas-keycloak
-    profiles: ["keycloak"]
-    command: start-dev --import-realm
-    environment:
-      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
-      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin_dev_only}
-      KC_HOSTNAME: http://localhost:8080
-      KC_HOSTNAME_STRICT: "false"
-      KC_HTTP_ENABLED: "true"
-      ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-common}
-      ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-replace-with-entra-client-id}
-      ENTRA_CLIENT_SECRET: ${ENTRA_CLIENT_SECRET:-replace-with-entra-client-secret}
-    volumes:
-      - ./keycloak/andotech-realm.json:/opt/keycloak/data/import/andotech-realm.json:ro
-    ports:
-      - "8080:8080"
-
   org-service:
     build:
       context: ..
@@ -64,7 +45,6 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
-      DevAuth__Enabled: ${DEV_AUTH_ENABLED:-true}
       InternalGateway__Secret: ${INTERNAL_GATEWAY_SECRET:-dev-gateway-secret-change-in-prod}
       ConnectionStrings__OrgDb: Host=postgres;Port=5432;Database=${ORG_DB_NAME:-org_db};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres_dev_only}
     ports:
@@ -112,8 +92,8 @@ services:
       RabbitMq__Password: ${RABBITMQ_PASS:-guest}
       Smtp__Host: ${SMTP_HOST:-mailpit}
       Smtp__Port: ${SMTP_PORT:-1025}
-      Smtp__FromEmail: ${SMTP_FROM_EMAIL:-appraisals@internal.company.local}
-      Smtp__FromName: ${SMTP_FROM_NAME:-PeoplePulse Appraisals}
+      Smtp__FromEmail: ${SMTP_FROM_EMAIL:-appraisals@andortech.com}
+      Smtp__FromName: ${SMTP_FROM_NAME:-AndorTech PeoplePulse}
 
   analytics-service:
     build:
@@ -141,14 +121,8 @@ services:
       - analytics-service
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
-      DevAuth__Enabled: ${DEV_AUTH_ENABLED:-true}
+      AuthMode: HardcodedSwitcher
       InternalGateway__Secret: ${INTERNAL_GATEWAY_SECRET:-dev-gateway-secret-change-in-prod}
-      Authentication__Authority: ${OIDC_AUTHORITY:-http://keycloak:8080/realms/appraisal}
-      Authentication__Audience: ${OIDC_AUDIENCE:-appraisal-api}
-      Authentication__RequireHttpsMetadata: ${OIDC_REQUIRE_HTTPS:-false}
-      SsoPolicy__AllowedEmailDomains__0: ${SSO_PRIMARY_DOMAIN:-andortech.com}
-      SsoPolicy__AllowedEmailDomains__1: ${SSO_SECONDARY_DOMAIN:-andotech.com}
-      SsoPolicy__AllowedTenantIds__0: ${ENTRA_TENANT_ID:-}
       ReverseProxy__Clusters__org-cluster__Destinations__primary__Address: http://org-service:8080
       ReverseProxy__Clusters__appraisal-cluster__Destinations__primary__Address: http://appraisal-service:8080
       ReverseProxy__Clusters__analytics-cluster__Destinations__primary__Address: http://analytics-service:8000
@@ -159,12 +133,6 @@ services:
     build:
       context: ../frontend
       dockerfile: Dockerfile
-      args:
-        VITE_SSO_PROVIDER: ${VITE_SSO_PROVIDER:-keycloak}
-        VITE_ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
-        VITE_OIDC_CLIENT_ID: ${VITE_OIDC_CLIENT_ID:-appraisal-web}
-        VITE_OIDC_AUTHORITY: ${VITE_OIDC_AUTHORITY:-http://localhost:8080/realms/appraisal}
-        VITE_AUTH_MODE: ${VITE_AUTH_MODE:-dev}
     container_name: pas-frontend
     depends_on:
       - api-gateway

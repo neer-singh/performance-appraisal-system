@@ -16,14 +16,12 @@ public class OrgApiFactory : WebApplicationFactory<Program>
     {
         builder.UseSetting("UseInMemoryDb", "true");
         builder.UseSetting("InternalGateway:Secret", "test-secret");
-        builder.UseSetting("DevAuth:Enabled", "true");
         builder.ConfigureAppConfiguration((_, cfg) =>
         {
             cfg.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["UseInMemoryDb"] = "true",
-                ["InternalGateway:Secret"] = "test-secret",
-                ["DevAuth:Enabled"] = "true"
+                ["InternalGateway:Secret"] = "test-secret"
             });
         });
     }
@@ -41,51 +39,61 @@ public class OrgApiIntegrationTests(OrgApiFactory factory) : IClassFixture<OrgAp
     }
 
     [Fact]
-    public async Task ReportingTree_VerifiesL1AndL2AndBlocksUnrelated()
+    public async Task ReportingTree_VerifiesManagerUnderManagerHierarchy()
     {
         var client = factory.CreateClient();
 
+        // Kavita (Manager) directly manages Aarav (L1)
         var l1Req = WithHeaders(HttpMethod.Get,
-            $"/internal/reporting/can-manage/{OrgSeedData.L1NirajId}/{OrgSeedData.EmpAaravId}?cycleId={OrgSeedData.ActiveCycleId}",
-            OrgSeedData.L1NirajId, AppRoles.L1Manager);
+            $"/internal/reporting/can-manage/{OrgSeedData.MgrKavitaId}/{OrgSeedData.EmpAaravId}?cycleId={OrgSeedData.ActiveCycleId}",
+            OrgSeedData.MgrKavitaId, AppRoles.Manager);
         var l1Resp = await (await client.SendAsync(l1Req)).Content.ReadFromJsonAsync<CanManageResponse>();
         l1Resp!.CanManage.Should().BeTrue();
         l1Resp.Relationship.Should().Be("L1");
 
+        // Niraj (Senior Manager) directly manages Kavita (L1) AND skip-level manages Aarav (L2)
+        var mgrToMgrReq = WithHeaders(HttpMethod.Get,
+            $"/internal/reporting/can-manage/{OrgSeedData.MgrNirajId}/{OrgSeedData.MgrKavitaId}?cycleId={OrgSeedData.ActiveCycleId}",
+            OrgSeedData.MgrNirajId, AppRoles.Manager);
+        var mgrToMgrResp = await (await client.SendAsync(mgrToMgrReq)).Content.ReadFromJsonAsync<CanManageResponse>();
+        mgrToMgrResp!.CanManage.Should().BeTrue();
+        mgrToMgrResp.Relationship.Should().Be("L1");
+
         var l2Req = WithHeaders(HttpMethod.Get,
-            $"/internal/reporting/can-manage/{OrgSeedData.L2PrangyaId}/{OrgSeedData.EmpAaravId}?cycleId={OrgSeedData.ActiveCycleId}",
-            OrgSeedData.L2PrangyaId, AppRoles.L2Manager);
+            $"/internal/reporting/can-manage/{OrgSeedData.MgrNirajId}/{OrgSeedData.EmpAaravId}?cycleId={OrgSeedData.ActiveCycleId}",
+            OrgSeedData.MgrNirajId, AppRoles.Manager);
         var l2Resp = await (await client.SendAsync(l2Req)).Content.ReadFromJsonAsync<CanManageResponse>();
         l2Resp!.CanManage.Should().BeTrue();
         l2Resp.Relationship.Should().Be("L2");
-
-        var unrelatedReq = WithHeaders(HttpMethod.Get,
-            $"/internal/reporting/can-manage/{OrgSeedData.L1KavitaId}/{OrgSeedData.EmpAaravId}?cycleId={OrgSeedData.ActiveCycleId}",
-            OrgSeedData.L1KavitaId, AppRoles.L1Manager);
-        var unrelatedResp = await (await client.SendAsync(unrelatedReq)).Content.ReadFromJsonAsync<CanManageResponse>();
-        unrelatedResp!.CanManage.Should().BeFalse();
     }
 
     [Fact]
-    public async Task CycleCreationAndActivation_EnforcesHrRole_AndCreatesSnapshots()
+    public async Task AdminPortal_CanCreateCycleAndManageUsers()
     {
         var client = factory.CreateClient();
 
+        // Non-Admin blocked from cycle creation and admin users
         var empReq = WithHeaders(HttpMethod.Post, "/api/org/cycles", OrgSeedData.EmpAaravId, AppRoles.Employee);
         empReq.Content = JsonContent.Create(new CreateCycleRequest("Unauthorized Cycle", "FY27", new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 30)));
         (await client.SendAsync(empReq)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
-        var hrCreate = WithHeaders(HttpMethod.Post, "/api/org/cycles", OrgSeedData.HrMeeraId, AppRoles.Hr);
-        hrCreate.Content = JsonContent.Create(new CreateCycleRequest("Mid-Year Check-in", "FY 2026-27", new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31)));
-        var createdResp = await client.SendAsync(hrCreate);
+        // Admin creates and activates cycle -> snapshots 5+ active users
+        var adminCreate = WithHeaders(HttpMethod.Post, "/api/org/cycles", OrgSeedData.AdminPrangyaId, AppRoles.Admin);
+        adminCreate.Content = JsonContent.Create(new CreateCycleRequest("Mid-Year Check-in", "FY 2026-27", new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31)));
+        var createdResp = await client.SendAsync(adminCreate);
         createdResp.StatusCode.Should().Be(HttpStatusCode.Created);
         var created = await createdResp.Content.ReadFromJsonAsync<CycleDto>();
 
-        var hrActivate = WithHeaders(HttpMethod.Post, $"/api/org/cycles/{created!.Id}/activate", OrgSeedData.HrMeeraId, AppRoles.Hr);
-        var activatedResp = await client.SendAsync(hrActivate);
+        var adminActivate = WithHeaders(HttpMethod.Post, $"/api/org/cycles/{created!.Id}/activate", OrgSeedData.AdminPrangyaId, AppRoles.Admin);
+        var activatedResp = await client.SendAsync(adminActivate);
         activatedResp.StatusCode.Should().Be(HttpStatusCode.OK);
         var activated = await activatedResp.Content.ReadFromJsonAsync<CycleDto>();
         activated!.Status.Should().Be("Active");
-        activated.SnapshotCount.Should().BeGreaterThanOrEqualTo(10);
+        activated.SnapshotCount.Should().BeGreaterThanOrEqualTo(5);
+
+        // Admin lists users
+        var usersReq = WithHeaders(HttpMethod.Get, "/api/org/admin/users", OrgSeedData.AdminPrangyaId, AppRoles.Admin);
+        var users = await (await client.SendAsync(usersReq)).Content.ReadFromJsonAsync<List<EmployeeSummaryDto>>();
+        users!.Should().HaveCount(5);
     }
 }

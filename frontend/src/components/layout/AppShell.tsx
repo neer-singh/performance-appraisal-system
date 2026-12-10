@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
-export type NavTab = 'my-goals' | 'team-goals' | 'hr-ops' | 'analytics';
+export type NavTab = 'my-goals' | 'team-goals' | 'admin-portal' | 'analytics';
 
 interface AppShellProps {
   activeTab: NavTab;
@@ -29,7 +29,6 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
     activeCycle,
     cycles,
     selectCycleId,
-    openSsoScreen,
   } = useAuth();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -44,19 +43,19 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
   }, [mobileMenuOpen]);
 
   const role = currentUser?.role ?? 'Employee';
-  const isManager = role === 'L1Manager' || role === 'L2Manager';
-  const isHr = role === 'HR';
+  const isManager = role === 'Manager';
+  const isAdmin = role === 'Admin';
 
   const navItems: Array<{ id: NavTab; label: string; icon: React.ReactNode; visible: boolean }> = [
     { id: 'my-goals', label: 'My Goals (KRA/KPI)', icon: <Target className="h-4 w-4" />, visible: true },
     {
       id: 'team-goals',
-      label: role === 'L2Manager' ? 'Org Tree Goals' : 'Team Goals',
+      label: isAdmin ? 'All Org Goals' : 'Team & Tree Goals',
       icon: <Users className="h-4 w-4" />,
-      visible: isManager || isHr,
+      visible: isManager || isAdmin,
     },
-    { id: 'hr-ops', label: 'HR Cycle & Unlock', icon: <ShieldCheck className="h-4 w-4" />, visible: isHr },
-    { id: 'analytics', label: 'Goal Analytics', icon: <BarChart3 className="h-4 w-4" />, visible: isManager || isHr },
+    { id: 'admin-portal', label: 'Admin Portal', icon: <ShieldCheck className="h-4 w-4" />, visible: isAdmin },
+    { id: 'analytics', label: 'Goal Analytics', icon: <BarChart3 className="h-4 w-4" />, visible: isManager || isAdmin },
   ];
 
   const handleSelectNav = (tab: NavTab) => {
@@ -224,15 +223,15 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
 
           <div className="flex flex-wrap items-center gap-2">
             {devUsers.length > 0 && (
-              <div className="flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/70 px-2 py-1">
-                <span className="rounded bg-amber-200/80 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-amber-900 uppercase">
-                  Dev QA
+              <div className="flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50/70 px-2.5 py-1">
+                <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-red-800 uppercase">
+                  Switch User
                 </span>
                 <select
-                  aria-label="Dev mode persona switcher"
+                  aria-label="Active user switcher"
                   value={selectedUserId ?? ''}
                   onChange={(e) => switchDevUser(e.target.value)}
-                  className="max-w-[155px] truncate bg-transparent text-xs font-medium text-slate-800 focus:outline-none sm:max-w-none"
+                  className="max-w-[175px] truncate bg-transparent text-xs font-medium text-slate-800 focus:outline-none sm:max-w-none"
                 >
                   {devUsers.map((u) => (
                     <option key={u.id} value={u.id}>
@@ -242,13 +241,6 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
                 </select>
               </div>
             )}
-            <button
-              type="button"
-              onClick={openSsoScreen}
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
-              AndorTech SSO
-            </button>
           </div>
         </header>
 

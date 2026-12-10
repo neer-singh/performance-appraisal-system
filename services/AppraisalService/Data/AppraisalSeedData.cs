@@ -6,115 +6,94 @@ namespace AppraisalService.Data;
 public static class AppraisalSeedData
 {
     private static readonly Guid ActiveCycleId = Guid.Parse("33333333-3333-3333-3333-333333333301");
-    private static readonly Guid L1NirajId = Guid.Parse("22222222-2222-2222-2222-222222222203");
-    private static readonly Guid EmpAaravId = Guid.Parse("22222222-2222-2222-2222-222222222205");
-    private static readonly Guid EmpPriyaId = Guid.Parse("22222222-2222-2222-2222-222222222206");
-    private static readonly Guid EmpRohanId = Guid.Parse("22222222-2222-2222-2222-222222222207");
-    private static readonly Guid EmpVikramId = Guid.Parse("22222222-2222-2222-2222-222222222208");
+    private static readonly Guid MgrNirajId = Guid.Parse("22222222-2222-2222-2222-222222222202");
+    private static readonly Guid MgrKavitaId = Guid.Parse("22222222-2222-2222-2222-222222222203");
+    private static readonly Guid EmpAaravId = Guid.Parse("22222222-2222-2222-2222-222222222204");
+    private static readonly Guid EmpPriyaId = Guid.Parse("22222222-2222-2222-2222-222222222205");
 
     public static async Task SeedAsync(AppraisalDbContext db, CancellationToken ct = default)
     {
+        // Clean legacy 10-user demo data if present (e.g., 2222...2206+)
+        var legacyEndId = Guid.Parse("22222222-2222-2222-2222-222222222206");
+        var hasLegacy = await db.GoalPlans.AnyAsync(p => p.EmployeeId == legacyEndId, ct);
+        if (hasLegacy)
+        {
+            db.AuditLogs.RemoveRange(db.AuditLogs);
+            db.KraReviews.RemoveRange(db.KraReviews);
+            db.Kpis.RemoveRange(db.Kpis);
+            db.Kras.RemoveRange(db.Kras);
+            db.GoalPlans.RemoveRange(db.GoalPlans);
+            await db.SaveChangesAsync(ct);
+        }
+
         if (await db.GoalPlans.AnyAsync(ct))
         {
             return;
         }
 
-        // 1. Aarav Mehta -> Submitted (100% weightage, ready for Niraj L1 review)
-        var aaravPlan = CreatePlan(
-            ActiveCycleId, EmpAaravId, GoalPlanStatus.Submitted,
-            submittedAt: DateTime.UtcNow.AddDays(-2),
-            kras:
-            [
-                ("API Platform Reliability & Latency", "Improve core payment and appraisal API availability and tail latency.", 40.00m,
-                    [("API Availability SLA", "99.95", "%", "Prometheus uptime monitor"), ("p99 Read Latency", "<180", "ms", "OpenTelemetry trace percentiles")]),
-                ("Microservice Event-Driven Migration", "Decouple synchronous notifications into RabbitMQ outbox consumers.", 35.00m,
-                    [("Events Migrated", "100", "%", "Architecture checklist & prod metrics"), ("Dead-Letter Zero Incidents", "0", "count", "RabbitMQ DLQ alert count")]),
-                ("Engineering Mentorship & Code Quality", "Conduct design reviews and mentor 2 junior engineers.", 25.00m,
-                    [("Design Docs Reviewed", "6", "docs", "Confluence / Git PRs"), ("Unit Test Coverage", ">=85", "%", "CI Sonar/Coverlet report")])
-            ]);
-
-        // 2. Priya Nair -> Approved (100% weightage, ready for HR Unlock demo)
-        var priyaPlan = CreatePlan(
-            ActiveCycleId, EmpPriyaId, GoalPlanStatus.Approved,
+        // 1. Kavita Rao (Manager under Niraj) -> Approved (100% weightage, ready for Admin Unlock demo)
+        var kavitaPlan = CreatePlan(
+            ActiveCycleId, MgrKavitaId, GoalPlanStatus.Approved,
             submittedAt: DateTime.UtcNow.AddDays(-5),
             approvedAt: DateTime.UtcNow.AddDays(-3),
-            approvedBy: L1NirajId,
+            approvedBy: MgrNirajId,
             kras:
             [
-                ("Design System & Accessibility", "Standardize WCAG 2.1 AA compliance across core React components.", 50.00m,
-                    [("Lighthouse Accessibility Score", ">=95", "score", "Automated CI audit"), ("Shared Components Shipped", "12", "components", "Storybook/UI catalog")]),
-                ("Frontend Performance Optimization", "Reduce bundle size and LCP across dashboard routes.", 50.00m,
-                    [("Largest Contentful Paint", "<1.8", "sec", "Real User Monitoring"), ("Initial JS Bundle", "<220", "KB", "Vite build analyzer")])
+                ("Engineering Squad Delivery & Velocity", "Deliver Q1-Q2 roadmap commitments with predictable sprint throughput.", 50.00m,
+                    [("Sprint Commitment Predictability", ">=90", "%", "Jira velocity report"), ("Production Incident MTTR", "<30", "mins", "Incident log")]),
+                ("Team Coaching & Performance Reviews", "Conduct regular 1:1s and timely KRA reviews for direct reports.", 50.00m,
+                    [("On-Time Goal Reviews", "100", "%", "PeoplePulse audit"), ("Engineer Retention", ">=95", "%", "People Ops report")])
             ]);
-        priyaPlan.Reviews.Add(new KraReview
+        kavitaPlan.Reviews.Add(new KraReview
         {
             Id = Guid.NewGuid(),
-            GoalPlanId = priyaPlan.Id,
-            ReviewerId = L1NirajId,
+            GoalPlanId = kavitaPlan.Id,
+            ReviewerId = MgrNirajId,
             ReviewerName = "Niraj Singh",
             ReviewerRole = "L1",
             Decision = "Approved",
-            Comment = "Clear measurable targets aligned with Q1 frontend roadmap.",
+            Comment = "Strong squad ownership and measurable delivery KPIs.",
             CreatedAtUtc = DateTime.UtcNow.AddDays(-3)
         });
 
-        // 3. Rohan Kulkarni -> Draft (80% weightage -> demonstrates sticky 100% guard)
-        var rohanPlan = CreatePlan(
-            ActiveCycleId, EmpRohanId, GoalPlanStatus.Draft,
+        // 2. Priya Nair (Employee under Kavita / L2 Niraj) -> Submitted (100% weightage, ready for Kavita or Niraj review)
+        var priyaPlan = CreatePlan(
+            ActiveCycleId, EmpPriyaId, GoalPlanStatus.Submitted,
+            submittedAt: DateTime.UtcNow.AddDays(-2),
             kras:
             [
-                ("E2E Playwright Automation Suite", "Automate critical regression journeys before release.", 50.00m,
-                    [("Critical Flows Automated", "90", "%", "CI Playwright matrix")]),
-                ("Defect Escape Reduction", "Tighten integration test coverage with dev squad.", 30.00m,
-                    [("Production Escaped P1 Bugs", "<=2", "bugs", "Jira release dashboard")])
+                ("E2E Automation & Release Quality", "Expand automated regression coverage across core appraisal workflows.", 60.00m,
+                    [("Critical Flows Automated", "95", "%", "CI Vitest & Playwright suite"), ("Escaped P1 Defects", "0", "count", "Release tracker")]),
+                ("Design System & Accessibility", "Verify responsive layouts and WCAG AA compliance across mobile/desktop.", 40.00m,
+                    [("Lighthouse Accessibility Score", ">=95", "score", "Automated CI audit")])
             ]);
 
-        // 4. Vikram Desai -> ChangesRequested (Niraj asked for tighter SLA metrics)
-        var vikramPlan = CreatePlan(
-            ActiveCycleId, EmpVikramId, GoalPlanStatus.ChangesRequested,
-            submittedAt: DateTime.UtcNow.AddDays(-4),
+        // 3. Aarav Mehta (Employee under Kavita / L2 Niraj) -> Draft (80% weightage -> demonstrates sticky 100% guard)
+        var aaravPlan = CreatePlan(
+            ActiveCycleId, EmpAaravId, GoalPlanStatus.Draft,
             kras:
             [
-                ("Kubernetes Cost & Autoscaling", "Right-size staging and prod cluster nodes.", 60.00m,
-                    [("Monthly Cloud Spend Reduction", "18", "%", "Cloud billing report")]),
-                ("Zero-Downtime Postgres Upgrades", "Automate backup drills and failover tests.", 30.00m,
-                    [("DR Drill Recovery Time", "<15", "mins", "Quarterly game-day log")])
+                ("API Platform Reliability & Latency", "Improve core API availability and p99 tail latency.", 50.00m,
+                    [("API Availability SLA", "99.95", "%", "Uptime monitor")]),
+                ("Event-Driven Architecture & Security", "Maintain clean audit trails and zero high-severity scan findings.", 30.00m,
+                    [("Critical/High Scan Issues", "0", "count", "CI Trivy/Semgrep")])
             ]);
-        vikramPlan.Reviews.Add(new KraReview
-        {
-            Id = Guid.NewGuid(),
-            GoalPlanId = vikramPlan.Id,
-            ReviewerId = L1NirajId,
-            ReviewerName = "Niraj Singh",
-            ReviewerRole = "L1",
-            Decision = "ChangesRequested",
-            Comment = "Total weightage is 90%. Please add a 10% KRA for security patching & Trivy scan remediation.",
-            CreatedAtUtc = DateTime.UtcNow.AddDays(-1)
-        });
 
-        await db.GoalPlans.AddRangeAsync([aaravPlan, priyaPlan, rohanPlan, vikramPlan], ct);
+        await db.GoalPlans.AddRangeAsync([kavitaPlan, priyaPlan, aaravPlan], ct);
         await db.AuditLogs.AddRangeAsync([
             new AuditLog
             {
-                Id = Guid.NewGuid(), ActorId = EmpAaravId, ActorRole = "Employee",
-                Action = "GoalsSubmitted", EntityType = nameof(GoalPlan), EntityId = aaravPlan.Id,
-                CycleId = ActiveCycleId, EmployeeId = EmpAaravId, CorrelationId = "seed-1",
+                Id = Guid.NewGuid(), ActorId = MgrNirajId, ActorRole = "L1",
+                Action = "GoalsApproved", EntityType = nameof(GoalPlan), EntityId = kavitaPlan.Id,
+                CycleId = ActiveCycleId, EmployeeId = MgrKavitaId, Reason = "Strong squad ownership and measurable delivery KPIs.",
+                CorrelationId = "seed-1", CreatedAtUtc = DateTime.UtcNow.AddDays(-3)
+            },
+            new AuditLog
+            {
+                Id = Guid.NewGuid(), ActorId = EmpPriyaId, ActorRole = "Employee",
+                Action = "GoalsSubmitted", EntityType = nameof(GoalPlan), EntityId = priyaPlan.Id,
+                CycleId = ActiveCycleId, EmployeeId = EmpPriyaId, CorrelationId = "seed-2",
                 CreatedAtUtc = DateTime.UtcNow.AddDays(-2)
-            },
-            new AuditLog
-            {
-                Id = Guid.NewGuid(), ActorId = L1NirajId, ActorRole = "L1",
-                Action = "GoalsApproved", EntityType = nameof(GoalPlan), EntityId = priyaPlan.Id,
-                CycleId = ActiveCycleId, EmployeeId = EmpPriyaId, Reason = "Clear measurable targets aligned with Q1 frontend roadmap.",
-                CorrelationId = "seed-2", CreatedAtUtc = DateTime.UtcNow.AddDays(-3)
-            },
-            new AuditLog
-            {
-                Id = Guid.NewGuid(), ActorId = L1NirajId, ActorRole = "L1",
-                Action = "GoalsChangesRequested", EntityType = nameof(GoalPlan), EntityId = vikramPlan.Id,
-                CycleId = ActiveCycleId, EmployeeId = EmpVikramId,
-                Reason = "Total weightage is 90%. Please add a 10% KRA for security patching & Trivy scan remediation.",
-                CorrelationId = "seed-3", CreatedAtUtc = DateTime.UtcNow.AddDays(-1)
             }
         ], ct);
 

@@ -2,18 +2,11 @@ using System.Security.Claims;
 using System.Threading.RateLimiting;
 using ApiGateway.Security;
 using Contracts.Security;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.IdentityModel.Tokens;
 using Yarp.ReverseProxy.Transforms;
 
 var builder = WebApplication.CreateBuilder(args);
-
-var devAuthEnabled = builder.Configuration.GetValue<bool>("DevAuth:Enabled");
-if (devAuthEnabled && !builder.Environment.IsDevelopment())
-{
-    throw new InvalidOperationException("SECURITY VIOLATION: DevAuth:Enabled cannot be true outside Development environment.");
-}
 
 var internalSecret = builder.Configuration["InternalGateway:Secret"];
 if (string.IsNullOrWhiteSpace(internalSecret))
@@ -30,85 +23,15 @@ builder.Services.AddHttpClient("OrgInternal", client =>
     client.Timeout = TimeSpan.FromSeconds(5);
 });
 
-var authBuilder = builder.Services.AddAuthentication(options =>
-{
-    options.DefaultScheme = "SmartScheme";
-    options.DefaultChallengeScheme = "SmartScheme";
-})
-.AddPolicyScheme("SmartScheme", "JWT or DevAuth", options =>
-{
-    options.ForwardDefaultSelector = context =>
-    {
-        var hasBearer = context.Request.Headers.Authorization.ToString()
-            .StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase);
-        if (hasBearer)
-        {
-            return JwtBearerDefaults.AuthenticationScheme;
-        }
-        return devAuthEnabled ? "DevAuth" : JwtBearerDefaults.AuthenticationScheme;
-    };
-})
-.AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, options =>
-{
-    var audience = builder.Configuration["Authentication:Audience"];
-    options.Authority = builder.Configuration["Authentication:Authority"];
-    options.Audience = audience;
-    options.RequireHttpsMetadata = builder.Configuration.GetValue<bool>("Authentication:RequireHttpsMetadata", true);
-    var validIssuers = builder.Configuration.GetSection("Authentication:ValidIssuers").Get<string[]>();
-    options.TokenValidationParameters = new TokenValidationParameters
-    {
-        ValidateIssuer = true,
-        ValidIssuers = validIssuers is { Length: > 0 } ? validIssuers : null,
-        ValidateAudience = true,
-        ValidAudiences = string.IsNullOrWhiteSpace(audience) ? null : [audience, $"api://{audience}"],
-        RoleClaimType = ClaimTypes.Role,
-        NameClaimType = "sub"
-    };
-    options.Events = new JwtBearerEvents
-    {
-        OnTokenValidated = ctx =>
-        {
-            // Map Keycloak realm_access roles AND Microsoft Entra ID "roles" claims into ClaimTypes.Role
-            if (ctx.Principal?.Identity is ClaimsIdentity identity)
-            {
-                foreach (var roleClaim in ctx.Principal.FindAll("roles").ToList())
-                {
-                    if (!string.IsNullOrWhiteSpace(roleClaim.Value) && !identity.HasClaim(ClaimTypes.Role, roleClaim.Value))
-                    {
-                        identity.AddClaim(new Claim(ClaimTypes.Role, roleClaim.Value));
-                    }
-                }
+// Single pluggable auth seam: replace HeaderUserIdentityResolver when adding SSO or Email Magic-Link later
+builder.Services.AddScoped<IUserIdentityResolver, HeaderUserIdentityResolver>();
 
-                var realmAccess = ctx.Principal.FindFirst("realm_access")?.Value;
-                if (!string.IsNullOrWhiteSpace(realmAccess))
-                {
-                    using var doc = System.Text.Json.JsonDocument.Parse(realmAccess);
-                    if (doc.RootElement.TryGetProperty("roles", out var rolesEl) && rolesEl.ValueKind == System.Text.Json.JsonValueKind.Array)
-                    {
-                        foreach (var r in rolesEl.EnumerateArray())
-                        {
-                            var roleName = r.GetString();
-                            if (!string.IsNullOrWhiteSpace(roleName) && !identity.HasClaim(ClaimTypes.Role, roleName))
-                            {
-                                identity.AddClaim(new Claim(ClaimTypes.Role, roleName));
-                            }
-                        }
-                    }
-                }
-            }
-            return Task.CompletedTask;
-        }
-    };
-});
-
-if (devAuthEnabled)
-{
-    authBuilder.AddScheme<DevAuthOptions, DevAuthHandler>("DevAuth", opts => opts.Enabled = true);
-}
+builder.Services.AddAuthentication("PluggableIdentity")
+    .AddScheme<AuthenticationSchemeOptions, PluggableIdentityHandler>("PluggableIdentity", _ => { });
 
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("AuthenticatedUser", policy => policy.RequireAuthenticatedUser())
-    .AddPolicy("ManagerOrHr", policy => policy.RequireRole(AppRoles.Hr, AppRoles.L1Manager, AppRoles.L2Manager));
+    .AddPolicy("ManagerOrAdmin", policy => policy.RequireRole(AppRoles.Admin, AppRoles.Manager));
 
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
                      ?? ["http://localhost:5173"];
@@ -177,15 +100,8 @@ var app = builder.Build();
 app.UseCors("FrontendPolicy");
 app.UseRateLimiter();
 
-// Block dev-users route unless DevAuth is explicitly enabled
 app.Use(async (ctx, next) =>
 {
-    if (ctx.Request.Path.StartsWithSegments("/api/org/dev-users", StringComparison.OrdinalIgnoreCase) && !devAuthEnabled)
-    {
-        ctx.Response.StatusCode = StatusCodes.Status404NotFound;
-        return;
-    }
-
     // Never allow external access to internal endpoints
     if (ctx.Request.Path.StartsWithSegments("/internal", StringComparison.OrdinalIgnoreCase))
     {
@@ -198,10 +114,9 @@ app.Use(async (ctx, next) =>
 });
 
 app.UseAuthentication();
-app.UseMiddleware<CompanyDomainMiddleware>();
 app.UseAuthorization();
 
-app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "ApiGateway", devAuthEnabled }));
+app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "ApiGateway", authMode = "HardcodedSwitcher" }));
 
 app.MapReverseProxy().RequireRateLimiting("GatewayLimit");
 

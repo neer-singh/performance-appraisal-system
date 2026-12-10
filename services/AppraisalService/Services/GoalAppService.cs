@@ -24,8 +24,8 @@ public sealed class GoalAppService(
         IReadOnlyCollection<string> actorRoles,
         CancellationToken ct = default)
     {
-        var isHr = actorRoles.Contains(AppRoles.Hr, StringComparer.OrdinalIgnoreCase);
-        if (targetEmployeeId != actorId && !isHr)
+        var isAdmin = actorRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase);
+        if (targetEmployeeId != actorId && !isAdmin)
         {
             var canManage = await orgClient.CanManageAsync(actorId, targetEmployeeId, cycleId, ct);
             if (!canManage.CanManage)
@@ -232,12 +232,11 @@ public sealed class GoalAppService(
         ReviewGoalPlanRequest request,
         CancellationToken ct = default)
     {
-        var isManagerRole = reviewerRoles.Contains(AppRoles.L1Manager, StringComparer.OrdinalIgnoreCase)
-                            || reviewerRoles.Contains(AppRoles.L2Manager, StringComparer.OrdinalIgnoreCase);
+        var isManagerRole = reviewerRoles.Contains(AppRoles.Manager, StringComparer.OrdinalIgnoreCase);
 
         if (!isManagerRole)
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden,
-                Error: "Only L1 or L2 managers can review goal plans.");
+                Error: "Only Managers can review goal plans.");
 
         if (targetEmployeeId == reviewerId)
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden,
@@ -328,8 +327,8 @@ public sealed class GoalAppService(
         string correlationId,
         CancellationToken ct = default)
     {
-        if (!actorRoles.Contains(AppRoles.Hr, StringComparer.OrdinalIgnoreCase))
-            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden, Error: "Only HR can lock goal plans.");
+        if (!actorRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase))
+            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden, Error: "Only Admins can lock goal plans.");
 
         var plan = await LoadGoalPlanAsync(cycleId, targetEmployeeId, ct);
         if (plan is null)
@@ -347,7 +346,7 @@ public sealed class GoalAppService(
         {
             Id = Guid.NewGuid(),
             ActorId = hrActorId,
-            ActorRole = AppRoles.Hr,
+            ActorRole = AppRoles.Admin,
             Action = "GoalsLocked",
             EntityType = nameof(GoalPlan),
             EntityId = plan.Id,
@@ -372,8 +371,8 @@ public sealed class GoalAppService(
         UnlockGoalPlanRequest request,
         CancellationToken ct = default)
     {
-        if (!actorRoles.Contains(AppRoles.Hr, StringComparer.OrdinalIgnoreCase))
-            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden, Error: "Only HR can unlock goals.");
+        if (!actorRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase))
+            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden, Error: "Only Admins can unlock goals.");
 
         var plan = await LoadGoalPlanAsync(cycleId, targetEmployeeId, ct);
         if (plan is null)
@@ -393,8 +392,8 @@ public sealed class GoalAppService(
             Id = Guid.NewGuid(),
             GoalPlanId = plan.Id,
             ReviewerId = hrActorId,
-            ReviewerName = string.IsNullOrWhiteSpace(hrActorName) ? "HR Admin" : hrActorName,
-            ReviewerRole = AppRoles.Hr,
+            ReviewerName = string.IsNullOrWhiteSpace(hrActorName) ? "System Admin" : hrActorName,
+            ReviewerRole = AppRoles.Admin,
             Decision = "Unlocked",
             Comment = request.Reason.Trim()
         });
@@ -403,8 +402,8 @@ public sealed class GoalAppService(
         {
             Id = Guid.NewGuid(),
             ActorId = hrActorId,
-            ActorRole = AppRoles.Hr,
-            Action = "GoalsUnlockedByHr",
+            ActorRole = AppRoles.Admin,
+            Action = "GoalsUnlockedByAdmin",
             EntityType = nameof(GoalPlan),
             EntityId = plan.Id,
             CycleId = cycleId,
@@ -443,15 +442,14 @@ public sealed class GoalAppService(
         IReadOnlyCollection<string> actorRoles,
         CancellationToken ct = default)
     {
-        var isHr = actorRoles.Contains(AppRoles.Hr, StringComparer.OrdinalIgnoreCase);
-        var isManager = actorRoles.Contains(AppRoles.L1Manager, StringComparer.OrdinalIgnoreCase)
-                        || actorRoles.Contains(AppRoles.L2Manager, StringComparer.OrdinalIgnoreCase);
+        var isAdmin = actorRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase);
+        var isManager = actorRoles.Contains(AppRoles.Manager, StringComparer.OrdinalIgnoreCase);
 
-        if (!isHr && !isManager)
+        if (!isAdmin && !isManager)
             return new ServiceResult<List<TeamGoalRowDto>>(false, StatusCodes.Status403Forbidden,
-                Error: "Manager or HR role required.");
+                Error: "Manager or Admin role required.");
 
-        var tree = await orgClient.GetReportingTreeAsync(actorId, cycleId, includeAllForHr: isHr, ct);
+        var tree = await orgClient.GetReportingTreeAsync(actorId, cycleId, includeAllForAdmin: isAdmin, ct);
         var empIds = tree.Where(e => e.Id != actorId).Select(e => e.Id).ToList();
 
         var plans = await db.GoalPlans
@@ -465,9 +463,14 @@ public sealed class GoalAppService(
             .Select(e =>
             {
                 planMap.TryGetValue(e.Id, out var plan);
+                var relationship = isAdmin
+                    ? "Org"
+                    : e.L1ManagerId == actorId
+                        ? "Direct (L1)"
+                        : "Skip-Level (L2+)";
                 return new TeamGoalRowDto(
-                    e.Id, e.EmployeeCode, e.FullName, e.Email, e.Designation, e.DepartmentName,
-                    e.L1ManagerId, e.L1ManagerName,
+                    e.Id, e.EmployeeCode, e.FullName, e.Email, e.Designation, e.DepartmentName, e.Role,
+                    e.L1ManagerId, e.L1ManagerName, relationship,
                     plan?.Status.ToString() ?? "NotStarted",
                     plan?.Kras.Count ?? 0,
                     plan?.Kras.Sum(k => k.Weightage) ?? 0m,
@@ -486,8 +489,8 @@ public sealed class GoalAppService(
         IReadOnlyCollection<string> actorRoles,
         CancellationToken ct = default)
     {
-        var isHr = actorRoles.Contains(AppRoles.Hr, StringComparer.OrdinalIgnoreCase);
-        if (targetEmployeeId != actorId && !isHr)
+        var isAdmin = actorRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase);
+        if (targetEmployeeId != actorId && !isAdmin)
         {
             var canManage = await orgClient.CanManageAsync(actorId, targetEmployeeId, cycleId, ct);
             if (!canManage.CanManage)

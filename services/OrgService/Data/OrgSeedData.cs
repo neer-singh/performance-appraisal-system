@@ -6,113 +6,82 @@ namespace OrgService.Data;
 
 public static class OrgSeedData
 {
-    public static readonly Guid DeptHrId = Guid.Parse("11111111-1111-1111-1111-111111111101");
+    public static readonly Guid DeptOpsId = Guid.Parse("11111111-1111-1111-1111-111111111101");
     public static readonly Guid DeptEngId = Guid.Parse("11111111-1111-1111-1111-111111111102");
     public static readonly Guid DeptProductId = Guid.Parse("11111111-1111-1111-1111-111111111103");
 
-    public static readonly Guid HrMeeraId = Guid.Parse("22222222-2222-2222-2222-222222222201");
-    public static readonly Guid L2PrangyaId = Guid.Parse("22222222-2222-2222-2222-222222222202");
-    public static readonly Guid L1NirajId = Guid.Parse("22222222-2222-2222-2222-222222222203");
-    public static readonly Guid L1KavitaId = Guid.Parse("22222222-2222-2222-2222-222222222204");
-
-    public static readonly Guid EmpAaravId = Guid.Parse("22222222-2222-2222-2222-222222222205");
-    public static readonly Guid EmpPriyaId = Guid.Parse("22222222-2222-2222-2222-222222222206");
-    public static readonly Guid EmpRohanId = Guid.Parse("22222222-2222-2222-2222-222222222207");
-    public static readonly Guid EmpVikramId = Guid.Parse("22222222-2222-2222-2222-222222222208");
-    public static readonly Guid EmpSnehaId = Guid.Parse("22222222-2222-2222-2222-222222222209");
-    public static readonly Guid EmpAnanyaId = Guid.Parse("22222222-2222-2222-2222-222222222210");
+    // 5 Hardcoded Users across 3 Roles (Admin, Manager, Employee) with Manager-under-Manager hierarchy
+    public static readonly Guid AdminPrangyaId = Guid.Parse("22222222-2222-2222-2222-222222222201");
+    public static readonly Guid MgrNirajId = Guid.Parse("22222222-2222-2222-2222-222222222202");
+    public static readonly Guid MgrKavitaId = Guid.Parse("22222222-2222-2222-2222-222222222203");
+    public static readonly Guid EmpAaravId = Guid.Parse("22222222-2222-2222-2222-222222222204");
+    public static readonly Guid EmpPriyaId = Guid.Parse("22222222-2222-2222-2222-222222222205");
 
     public static readonly Guid ActiveCycleId = Guid.Parse("33333333-3333-3333-3333-333333333301");
 
     public static async Task SeedAsync(OrgDbContext db, CancellationToken ct = default)
     {
+        var hasLegacyRoles = await db.Employees.AnyAsync(
+            e => e.Role == "HR" || e.Role == "L1Manager" || e.Role == "L2Manager", ct);
+
+        if (hasLegacyRoles)
+        {
+            db.CycleEmployeeSnapshots.RemoveRange(db.CycleEmployeeSnapshots);
+            db.Employees.RemoveRange(db.Employees);
+            db.AppraisalCycles.RemoveRange(db.AppraisalCycles);
+            db.Departments.RemoveRange(db.Departments);
+            await db.SaveChangesAsync(ct);
+        }
+
         if (await db.Departments.AnyAsync(ct))
         {
-            var legacyDomainSuffix = "@andotech" + ".com";
-            var legacyEmployees = await db.Employees
-                .Where(e => e.Email.EndsWith("@company.local") || e.Email.EndsWith(legacyDomainSuffix))
-                .ToListAsync(ct);
-            if (legacyEmployees.Count > 0)
-            {
-                foreach (var emp in legacyEmployees)
-                {
-                    emp.Email = emp.Email
-                        .Replace("@company.local", "@andortech.com", StringComparison.OrdinalIgnoreCase)
-                        .Replace(legacyDomainSuffix, "@andortech.com", StringComparison.OrdinalIgnoreCase);
-                }
-                await db.SaveChangesAsync(ct);
-            }
             return;
         }
 
         var departments = new List<Department>
         {
-            new() { Id = DeptHrId, Name = "Human Resources", Code = "HR" },
+            new() { Id = DeptOpsId, Name = "People & Operations", Code = "OPS" },
             new() { Id = DeptEngId, Name = "Engineering", Code = "ENG" },
-            new() { Id = DeptProductId, Name = "Product & Design", Code = "PROD" }
+            new() { Id = DeptProductId, Name = "Product & QA", Code = "PROD" }
         };
 
+        // 5 Hardcoded Users:
+        // 1. Prangya Mishra -> Admin
+        // 2. Niraj Singh    -> Manager (Senior Manager, manages Kavita + skip-level over Aarav & Priya)
+        // 3. Kavita Rao     -> Manager (Sub-Manager reporting to Niraj, directly manages Aarav & Priya)
+        // 4. Aarav Mehta    -> Employee (L1: Kavita, L2: Niraj)
+        // 5. Priya Nair     -> Employee (L1: Kavita, L2: Niraj)
         var employees = new List<Employee>
         {
             new()
             {
-                Id = HrMeeraId, EmployeeCode = "EMP-001", FullName = "Meera Krishnan",
-                Email = "meera.hr@andortech.com", Designation = "People Operations Lead",
-                DepartmentId = DeptHrId, L1ManagerId = L2PrangyaId, L2ManagerId = null, Role = AppRoles.Hr
+                Id = AdminPrangyaId, EmployeeCode = "EMP-001", FullName = "Prangya Mishra",
+                Email = "prangya@andortech.com", Designation = "Director & System Admin",
+                DepartmentId = DeptOpsId, L1ManagerId = null, L2ManagerId = null, Role = AppRoles.Admin
             },
             new()
             {
-                Id = L2PrangyaId, EmployeeCode = "EMP-002", FullName = "Prangya Mishra",
-                Email = "prangya.director@andortech.com", Designation = "Director of Operations & Tech",
-                DepartmentId = DeptEngId, L1ManagerId = null, L2ManagerId = null, Role = AppRoles.L2Manager
+                Id = MgrNirajId, EmployeeCode = "EMP-002", FullName = "Niraj Singh",
+                Email = "niraj@andortech.com", Designation = "Senior Engineering Manager",
+                DepartmentId = DeptEngId, L1ManagerId = null, L2ManagerId = null, Role = AppRoles.Manager
             },
             new()
             {
-                Id = L1NirajId, EmployeeCode = "EMP-003", FullName = "Niraj Singh",
-                Email = "niraj.l1@andortech.com", Designation = "Engineering Manager",
-                DepartmentId = DeptEngId, L1ManagerId = L2PrangyaId, L2ManagerId = null, Role = AppRoles.L1Manager
+                Id = MgrKavitaId, EmployeeCode = "EMP-003", FullName = "Kavita Rao",
+                Email = "kavita@andortech.com", Designation = "Engineering Manager",
+                DepartmentId = DeptEngId, L1ManagerId = MgrNirajId, L2ManagerId = null, Role = AppRoles.Manager
             },
             new()
             {
-                Id = L1KavitaId, EmployeeCode = "EMP-004", FullName = "Kavita Rao",
-                Email = "kavita.l1@andortech.com", Designation = "Product Lead",
-                DepartmentId = DeptProductId, L1ManagerId = L2PrangyaId, L2ManagerId = null, Role = AppRoles.L1Manager
+                Id = EmpAaravId, EmployeeCode = "EMP-004", FullName = "Aarav Mehta",
+                Email = "aarav@andortech.com", Designation = "Senior Software Engineer",
+                DepartmentId = DeptEngId, L1ManagerId = MgrKavitaId, L2ManagerId = MgrNirajId, Role = AppRoles.Employee
             },
             new()
             {
-                Id = EmpAaravId, EmployeeCode = "EMP-005", FullName = "Aarav Mehta",
-                Email = "aarav.mehta@andortech.com", Designation = "Senior Backend Engineer",
-                DepartmentId = DeptEngId, L1ManagerId = L1NirajId, L2ManagerId = L2PrangyaId, Role = AppRoles.Employee
-            },
-            new()
-            {
-                Id = EmpPriyaId, EmployeeCode = "EMP-006", FullName = "Priya Nair",
-                Email = "priya.nair@andortech.com", Designation = "Full-Stack Engineer",
-                DepartmentId = DeptEngId, L1ManagerId = L1NirajId, L2ManagerId = L2PrangyaId, Role = AppRoles.Employee
-            },
-            new()
-            {
-                Id = EmpRohanId, EmployeeCode = "EMP-007", FullName = "Rohan Kulkarni",
-                Email = "rohan.kulkarni@andortech.com", Designation = "QA Automation Engineer",
-                DepartmentId = DeptEngId, L1ManagerId = L1NirajId, L2ManagerId = L2PrangyaId, Role = AppRoles.Employee
-            },
-            new()
-            {
-                Id = EmpVikramId, EmployeeCode = "EMP-008", FullName = "Vikram Desai",
-                Email = "vikram.desai@andortech.com", Designation = "Platform Engineer",
-                DepartmentId = DeptEngId, L1ManagerId = L1NirajId, L2ManagerId = L2PrangyaId, Role = AppRoles.Employee
-            },
-            new()
-            {
-                Id = EmpSnehaId, EmployeeCode = "EMP-009", FullName = "Sneha Iyer",
-                Email = "sneha.iyer@andortech.com", Designation = "Senior Product Analyst",
-                DepartmentId = DeptProductId, L1ManagerId = L1KavitaId, L2ManagerId = L2PrangyaId, Role = AppRoles.Employee
-            },
-            new()
-            {
-                Id = EmpAnanyaId, EmployeeCode = "EMP-010", FullName = "Ananya Sharma",
-                Email = "ananya.sharma@andortech.com", Designation = "Product Designer",
-                DepartmentId = DeptProductId, L1ManagerId = L1KavitaId, L2ManagerId = L2PrangyaId, Role = AppRoles.Employee
+                Id = EmpPriyaId, EmployeeCode = "EMP-005", FullName = "Priya Nair",
+                Email = "priya@andortech.com", Designation = "Product & QA Engineer",
+                DepartmentId = DeptProductId, L1ManagerId = MgrKavitaId, L2ManagerId = MgrNirajId, Role = AppRoles.Employee
             }
         };
 
@@ -128,7 +97,7 @@ public static class OrgSeedData
             GoalSettingEnd = new DateOnly(2026, 5, 15),
             MinKras = 1,
             MaxKras = 8,
-            CreatedBy = HrMeeraId,
+            CreatedBy = AdminPrangyaId,
             ActivatedAtUtc = DateTime.UtcNow
         };
 

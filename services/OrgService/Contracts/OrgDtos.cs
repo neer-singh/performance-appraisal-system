@@ -1,3 +1,4 @@
+using Contracts.Security;
 using FluentValidation;
 
 namespace OrgService.Contracts;
@@ -23,6 +24,49 @@ public class CreateCycleValidator : AbstractValidator<CreateCycleRequest>
     }
 }
 
+public record CreateUserRequest(
+    string EmployeeCode,
+    string FullName,
+    string Email,
+    string Designation,
+    Guid DepartmentId,
+    Guid? L1ManagerId,
+    string Role);
+
+public record UpdateUserRequest(
+    string FullName,
+    string Designation,
+    Guid DepartmentId,
+    Guid? L1ManagerId,
+    string Role,
+    bool IsActive = true);
+
+public class CreateUserValidator : AbstractValidator<CreateUserRequest>
+{
+    public CreateUserValidator()
+    {
+        RuleFor(x => x.EmployeeCode).NotEmpty().MaximumLength(32);
+        RuleFor(x => x.FullName).NotEmpty().MaximumLength(150);
+        RuleFor(x => x.Email).NotEmpty().EmailAddress().MaximumLength(200);
+        RuleFor(x => x.Designation).NotEmpty().MaximumLength(120);
+        RuleFor(x => x.Role).Must(r => r is AppRoles.Admin or AppRoles.Manager or AppRoles.Employee)
+            .WithMessage("Role must be Admin, Manager, or Employee.");
+    }
+}
+
+public class UpdateUserValidator : AbstractValidator<UpdateUserRequest>
+{
+    public UpdateUserValidator()
+    {
+        RuleFor(x => x.FullName).NotEmpty().MaximumLength(150);
+        RuleFor(x => x.Designation).NotEmpty().MaximumLength(120);
+        RuleFor(x => x.Role).Must(r => r is AppRoles.Admin or AppRoles.Manager or AppRoles.Employee)
+            .WithMessage("Role must be Admin, Manager, or Employee.");
+    }
+}
+
+public record DepartmentDto(Guid Id, string Name, string Code);
+
 public record EmployeeSummaryDto(
     Guid Id,
     string EmployeeCode,
@@ -35,7 +79,9 @@ public record EmployeeSummaryDto(
     string? L1ManagerName,
     string? L1ManagerEmail,
     Guid? L2ManagerId,
-    string Role);
+    string? L2ManagerName,
+    string Role,
+    bool IsActive = true);
 
 public record CycleDto(
     Guid Id,

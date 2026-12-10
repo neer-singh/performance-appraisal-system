@@ -1,6 +1,12 @@
-export type UserRole = 'Employee' | 'L1Manager' | 'L2Manager' | 'HR';
+export type UserRole = 'Admin' | 'Manager' | 'Employee';
 
 export type GoalStatus = 'NotStarted' | 'Draft' | 'Submitted' | 'ChangesRequested' | 'Approved' | 'Locked';
+
+export interface DepartmentDto {
+  id: string;
+  name: string;
+  code: string;
+}
 
 export interface DevUserOption {
   id: string;
@@ -10,6 +16,7 @@ export interface DevUserOption {
   designation: string;
   departmentName: string;
   role: UserRole;
+  l1ManagerName?: string | null;
 }
 
 export interface EmployeeProfile {
@@ -24,7 +31,9 @@ export interface EmployeeProfile {
   l1ManagerName?: string | null;
   l1ManagerEmail?: string | null;
   l2ManagerId?: string | null;
+  l2ManagerName?: string | null;
   role: UserRole;
+  isActive?: boolean;
 }
 
 export interface AppraisalCycle {
@@ -91,8 +100,10 @@ export interface TeamGoalRowDto {
   email: string;
   designation: string;
   departmentName: string;
+  role: UserRole;
   l1ManagerId?: string | null;
   l1ManagerName?: string | null;
+  relationship: string;
   status: GoalStatus;
   kraCount: number;
   totalWeightage: number;

@@ -1,0 +1,90 @@
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using Contracts.Security;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.Extensions.Options;
+
+namespace ApiGateway.Security;
+
+public sealed class ResolvedIdentity
+{
+    public Guid Id { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string Role { get; set; } = AppRoles.Employee;
+}
+
+/// <summary>
+/// Pluggable authentication seam. Swap this resolver later for Microsoft Entra SSO,
+/// Keycloak OIDC, or Passwordless Email Magic-Link without changing downstream microservices.
+/// </summary>
+public interface IUserIdentityResolver
+{
+    Task<ResolvedIdentity?> ResolveAsync(HttpRequest request, CancellationToken ct = default);
+}
+
+public sealed class HeaderUserIdentityResolver(
+    IHttpClientFactory httpClientFactory,
+    IConfiguration configuration) : IUserIdentityResolver
+{
+    public async Task<ResolvedIdentity?> ResolveAsync(HttpRequest request, CancellationToken ct = default)
+    {
+        if (!request.Headers.TryGetValue(InternalHeaders.DevUserId, out var rawUserId) ||
+            !Guid.TryParse(rawUserId.ToString(), out var userId))
+        {
+            return null;
+        }
+
+        var client = httpClientFactory.CreateClient("OrgInternal");
+        using var req = new HttpRequestMessage(HttpMethod.Get, $"/internal/users/{userId}");
+        req.Headers.Add(InternalHeaders.GatewaySecret,
+            configuration["InternalGateway:Secret"] ?? throw new InvalidOperationException("InternalGateway:Secret missing"));
+
+        using var resp = await client.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode)
+            return null;
+
+        return await resp.Content.ReadFromJsonAsync<ResolvedIdentity>(cancellationToken: ct);
+    }
+}
+
+public sealed class PluggableIdentityHandler(
+    IOptionsMonitor<AuthenticationSchemeOptions> options,
+    ILoggerFactory logger,
+    UrlEncoder encoder,
+    IUserIdentityResolver resolver)
+    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        var identityData = await resolver.ResolveAsync(Request, Context.RequestAborted);
+        if (identityData is null)
+        {
+            return AuthenticateResult.NoResult();
+        }
+
+        var claims = BuildClaims(identityData);
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme.Name));
+        return AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name));
+    }
+
+    public static List<Claim> BuildClaims(ResolvedIdentity user)
+    {
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, user.Id.ToString()),
+            new("sub", user.Id.ToString()),
+            new(ClaimTypes.Name, user.FullName),
+            new(ClaimTypes.Email, user.Email),
+            new(ClaimTypes.Role, user.Role)
+        };
+
+        // Managers and Admins also hold Employee capability for their own goals
+        if (!string.Equals(user.Role, AppRoles.Employee, StringComparison.OrdinalIgnoreCase))
+        {
+            claims.Add(new(ClaimTypes.Role, AppRoles.Employee));
+        }
+
+        return claims;
+    }
+}

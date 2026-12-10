@@ -19,7 +19,7 @@ def get_goals_summary(
     return fetch_and_compute_goals_summary(
         cycle_id=cycleId,
         actor_id=actor.user_id,
-        is_hr=actor.is_hr,
+        is_hr=actor.is_admin,
         org_dsn=settings.org_db_dsn,
         appraisal_dsn=settings.appraisal_db_dsn,
     )

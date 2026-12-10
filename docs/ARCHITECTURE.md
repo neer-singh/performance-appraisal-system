@@ -50,21 +50,23 @@ flowchart LR
 
 ## 3. Security Architecture & RBAC / ABAC Matrix
 
-### Authentication & Identity Propagation
-- **Production:** Keycloak OIDC (`RS256` JWT validated by `ApiGateway`). Gateway extracts `sub`/`employee_id` and `roles`, strips any incoming `X-User-*` or `X-Internal-*` headers from external requests, and attaches signed/trusted `X-User-Id`, `X-User-Roles`, `X-Internal-Gateway-Secret`.
-- **Development (`DevAuth:Enabled=true`):** Explicitly guarded behind `ASPNETCORE_ENVIRONMENT=Development` + config flag; allows QA persona switching via `X-Dev-User-Id` resolved against `OrgService`. Disabled automatically in non-Development builds.
+### Authentication & Pluggable Identity Seam
+- **Single Pluggable Seam (`IUserIdentityResolver`):** `ApiGateway` isolates identity lookup inside `gateway/ApiGateway/Security/PluggableIdentityHandler.cs`. All downstream services (`OrgService`, `AppraisalService`, `AnalyticsService`) remain completely auth-mechanism-agnostic and only trust Gateway-forwarded headers (`X-User-Id`, `X-User-Roles`, `X-Internal-Gateway-Secret`).
+- **Current Phase 1 Mode:** Hardcoded 5-user organization switcher (`HeaderUserIdentityResolver` via `X-Dev-User-Id`) with zero passwords and zero SSO complexity while product features mature.
+- **Future Swap (Zero Service Rewrites):** Replace `HeaderUserIdentityResolver` with Passwordless Email OTP/Magic-Link, WebAuthn Passkeys, or Microsoft Entra ID OIDC JWT validation when ready.
 
-### Authorization (RBAC + ABAC)
+### Authorization (3 Roles + Recursive Hierarchy ABAC)
 
-| Action | Employee | L1 Manager | L2 Manager | HR Admin |
-|---|---|---|---|---|
-| Read/Edit Own `Draft` or `ChangesRequested` Goals | Allow | Allow (own) | Allow (own) | Allow (own) |
-| Submit Own Goals (`100.00%` weightage) | Allow | Allow (own) | Allow (own) | Allow (own) |
-| View Another Employee's Goals | **Deny (403)** | Allow **only if L1 of target** | Allow **only if L2 of target** | Allow |
-| Approve / Request Changes on Goals | **Deny (403)** | Allow **only for direct reports** | Allow **for subtree reports** | **Deny** (HR governs cycle/unlock, doesn't override manager review) |
-| Create / Activate Cycle | **Deny (403)** | **Deny (403)** | **Deny (403)** | Allow |
-| Unlock `Approved` / `Locked` Goals | **Deny (403)** | **Deny (403)** | **Deny (403)** | Allow (mandatory reason + audit log) |
-| Goal Analytics Summary | **Deny (403)** | Scoped to direct reports | Scoped to subtree | Org-wide |
+| Action | Employee | Manager (incl. Manager-under-Manager) | Admin |
+|---|---|---|---|
+| Read/Edit Own `Draft` or `ChangesRequested` Goals | Allow | Allow (own) | Allow (own) |
+| Submit Own Goals (`100.00%` weightage) | Allow | Allow (own) | Allow (own) |
+| View Another User's Goals | **Deny (403)** | Allow **for direct (L1) & indirect (L2+) subtree** | Allow (org-wide) |
+| Approve / Request Changes on Goals | **Deny (403)** | Allow **for direct (L1) & indirect (L2+) subtree** | Allow / Govern |
+| Admin Portal: Manage Users, Roles & Manager Tree | **Deny (403)** | **Deny (403)** | Allow |
+| Create / Activate Cycle | **Deny (403)** | **Deny (403)** | Allow |
+| Unlock `Approved` / `Locked` Goals | **Deny (403)** | **Deny (403)** | Allow (mandatory reason + audit log) |
+| Goal Analytics Summary | **Deny (403)** | Scoped to reporting subtree | Org-wide |
 
 ### Defense-in-Depth Controls
 - **IDOR Prevention:** `AppraisalService` never trusts `employeeId` alone; for manager actions it calls `OrgService` `/internal/reporting/can-manage/{actorId}/{targetEmployeeId}` using `cycle_employee_snapshots` (falling back to live `employees` if needed).

@@ -70,7 +70,6 @@
 | `postgres` | `16-alpine` | PostgreSQL License | Database-per-service (`org_db`, `appraisal_db`) |
 | `rabbitmq` | `3.13-management-alpine` | MPL 2.0 | Event bus for MassTransit |
 | `axllent/mailpit` | `v1.21` | MIT | Local SMTP capture & webmail UI |
-| `quay.io/keycloak/keycloak` | `26.0` | Apache 2.0 | Optional local OIDC identity provider (`keycloak` profile) |
 | `mcr.microsoft.com/dotnet/sdk:10.0` / `aspnet:10.0` | `10.0` | MIT | .NET 10 service build & runtime |
 | `python` | `3.14-slim` | PSF License | Python AnalyticsService container |
 | `node` / `nginxinc/nginx-unprivileged` | `22-alpine` / `1.27-alpine` | MIT / BSD-2-Clause | Frontend build & unprivileged web server |
@@ -83,8 +82,8 @@
 
 | Component | Local URL / Host:Port | Dev Credentials / Header | Notes |
 |---|---|---|---|
-| Frontend (Vite / Nginx) | `http://localhost:5173` | Dev QA Persona Switcher (Employee / L1 / L2 / HR) | Calls API Gateway only via `/api` |
-| API Gateway (YARP `.NET 10`) | `http://localhost:5000` | `X-Dev-User-Id` (only when `DevAuth:Enabled=true`) or OIDC Bearer JWT | Single ingress for Frontend |
+| Frontend (Vite / Nginx) | `http://localhost:5173` | 5-User Switcher (`Admin` / `Manager` / `Employee`, no password/SSO) | Calls API Gateway only via `/api`; includes Admin Portal |
+| API Gateway (YARP `.NET 10`) | `http://localhost:5000` | `X-Dev-User-Id` via pluggable `IUserIdentityResolver` | Single ingress for Frontend |
 | OrgService (`.NET 10`) | `http://localhost:5001` (internal) | `X-Internal-Gateway-Secret: dev-gateway-secret-change-in-prod` | Direct browser calls rejected without secret |
 | AppraisalService (`.NET 10`) | `http://localhost:5002` (internal) | `X-Internal-Gateway-Secret: dev-gateway-secret-change-in-prod` | Direct browser calls rejected without secret |
 | AnalyticsService (`Python FastAPI`) | `http://analytics-service:8000` (internal) | `X-Internal-Gateway-Secret: dev-gateway-secret-change-in-prod` | Internal-only; never exposed directly |
@@ -92,5 +91,4 @@
 | PostgreSQL 16 | `localhost:5432` | User: `postgres` / Pass: `postgres_dev_only` | Databases: `org_db`, `appraisal_db` |
 | RabbitMQ AMQP / Management UI | `localhost:5672` / `http://localhost:15672` | User: `guest` / Pass: `guest` | Local dev broker only |
 | Mailpit SMTP / Web UI | `localhost:1025` / `http://localhost:8025` | No auth (local dev) | Inspect transactional appraisal emails |
-| Keycloak (Optional Profile) | `http://localhost:8080` | Admin: `admin` / `admin_dev_only`; Realm `appraisal` dev SSO users (`*@andotech.com`): `AndotechDev!2026` | Enabled via `--profile keycloak`; Google Workspace `hd=andotech.com` template |
 | Global MCP Config (`~/.gemini/config/mcp_config.json`) | Remote Streamable HTTP (`mcp.figma.com/mcp`, `stitch.googleapis.com/mcp`) | Figma OAuth / `STITCH_API_KEY` env var | Configured for Figma & Google Stitch MCP on next session reload |

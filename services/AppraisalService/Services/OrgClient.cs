@@ -14,6 +14,7 @@ public record OrgUserDto(
     string? L1ManagerName,
     string? L1ManagerEmail,
     Guid? L2ManagerId,
+    string? L2ManagerName,
     string Role);
 
 public record OrgCycleDto(
@@ -31,7 +32,7 @@ public interface IOrgClient
     Task<OrgUserDto?> GetUserAsync(Guid userId, CancellationToken ct = default);
     Task<OrgCycleDto?> GetCycleAsync(Guid cycleId, CancellationToken ct = default);
     Task<CanManageDto> CanManageAsync(Guid managerId, Guid employeeId, Guid cycleId, CancellationToken ct = default);
-    Task<List<OrgUserDto>> GetReportingTreeAsync(Guid actorId, Guid cycleId, bool includeAllForHr, CancellationToken ct = default);
+    Task<List<OrgUserDto>> GetReportingTreeAsync(Guid actorId, Guid cycleId, bool includeAllForAdmin, CancellationToken ct = default);
 }
 
 public sealed class OrgClient(HttpClient httpClient, IConfiguration configuration) : IOrgClient
@@ -71,10 +72,10 @@ public sealed class OrgClient(HttpClient httpClient, IConfiguration configuratio
                ?? new CanManageDto(false, "None");
     }
 
-    public async Task<List<OrgUserDto>> GetReportingTreeAsync(Guid actorId, Guid cycleId, bool includeAllForHr, CancellationToken ct = default)
+    public async Task<List<OrgUserDto>> GetReportingTreeAsync(Guid actorId, Guid cycleId, bool includeAllForAdmin, CancellationToken ct = default)
     {
         using var req = CreateRequest(HttpMethod.Get,
-            $"/internal/reporting/tree/{actorId}?cycleId={cycleId}&includeAllForHr={includeAllForHr.ToString().ToLowerInvariant()}");
+            $"/internal/reporting/tree/{actorId}?cycleId={cycleId}&includeAllForAdmin={includeAllForAdmin.ToString().ToLowerInvariant()}");
         using var resp = await httpClient.SendAsync(req, ct);
         if (!resp.IsSuccessStatusCode) return [];
         return await resp.Content.ReadFromJsonAsync<List<OrgUserDto>>(cancellationToken: ct) ?? [];

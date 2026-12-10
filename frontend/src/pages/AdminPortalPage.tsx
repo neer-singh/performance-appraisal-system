@@ -1,0 +1,881 @@
+import { useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  CalendarRange,
+  Edit3,
+  GitBranch,
+  LockOpen,
+  PlayCircle,
+  Plus,
+  ShieldCheck,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+import { api, ApiError } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
+import { StatusPill } from '../components/ui/StatusPill';
+import { Modal } from '../components/ui/Modal';
+import type { EmployeeProfile, TeamGoalRowDto, UserRole } from '../types/api';
+
+type AdminSection = 'users' | 'cycles' | 'governance';
+
+const ROLE_BADGES: Record<UserRole, string> = {
+  Admin: 'bg-red-50 text-red-700 border-red-200',
+  Manager: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  Employee: 'bg-slate-100 text-slate-700 border-slate-200',
+};
+
+export function AdminPortalPage() {
+  const { cycles, activeCycle } = useAuth();
+  const queryClient = useQueryClient();
+  const cycleId = activeCycle?.id ?? '';
+
+  const [section, setSection] = useState<AdminSection>('users');
+
+  // Cycle modal state
+  const [createCycleOpen, setCreateCycleOpen] = useState(false);
+  const [cycleName, setCycleName] = useState('');
+  const [fiscalYear, setFiscalYear] = useState('FY 2026-27');
+  const [start, setStart] = useState('2026-07-01');
+  const [end, setEnd] = useState('2026-07-31');
+
+  // Unlock modal state
+  const [unlockTarget, setUnlockTarget] = useState<TeamGoalRowDto | null>(null);
+  const [unlockReason, setUnlockReason] = useState('');
+
+  // Add / Edit User modal state
+  const [addUserOpen, setAddUserOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<EmployeeProfile | null>(null);
+  const [employeeCode, setEmployeeCode] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [designation, setDesignation] = useState('');
+  const [departmentId, setDepartmentId] = useState('');
+  const [l1ManagerId, setL1ManagerId] = useState<string>('');
+  const [role, setRole] = useState<UserRole>('Employee');
+  const [isActive, setIsActive] = useState(true);
+
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const adminUsersQuery = useQuery({
+    queryKey: ['admin-users'],
+    queryFn: api.getAdminUsers,
+  });
+
+  const departmentsQuery = useQuery({
+    queryKey: ['departments'],
+    queryFn: api.getDepartments,
+  });
+
+  const teamQuery = useQuery({
+    queryKey: ['team-goals', cycleId],
+    queryFn: () => api.getTeamGoals(cycleId),
+    enabled: Boolean(cycleId),
+  });
+
+  const users = adminUsersQuery.data ?? [];
+  const departments = departmentsQuery.data ?? [];
+
+  const managerCandidates = useMemo(
+    () =>
+      users.filter(
+        (u) => u.isActive !== false && (u.role === 'Manager' || u.role === 'Admin') && u.id !== editTarget?.id
+      ),
+    [users, editTarget?.id]
+  );
+
+  const createCycleMutation = useMutation({
+    mutationFn: () =>
+      api.createCycle({
+        name: cycleName,
+        fiscalYear,
+        goalSettingStart: start,
+        goalSettingEnd: end,
+        minKras: 1,
+        maxKras: 8,
+      }),
+    onSuccess: () => {
+      setCreateCycleOpen(false);
+      setCycleName('');
+      setErrorMsg(null);
+      queryClient.invalidateQueries({ queryKey: ['cycles'] });
+    },
+    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : 'Failed to create cycle'),
+  });
+
+  const activateMutation = useMutation({
+    mutationFn: (id: string) => api.activateCycle(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['cycles'] }),
+  });
+
+  const unlockMutation = useMutation({
+    mutationFn: ({ empId, reason }: { empId: string; reason: string }) =>
+      api.unlockEmployeeGoals(cycleId, empId, reason),
+    onSuccess: () => {
+      setUnlockTarget(null);
+      setUnlockReason('');
+      setErrorMsg(null);
+      queryClient.invalidateQueries({ queryKey: ['team-goals', cycleId] });
+      queryClient.invalidateQueries({ queryKey: ['analytics-goals', cycleId] });
+    },
+    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : 'Failed to unlock goals'),
+  });
+
+  const createUserMutation = useMutation({
+    mutationFn: () =>
+      api.createUser({
+        employeeCode: employeeCode.trim(),
+        fullName: fullName.trim(),
+        email: email.trim(),
+        designation: designation.trim(),
+        departmentId,
+        l1ManagerId: l1ManagerId || null,
+        role,
+      }),
+    onSuccess: () => {
+      setAddUserOpen(false);
+      setErrorMsg(null);
+      queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+      queryClient.invalidateQueries({ queryKey: ['users-switcher'] });
+      queryClient.invalidateQueries({ queryKey: ['team-goals', cycleId] });
+      queryClient.invalidateQueries({ queryKey: ['cycles'] });
+    },
+    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : 'Failed to add user'),
+  });
+
+  const updateUserMutation = useMutation({
+    mutationFn: () =>
+      api.updateUser(editTarget!.id, {
+        fullName: fullName.trim(),
+        designation: designation.trim(),
+        departmentId,
+        l1ManagerId: l1ManagerId || null,
+        role,
+        isActive,
+      }),
+    onSuccess: () => {
+      setEditTarget(null);
+      setErrorMsg(null);
+      queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+      queryClient.invalidateQueries({ queryKey: ['users-switcher'] });
+      queryClient.invalidateQueries({ queryKey: ['team-goals', cycleId] });
+      queryClient.invalidateQueries({ queryKey: ['me'] });
+    },
+    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : 'Failed to update user'),
+  });
+
+  const openAddUserModal = () => {
+    setErrorMsg(null);
+    setEmployeeCode(`EMP-00${users.length + 1}`);
+    setFullName('');
+    setEmail('');
+    setDesignation('');
+    setDepartmentId(departments[0]?.id ?? '');
+    setL1ManagerId('');
+    setRole('Employee');
+    setAddUserOpen(true);
+  };
+
+  const openEditUserModal = (user: EmployeeProfile) => {
+    setErrorMsg(null);
+    setEditTarget(user);
+    setFullName(user.fullName);
+    setDesignation(user.designation);
+    setDepartmentId(user.departmentId);
+    setL1ManagerId(user.l1ManagerId ?? '');
+    setRole(user.role);
+    setIsActive(user.isActive !== false);
+  };
+
+  const orgCounts = useMemo(
+    () => ({
+      total: users.length,
+      admins: users.filter((u) => u.role === 'Admin').length,
+      managers: users.filter((u) => u.role === 'Manager').length,
+      employees: users.filter((u) => u.role === 'Employee').length,
+    }),
+    [users]
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Admin Portal</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Manage users, 3-role access, manager-under-manager reporting hierarchy, appraisal cycles, and audit unlocks.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={openAddUserModal}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <UserPlus className="h-4 w-4 text-red-600" /> Add User
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setErrorMsg(null);
+              setCreateCycleOpen(true);
+            }}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700"
+          >
+            <Plus className="h-4 w-4" /> Create Appraisal Cycle
+          </button>
+        </div>
+      </div>
+
+      {/* Pluggable Auth Seam Banner */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
+        <div className="flex items-center gap-2.5">
+          <ShieldCheck className="h-4 w-4 shrink-0 text-red-600" />
+          <span>
+            <strong>Auth Mode:</strong> Hardcoded 5-User Switcher (No SSO / No Password). Gateway uses a single{' '}
+            <code className="rounded bg-slate-100 px-1 py-0.5 text-[11px] text-slate-800">
+              IUserIdentityResolver
+            </code>{' '}
+            seam so Microsoft Entra SSO or Email Magic-Link can be plugged in later without touching services.
+          </span>
+        </div>
+        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
+          3 Roles: Admin &bull; Manager &bull; Employee
+        </span>
+      </div>
+
+      {/* Summary KPI Cards */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <div className="text-xs font-medium text-slate-500">Total Users</div>
+          <div className="mt-1 text-2xl font-semibold text-slate-900 tabular-nums">{orgCounts.total}</div>
+        </div>
+        <div className="rounded-xl border border-red-200 bg-red-50/40 p-4">
+          <div className="text-xs font-medium text-red-700">Admins</div>
+          <div className="mt-1 text-2xl font-semibold text-red-700 tabular-nums">{orgCounts.admins}</div>
+        </div>
+        <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
+          <div className="text-xs font-medium text-indigo-700">Managers (incl. Nested)</div>
+          <div className="mt-1 text-2xl font-semibold text-indigo-700 tabular-nums">{orgCounts.managers}</div>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <div className="text-xs font-medium text-slate-500">Employees</div>
+          <div className="mt-1 text-2xl font-semibold text-slate-900 tabular-nums">{orgCounts.employees}</div>
+        </div>
+      </div>
+
+      {/* Sub-navigation Tabs */}
+      <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-2">
+        <button
+          type="button"
+          onClick={() => setSection('users')}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold ${
+            section === 'users' ? 'bg-red-50 text-red-700' : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <Users className="h-3.5 w-3.5" /> Users &amp; Reporting Hierarchy ({users.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSection('cycles')}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold ${
+            section === 'cycles' ? 'bg-red-50 text-red-700' : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <CalendarRange className="h-3.5 w-3.5" /> Appraisal Cycles ({cycles.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSection('governance')}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold ${
+            section === 'governance' ? 'bg-red-50 text-red-700' : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <LockOpen className="h-3.5 w-3.5" /> Goal Governance &amp; Unlock
+        </button>
+      </div>
+
+      {/* Section 1: Users & Reporting Tree */}
+      {section === 'users' && (
+        <div className="rounded-xl border border-slate-200 bg-white shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">Directory &amp; Multi-Level Manager Hierarchy</h2>
+              <p className="text-xs text-slate-500">
+                Managers can report to another Manager (e.g., Kavita Rao &rarr; Niraj Singh), enabling multi-level goal visibility.
+              </p>
+            </div>
+          </div>
+
+          {/* Mobile Card List */}
+          <div className="divide-y divide-slate-200 md:hidden">
+            {users.map((u) => (
+              <div key={u.id} className="space-y-2.5 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-medium text-slate-900">{u.fullName}</div>
+                    <div className="text-xs text-slate-500">
+                      {u.employeeCode} &bull; {u.designation} &bull; {u.departmentName}
+                    </div>
+                    <div className="text-[11px] text-slate-400">{u.email}</div>
+                  </div>
+                  <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${ROLE_BADGES[u.role]}`}>
+                    {u.role}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs text-slate-600">
+                  <span className="flex items-center gap-1">
+                    <GitBranch className="h-3.5 w-3.5 text-slate-400" />
+                    Reports to: <strong>{u.l1ManagerName ?? 'Top Level'}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openEditUserModal(u)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <Edit3 className="h-3.5 w-3.5" /> Edit
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
+                <tr>
+                  <th className="px-5 py-3">User</th>
+                  <th className="px-5 py-3">Department</th>
+                  <th className="px-5 py-3">Role</th>
+                  <th className="px-5 py-3">Reports To (L1)</th>
+                  <th className="px-5 py-3">Skip-Level (L2)</th>
+                  <th className="px-5 py-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {users.map((u) => (
+                  <tr key={u.id} className="hover:bg-slate-50/60">
+                    <td className="px-5 py-3.5">
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-slate-900">{u.fullName}</span>
+                        {u.isActive === false && (
+                          <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                            Inactive
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        {u.employeeCode} &bull; {u.designation} &bull; {u.email}
+                      </div>
+                    </td>
+                    <td className="px-5 py-3.5 text-xs text-slate-600">{u.departmentName}</td>
+                    <td className="px-5 py-3.5">
+                      <span
+                        className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${ROLE_BADGES[u.role]}`}
+                      >
+                        {u.role}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 text-xs text-slate-700">
+                      {u.l1ManagerName ? (
+                        <span className="inline-flex items-center gap-1 font-medium">
+                          <GitBranch className="h-3.5 w-3.5 text-slate-400" />
+                          {u.l1ManagerName}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">Top Level</span>
+                      )}
+                    </td>
+                    <td className="px-5 py-3.5 text-xs text-slate-500">{u.l2ManagerName ?? '—'}</td>
+                    <td className="px-5 py-3.5 text-right">
+                      <button
+                        type="button"
+                        onClick={() => openEditUserModal(u)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" /> Edit Role / Manager
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Section 2: Cycles */}
+      {section === 'cycles' && (
+        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+          <h2 className="text-sm font-semibold text-slate-900">Appraisal Cycles</h2>
+          <div className="mt-3 space-y-2.5">
+            {cycles.map((c) => (
+              <div
+                key={c.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 px-4 py-3"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-slate-900">{c.name}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                        c.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {c.status}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 text-xs text-slate-500">
+                    {c.fiscalYear} &bull; Window: {c.goalSettingStart} to {c.goalSettingEnd} &bull; Snapshots:{' '}
+                    {c.snapshotCount}
+                  </div>
+                </div>
+
+                {c.status === 'Draft' && (
+                  <button
+                    type="button"
+                    disabled={activateMutation.isPending}
+                    onClick={() => activateMutation.mutate(c.id)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                  >
+                    <PlayCircle className="h-3.5 w-3.5" /> Activate &amp; Snapshot Org
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Section 3: Goal Plan Governance & Unlock */}
+      {section === 'governance' && (
+        <div className="rounded-xl border border-slate-200 bg-white shadow-xs">
+          <div className="border-b border-slate-200 px-5 py-3.5">
+            <h2 className="text-sm font-semibold text-slate-900">
+              Goal Plan Governance ({activeCycle?.name ?? 'Cycle'})
+            </h2>
+          </div>
+
+          <div className="divide-y divide-slate-200 md:hidden">
+            {(teamQuery.data ?? []).map((row) => {
+              const canUnlock = row.status === 'Approved' || row.status === 'Locked';
+              return (
+                <div key={row.employeeId} className="space-y-2 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-medium text-slate-900">{row.fullName}</div>
+                      <div className="text-xs text-slate-500">
+                        {row.departmentName} &bull; {row.role} &bull; Mgr: {row.l1ManagerName ?? 'Top Level'}
+                      </div>
+                    </div>
+                    <StatusPill status={row.status} />
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-slate-600">
+                    <span className="tabular-nums">Weightage: {row.totalWeightage.toFixed(2)}%</span>
+                    {canUnlock ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setErrorMsg(null);
+                          setUnlockTarget(row);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                      >
+                        <LockOpen className="h-3.5 w-3.5" /> Unlock
+                      </button>
+                    ) : (
+                      <span className="text-slate-400">No unlock needed</span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
+                <tr>
+                  <th className="px-5 py-3">User</th>
+                  <th className="px-5 py-3">Role</th>
+                  <th className="px-5 py-3">Reports To</th>
+                  <th className="px-5 py-3">Status</th>
+                  <th className="px-5 py-3">Weightage</th>
+                  <th className="px-5 py-3 text-right">Governance Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {(teamQuery.data ?? []).map((row) => {
+                  const canUnlock = row.status === 'Approved' || row.status === 'Locked';
+                  return (
+                    <tr key={row.employeeId} className="hover:bg-slate-50/60">
+                      <td className="px-5 py-3">
+                        <div className="font-medium text-slate-900">{row.fullName}</div>
+                        <div className="text-xs text-slate-500">
+                          {row.designation} &bull; {row.departmentName}
+                        </div>
+                      </td>
+                      <td className="px-5 py-3 text-xs text-slate-600">{row.role}</td>
+                      <td className="px-5 py-3 text-xs text-slate-600">{row.l1ManagerName ?? 'Top Level'}</td>
+                      <td className="px-5 py-3">
+                        <StatusPill status={row.status} />
+                      </td>
+                      <td className="px-5 py-3 text-xs tabular-nums">{row.totalWeightage.toFixed(2)}%</td>
+                      <td className="px-5 py-3 text-right">
+                        {canUnlock ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setErrorMsg(null);
+                              setUnlockTarget(row);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                          >
+                            <LockOpen className="h-3.5 w-3.5" /> Unlock
+                          </button>
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Add User Modal */}
+      <Modal
+        open={addUserOpen}
+        onClose={() => setAddUserOpen(false)}
+        title="Add User to Organization"
+        description="Creates an employee/manager/admin record and automatically adds them to any Active cycle snapshot."
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="text-xs font-medium text-slate-700">Employee Code</label>
+              <input
+                value={employeeCode}
+                onChange={(e) => setEmployeeCode(e.target.value)}
+                placeholder="EMP-006"
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-700">Full Name</label>
+              <input
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="e.g., Rohan Verma"
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="text-xs font-medium text-slate-700">Work Email</label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="rohan@andortech.com"
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-700">Designation</label>
+              <input
+                value={designation}
+                onChange={(e) => setDesignation(e.target.value)}
+                placeholder="QA Engineer"
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label className="text-xs font-medium text-slate-700">Role</label>
+              <select
+                value={role}
+                onChange={(e) => setRole(e.target.value as UserRole)}
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              >
+                <option value="Employee">Employee</option>
+                <option value="Manager">Manager</option>
+                <option value="Admin">Admin</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-700">Department</label>
+              <select
+                value={departmentId}
+                onChange={(e) => setDepartmentId(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              >
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-700">Reports To (Manager)</label>
+              <select
+                value={l1ManagerId}
+                onChange={(e) => setL1ManagerId(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              >
+                <option value="">None (Top Level)</option>
+                {managerCandidates.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.fullName} ({m.role})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {errorMsg && <p className="text-xs text-red-600">{errorMsg}</p>}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setAddUserOpen(false)}
+              className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={
+                !employeeCode.trim() ||
+                !fullName.trim() ||
+                !email.trim() ||
+                !designation.trim() ||
+                !departmentId ||
+                createUserMutation.isPending
+              }
+              onClick={() => createUserMutation.mutate()}
+              className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:bg-slate-300"
+            >
+              Create User
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Edit User Role / Manager Modal */}
+      <Modal
+        open={Boolean(editTarget)}
+        onClose={() => setEditTarget(null)}
+        title={`Edit User — ${editTarget?.fullName ?? ''}`}
+        description="Assign role (Admin / Manager / Employee) and reporting manager (supports manager-under-manager chains)."
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="text-xs font-medium text-slate-700">Full Name</label>
+              <input
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-700">Designation</label>
+              <input
+                value={designation}
+                onChange={(e) => setDesignation(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label className="text-xs font-medium text-slate-700">Role</label>
+              <select
+                value={role}
+                onChange={(e) => setRole(e.target.value as UserRole)}
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              >
+                <option value="Employee">Employee</option>
+                <option value="Manager">Manager</option>
+                <option value="Admin">Admin</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-700">Department</label>
+              <select
+                value={departmentId}
+                onChange={(e) => setDepartmentId(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              >
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-700">Reports To (L1 Manager)</label>
+              <select
+                value={l1ManagerId}
+                onChange={(e) => setL1ManagerId(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              >
+                <option value="">None (Top Level)</option>
+                {managerCandidates.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.fullName} ({m.role})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+            <input
+              type="checkbox"
+              checked={isActive}
+              onChange={(e) => setIsActive(e.target.checked)}
+              className="rounded border-slate-300"
+            />
+            Active in directory &amp; user switcher
+          </label>
+
+          {errorMsg && <p className="text-xs text-red-600">{errorMsg}</p>}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setEditTarget(null)}
+              className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!fullName.trim() || !designation.trim() || updateUserMutation.isPending}
+              onClick={() => updateUserMutation.mutate()}
+              className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:bg-slate-300"
+            >
+              Save Changes
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Create Cycle Modal */}
+      <Modal
+        open={createCycleOpen}
+        onClose={() => setCreateCycleOpen(false)}
+        title="Create Appraisal Cycle"
+        description="Creates a Draft cycle. Activate it when ready to freeze reporting snapshots."
+      >
+        <div className="space-y-3">
+          <div>
+            <label className="text-xs font-medium text-slate-700">Cycle Name</label>
+            <input
+              value={cycleName}
+              onChange={(e) => setCycleName(e.target.value)}
+              placeholder="e.g., FY 2026-27 Mid-Year Review"
+              className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label className="text-xs font-medium text-slate-700">Fiscal Year</label>
+              <input
+                value={fiscalYear}
+                onChange={(e) => setFiscalYear(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-700">Start Date</label>
+              <input
+                type="date"
+                value={start}
+                onChange={(e) => setStart(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-700">End Date</label>
+              <input
+                type="date"
+                value={end}
+                onChange={(e) => setEnd(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+          {errorMsg && <p className="text-xs text-red-600">{errorMsg}</p>}
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setCreateCycleOpen(false)}
+              className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!cycleName.trim() || createCycleMutation.isPending}
+              onClick={() => createCycleMutation.mutate()}
+              className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:bg-slate-300"
+            >
+              Create Draft Cycle
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Unlock Goals Audit Modal */}
+      <Modal
+        open={Boolean(unlockTarget)}
+        onClose={() => setUnlockTarget(null)}
+        title={`Unlock Goals for ${unlockTarget?.fullName ?? ''}`}
+        description="Unlocking an Approved/Locked plan requires an audit reason (minimum 5 characters)."
+      >
+        <div className="space-y-3">
+          <textarea
+            rows={3}
+            value={unlockReason}
+            onChange={(e) => setUnlockReason(e.target.value)}
+            placeholder="e.g., Role transition / Q2 OKR realignment approved by Director"
+            className="w-full rounded-lg border border-slate-200 p-3 text-sm"
+          />
+          {errorMsg && <p className="text-xs text-red-600">{errorMsg}</p>}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setUnlockTarget(null)}
+              className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={unlockReason.trim().length < 5 || unlockMutation.isPending}
+              onClick={() => unlockMutation.mutate({ empId: unlockTarget!.employeeId, reason: unlockReason.trim() })}
+              className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:bg-slate-300"
+            >
+              Confirm Unlock &amp; Log Audit
+            </button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}

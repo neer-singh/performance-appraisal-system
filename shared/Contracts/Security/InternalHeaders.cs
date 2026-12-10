@@ -14,7 +14,6 @@ public static class InternalHeaders
 public static class AppRoles
 {
     public const string Employee = "Employee";
-    public const string L1Manager = "L1Manager";
-    public const string L2Manager = "L2Manager";
-    public const string Hr = "HR";
+    public const string Manager = "Manager";
+    public const string Admin = "Admin";
 }

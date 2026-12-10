@@ -1,23 +1,24 @@
 import type {
   AppraisalCycle,
   AuditEventDto,
-  DevUserOption,
+  DepartmentDto,
   EmployeeProfile,
   GoalPlanDto,
   GoalsAnalyticsSummary,
   KraDto,
   TeamGoalRowDto,
+  UserRole,
 } from '../types/api';
 
-let activeDevUserId: string | null = null;
-let activeBearerToken: string | null = null;
+let activeUserId: string | null = null;
 
+/**
+ * Pluggable identity hook for frontend API calls.
+ * Currently sends the selected hardcoded user ID in `X-Dev-User-Id`.
+ * Later, replace this with `Authorization: Bearer <token>` when SSO is enabled.
+ */
 export function setApiDevUserId(userId: string | null) {
-  activeDevUserId = userId;
-}
-
-export function setApiBearerToken(token: string | null) {
-  activeBearerToken = token;
+  activeUserId = userId;
 }
 
 export class ApiError extends Error {
@@ -38,10 +39,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!headers.has('Content-Type') && init.body) {
     headers.set('Content-Type', 'application/json');
   }
-  if (activeBearerToken) {
-    headers.set('Authorization', `Bearer ${activeBearerToken}`);
-  } else if (activeDevUserId) {
-    headers.set('X-Dev-User-Id', activeDevUserId);
+  if (activeUserId) {
+    headers.set('X-Dev-User-Id', activeUserId);
   }
 
   const resp = await fetch(path, { ...init, headers });
@@ -68,8 +67,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  getDevUsers: () => request<DevUserOption[]>('/api/org/dev-users'),
+  getUsersSwitcher: () => request<EmployeeProfile[]>('/api/org/users-switcher'),
   getMe: () => request<EmployeeProfile>('/api/org/me'),
+  getDepartments: () => request<DepartmentDto[]>('/api/org/departments'),
   getCycles: () => request<AppraisalCycle[]>('/api/org/cycles'),
   createCycle: (payload: {
     name: string;
@@ -81,6 +81,29 @@ export const api = {
   }) => request<AppraisalCycle>('/api/org/cycles', { method: 'POST', body: JSON.stringify(payload) }),
   activateCycle: (cycleId: string) =>
     request<AppraisalCycle>(`/api/org/cycles/${cycleId}/activate`, { method: 'POST' }),
+
+  // Admin Portal user & reporting tree endpoints
+  getAdminUsers: () => request<EmployeeProfile[]>('/api/org/admin/users'),
+  createUser: (payload: {
+    employeeCode: string;
+    fullName: string;
+    email: string;
+    designation: string;
+    departmentId: string;
+    l1ManagerId?: string | null;
+    role: UserRole;
+  }) => request<EmployeeProfile>('/api/org/admin/users', { method: 'POST', body: JSON.stringify(payload) }),
+  updateUser: (
+    userId: string,
+    payload: {
+      fullName: string;
+      designation: string;
+      departmentId: string;
+      l1ManagerId?: string | null;
+      role: UserRole;
+      isActive: boolean;
+    }
+  ) => request<EmployeeProfile>(`/api/org/admin/users/${userId}`, { method: 'PUT', body: JSON.stringify(payload) }),
 
   getMyGoals: (cycleId: string) => request<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/me`),
   saveMyGoals: (cycleId: string, kras: KraDto[]) =>

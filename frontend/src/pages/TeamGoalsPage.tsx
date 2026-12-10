@@ -77,17 +77,45 @@ export function TeamGoalsPage() {
   const columns = useMemo(
     () => [
       columnHelper.accessor('fullName', {
-        header: 'Employee',
+        header: 'Team Member',
         cell: (info) => (
           <div>
-            <div className="font-medium text-slate-900">{info.getValue()}</div>
-            <div className="text-xs text-slate-500">{info.row.original.designation}</div>
+            <div className="flex items-center gap-1.5 font-medium text-slate-900">
+              <span>{info.getValue()}</span>
+              {info.row.original.role === 'Manager' && (
+                <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
+                  Manager
+                </span>
+              )}
+            </div>
+            <div className="text-xs text-slate-500">
+              {info.row.original.designation} &bull; {info.row.original.departmentName}
+            </div>
           </div>
         ),
       }),
-      columnHelper.accessor('departmentName', {
-        header: 'Department',
-        cell: (info) => <span className="text-slate-600">{info.getValue()}</span>,
+      columnHelper.accessor('relationship', {
+        header: 'Reporting Level',
+        cell: (info) => (
+          <div>
+            <span
+              className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                info.getValue() === 'Direct (L1)'
+                  ? 'bg-red-50 text-red-700'
+                  : info.getValue() === 'Skip-Level (L2+)'
+                    ? 'bg-indigo-50 text-indigo-700'
+                    : 'bg-slate-100 text-slate-600'
+              }`}
+            >
+              {info.getValue()}
+            </span>
+            {info.row.original.l1ManagerName && (
+              <div className="mt-0.5 text-[11px] text-slate-400">
+                L1: {info.row.original.l1ManagerName}
+              </div>
+            )}
+          </div>
+        ),
       }),
       columnHelper.accessor('kraCount', {
         header: 'KRAs',
@@ -186,9 +214,15 @@ export function TeamGoalsPage() {
               <div key={row.id} className="space-y-2.5 p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="font-medium text-slate-900">{item.fullName}</div>
+                    <div className="flex items-center gap-1.5 font-medium text-slate-900">
+                      <span>{item.fullName}</span>
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                        {item.relationship}
+                      </span>
+                    </div>
                     <div className="text-xs text-slate-500">
                       {item.designation} &bull; {item.departmentName}
+                      {item.l1ManagerName ? ` • L1: ${item.l1ManagerName}` : ''}
                     </div>
                   </div>
                   <StatusPill status={item.status} />

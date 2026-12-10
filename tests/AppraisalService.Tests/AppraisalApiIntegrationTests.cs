@@ -30,8 +30,8 @@ public class FakeOrgClient : IOrgClient
         if (userId == EmpId)
         {
             return Task.FromResult<OrgUserDto?>(new OrgUserDto(
-                EmpId, "EMP-T1", "Test Employee", "emp@test.local", "SWE",
-                Guid.NewGuid(), "Engineering", L1Id, "Test Manager", "mgr@test.local", null, "Employee"));
+                EmpId, "EMP-T1", "Test Employee", "emp@andortech.com", "SWE",
+                Guid.NewGuid(), "Engineering", L1Id, "Test Manager", "mgr@andortech.com", null, null, "Employee"));
         }
         return Task.FromResult<OrgUserDto?>(null);
     }
@@ -181,28 +181,28 @@ public class AppraisalApiIntegrationTests(AppraisalApiFactory factory) : IClassF
         submittedDto!.Status.Should().Be("Submitted");
         factory.Bus.Published.Should().ContainItemsAssignableTo<GoalSubmittedEvent>();
 
-        // 4. IDOR Check: Unrelated L1 manager cannot view or review
-        var idorView = Authed(HttpMethod.Get, $"/api/appraisals/cycles/{cycleId}/goals/employee/{FakeOrgClient.EmpId}", FakeOrgClient.UnrelatedL1Id, AppRoles.L1Manager);
+        // 4. IDOR Check: Unrelated Manager cannot view or review
+        var idorView = Authed(HttpMethod.Get, $"/api/appraisals/cycles/{cycleId}/goals/employee/{FakeOrgClient.EmpId}", FakeOrgClient.UnrelatedL1Id, AppRoles.Manager);
         (await client.SendAsync(idorView)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
-        var idorReview = Authed(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/goals/employee/{FakeOrgClient.EmpId}/review", FakeOrgClient.UnrelatedL1Id, AppRoles.L1Manager);
+        var idorReview = Authed(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/goals/employee/{FakeOrgClient.EmpId}/review", FakeOrgClient.UnrelatedL1Id, AppRoles.Manager);
         idorReview.Content = JsonContent.Create(new ReviewGoalPlanRequest("Approved", "Sneaky"));
         (await client.SendAsync(idorReview)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
-        // 5. Self-approval Check: Employee cannot approve own goals even with L1Manager role
-        var selfReview = Authed(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/goals/employee/{FakeOrgClient.EmpId}/review", FakeOrgClient.EmpId, AppRoles.L1Manager);
+        // 5. Self-approval Check: Employee cannot approve own goals even with Manager role
+        var selfReview = Authed(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/goals/employee/{FakeOrgClient.EmpId}/review", FakeOrgClient.EmpId, AppRoles.Manager);
         selfReview.Content = JsonContent.Create(new ReviewGoalPlanRequest("Approved", "Self"));
         (await client.SendAsync(selfReview)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
-        // 6. L1 Manager approves -> Approved + GoalReviewedEvent
-        var approveReq = Authed(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/goals/employee/{FakeOrgClient.EmpId}/review", FakeOrgClient.L1Id, AppRoles.L1Manager, "Niraj");
+        // 6. Manager approves -> Approved + GoalReviewedEvent
+        var approveReq = Authed(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/goals/employee/{FakeOrgClient.EmpId}/review", FakeOrgClient.L1Id, AppRoles.Manager, "Kavita");
         approveReq.Content = JsonContent.Create(new ReviewGoalPlanRequest("Approved", "Looks solid"));
         var approveResp = await client.SendAsync(approveReq);
         approveResp.StatusCode.Should().Be(HttpStatusCode.OK);
         (await approveResp.Content.ReadFromJsonAsync<GoalPlanDto>())!.Status.Should().Be("Approved");
 
-        // 7. HR Unlocks with mandatory reason -> ChangesRequested + AuditLog + GoalUnlockedEvent
-        var unlockReq = Authed(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/goals/employee/{FakeOrgClient.EmpId}/unlock", FakeOrgClient.HrId, AppRoles.Hr, "Meera");
+        // 7. Admin Unlocks with mandatory reason -> ChangesRequested + AuditLog + GoalUnlockedEvent
+        var unlockReq = Authed(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/goals/employee/{FakeOrgClient.EmpId}/unlock", FakeOrgClient.HrId, AppRoles.Admin, "Prangya");
         unlockReq.Content = JsonContent.Create(new UnlockGoalPlanRequest("Team OKR priority shifted mid-quarter"));
         var unlockResp = await client.SendAsync(unlockReq);
         unlockResp.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -214,6 +214,6 @@ public class AppraisalApiIntegrationTests(AppraisalApiFactory factory) : IClassF
         var timelineResp = await client.SendAsync(timelineReq);
         timelineResp.StatusCode.Should().Be(HttpStatusCode.OK);
         var events = await timelineResp.Content.ReadFromJsonAsync<List<AuditEventDto>>();
-        events!.Select(e => e.Action).Should().Contain(["GoalsDraftSaved", "GoalsSubmitted", "GoalsApproved", "GoalsUnlockedByHr"]);
+        events!.Select(e => e.Action).Should().Contain(["GoalsDraftSaved", "GoalsSubmitted", "GoalsApproved", "GoalsUnlockedByAdmin"]);
     }
 }

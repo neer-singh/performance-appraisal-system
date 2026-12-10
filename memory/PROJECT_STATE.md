@@ -6,22 +6,21 @@
 
 ---
 
-## 1. Seeded Deterministic IDs & Dev Personas (`OrgService` + `AppraisalService`)
+## 1. Hardcoded 5 Users & Hierarchy (`OrgService` + `AppraisalService`)
 
-| Role | Name | Code | Email | GUID |
-|---|---|---|---|---|
-| `HR` | Meera Krishnan | `EMP-001` | `meera.hr@andortech.com` | `22222222-2222-2222-2222-222222222201` |
-| `L2Manager` | Prangya Mishra | `EMP-002` | `prangya.director@andortech.com` | `22222222-2222-2222-2222-222222222202` |
-| `L1Manager` (Eng) | Niraj Singh | `EMP-003` | `niraj.l1@andortech.com` | `22222222-2222-2222-2222-222222222203` |
-| `L1Manager` (Prod) | Kavita Rao | `EMP-004` | `kavita.l1@andortech.com` | `22222222-2222-2222-2222-222222222204` |
-| `Employee` (Eng) | Aarav Mehta (`Submitted`) | `EMP-005` | `aarav.mehta@andortech.com` | `22222222-2222-2222-2222-222222222205` |
-| `Employee` (Eng) | Priya Nair (`Approved`) | `EMP-006` | `priya.nair@andortech.com` | `22222222-2222-2222-2222-222222222206` |
-| `Employee` (Eng) | Rohan Kulkarni (`Draft 80%`) | `EMP-007` | `rohan.kulkarni@andortech.com` | `22222222-2222-2222-2222-222222222207` |
-| `Employee` (Eng) | Vikram Desai (`ChangesRequested`) | `EMP-008` | `vikram.desai@andortech.com` | `22222222-2222-2222-2222-222222222208` |
-| `Employee` (Prod) | Sneha Iyer (`NotStarted`) | `EMP-009` | `sneha.iyer@andortech.com` | `22222222-2222-2222-2222-222222222209` |
-| `Employee` (Prod) | Ananya Sharma (`NotStarted`) | `EMP-010` | `ananya.sharma@andortech.com` | `22222222-2222-2222-2222-222222222210` |
+3-role RBAC (`Admin`, `Manager`, `Employee`) where Kavita (`Manager`) reports to Niraj (`Manager`):
+
+| Role | Name | Code | Email | Reports To (L1) | Skip-Level (L2) | GUID |
+|---|---|---|---|---|---|---|
+| `Admin` | Prangya Mishra | `EMP-001` | `prangya@andortech.com` | Top Level (`null`) | `null` | `22222222-2222-2222-2222-222222222201` |
+| `Manager` (Eng) | Niraj Singh | `EMP-002` | `niraj@andortech.com` | Top Level (`null`) | `null` | `22222222-2222-2222-2222-222222222202` |
+| `Manager` (Eng, **under Niraj**) | Kavita Rao (`Approved`) | `EMP-003` | `kavita@andortech.com` | Niraj (`...202`) | `null` | `22222222-2222-2222-2222-222222222203` |
+| `Employee` (Eng) | Aarav Mehta (`Draft 80%`) | `EMP-004` | `aarav@andortech.com` | Kavita (`...203`) | Niraj (`...202`) | `22222222-2222-2222-2222-222222222204` |
+| `Employee` (Eng) | Priya Nair (`Submitted`) | `EMP-005` | `priya@andortech.com` | Kavita (`...203`) | Niraj (`...202`) | `22222222-2222-2222-2222-222222222205` |
 
 - **Active Cycle (`FY 2026-27 Annual Appraisal`):** `33333333-3333-3333-3333-333333333301`
+- **Pluggable Auth Seam:** `gateway/ApiGateway/Security/PluggableIdentityHandler.cs` (`IUserIdentityResolver` -> `HeaderUserIdentityResolver`), so SSO / Magic Link / Passkeys can be swapped in cleanly later.
+- **Note on Existing Docker DB Volume:** Because `OrgSeedData` seeds on database init + removes legacy users when running against an existing Postgres volume, check `OrgSeedData.cs` / reset volume (`docker compose -f infra/docker-compose.yml down -v`) if switching from old 10-user DB state.
 
 ---
 
