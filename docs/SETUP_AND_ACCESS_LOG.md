@@ -91,4 +91,5 @@
 | PostgreSQL 16 | `localhost:5432` | User: `postgres` / Pass: `postgres_dev_only` | Databases: `org_db`, `appraisal_db` |
 | RabbitMQ AMQP / Management UI | `localhost:5672` / `http://localhost:15672` | User: `guest` / Pass: `guest` | Local dev broker only |
 | Mailpit SMTP / Web UI | `localhost:1025` / `http://localhost:8025` | No auth (local dev) | Inspect transactional appraisal emails |
-| Global MCP Config (`~/.gemini/config/mcp_config.json`) | Remote Streamable HTTP (`mcp.figma.com/mcp`, `stitch.googleapis.com/mcp`) | Figma OAuth / `STITCH_API_KEY` env var | Configured for Figma & Google Stitch MCP on next session reload |
+| Global MCP Config (`~/.gemini/config/mcp_config.json`) | Remote (`mcp.figma.com/mcp`, `stitch.googleapis.com/mcp`) + Local Stdio (`chrome-devtools-mcp@latest`, `@playwright/mcp@latest` via Apache 2.0) | Figma OAuth / `STITCH_API_KEY` env var | Configured for Figma, Google Stitch, Chrome DevTools, & Playwright MCPs on next session reload |
+| Global Frontend Antigravity Skills (`~/.gemini/config/skills/`) | `browser-ui-inspector`, `react-ui-craft`, `stitch-to-figma-workflow` | Markdown skill packs (`SKILL.md`) | Available across all projects on this machine on next session reload |
