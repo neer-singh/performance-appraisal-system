@@ -10,13 +10,13 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var useInMemory = builder.Configuration.GetValue<bool>("UseInMemoryDb");
-builder.Services.AddDbContext<AppraisalDbContext>(options =>
+builder.Services.AddDbContext<AppraisalDbContext>((sp, options) =>
 {
-    if (useInMemory)
+    var cfg = sp.GetRequiredService<IConfiguration>();
+    if (cfg.GetValue<bool>("UseInMemoryDb"))
         options.UseInMemoryDatabase("appraisal_test_db");
     else
-        options.UseNpgsql(builder.Configuration.GetConnectionString("AppraisalDb"));
+        options.UseNpgsql(cfg.GetConnectionString("AppraisalDb"));
 });
 
 builder.Services.AddValidatorsFromAssemblyContaining<SaveGoalPlanValidator>();
@@ -59,7 +59,7 @@ var app = builder.Build();
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppraisalDbContext>();
-    if (!useInMemory)
+    if (!app.Configuration.GetValue<bool>("UseInMemoryDb"))
     {
         await db.Database.EnsureCreatedAsync();
     }
@@ -107,7 +107,7 @@ app.MapGet("/api/appraisals/cycles/{cycleId:guid}/goals/me", async (
     Guid cycleId, HttpContext ctx, GoalAppService service, CancellationToken ct) =>
 {
     var actorId = GetActorId(ctx);
-    if (actorId is null) return Results.Unauthorized();
+    if (actorId is null) return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
     var res = await service.GetGoalPlanAsync(cycleId, actorId.Value, actorId.Value, GetActorRoles(ctx), ct);
     return ToHttpResult(res);
 });
@@ -121,7 +121,7 @@ app.MapPut("/api/appraisals/cycles/{cycleId:guid}/goals/me", async (
     CancellationToken ct) =>
 {
     var actorId = GetActorId(ctx);
-    if (actorId is null) return Results.Unauthorized();
+    if (actorId is null) return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
 
     var validation = await validator.ValidateAsync(request, ct);
     if (!validation.IsValid)
@@ -137,7 +137,7 @@ app.MapPost("/api/appraisals/cycles/{cycleId:guid}/goals/me/submit", async (
     Guid cycleId, HttpContext ctx, GoalAppService service, CancellationToken ct) =>
 {
     var actorId = GetActorId(ctx);
-    if (actorId is null) return Results.Unauthorized();
+    if (actorId is null) return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
 
     var roles = GetActorRoles(ctx);
     var primaryRole = roles.FirstOrDefault() ?? AppRoles.Employee;
@@ -149,7 +149,7 @@ app.MapGet("/api/appraisals/cycles/{cycleId:guid}/goals/team", async (
     Guid cycleId, HttpContext ctx, GoalAppService service, CancellationToken ct) =>
 {
     var actorId = GetActorId(ctx);
-    if (actorId is null) return Results.Unauthorized();
+    if (actorId is null) return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
 
     var res = await service.GetTeamGoalsAsync(cycleId, actorId.Value, GetActorRoles(ctx), ct);
     return ToHttpResult(res);
@@ -159,7 +159,7 @@ app.MapGet("/api/appraisals/cycles/{cycleId:guid}/goals/employee/{empId:guid}", 
     Guid cycleId, Guid empId, HttpContext ctx, GoalAppService service, CancellationToken ct) =>
 {
     var actorId = GetActorId(ctx);
-    if (actorId is null) return Results.Unauthorized();
+    if (actorId is null) return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
 
     var res = await service.GetGoalPlanAsync(cycleId, empId, actorId.Value, GetActorRoles(ctx), ct);
     return ToHttpResult(res);
@@ -169,7 +169,7 @@ app.MapGet("/api/appraisals/cycles/{cycleId:guid}/goals/employee/{empId:guid}/ti
     Guid cycleId, Guid empId, HttpContext ctx, GoalAppService service, CancellationToken ct) =>
 {
     var actorId = GetActorId(ctx);
-    if (actorId is null) return Results.Unauthorized();
+    if (actorId is null) return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
 
     var res = await service.GetTimelineAsync(cycleId, empId, actorId.Value, GetActorRoles(ctx), ct);
     return ToHttpResult(res);
@@ -185,7 +185,7 @@ app.MapPost("/api/appraisals/cycles/{cycleId:guid}/goals/employee/{empId:guid}/r
     CancellationToken ct) =>
 {
     var actorId = GetActorId(ctx);
-    if (actorId is null) return Results.Unauthorized();
+    if (actorId is null) return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
 
     var validation = await validator.ValidateAsync(request, ct);
     if (!validation.IsValid)
@@ -200,7 +200,7 @@ app.MapPost("/api/appraisals/cycles/{cycleId:guid}/goals/employee/{empId:guid}/l
     Guid cycleId, Guid empId, HttpContext ctx, GoalAppService service, CancellationToken ct) =>
 {
     var actorId = GetActorId(ctx);
-    if (actorId is null) return Results.Unauthorized();
+    if (actorId is null) return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
 
     var res = await service.LockAsync(cycleId, empId, actorId.Value, GetActorRoles(ctx), GetCorrelationId(ctx), ct);
     return ToHttpResult(res);
@@ -216,7 +216,7 @@ app.MapPost("/api/appraisals/cycles/{cycleId:guid}/goals/employee/{empId:guid}/u
     CancellationToken ct) =>
 {
     var actorId = GetActorId(ctx);
-    if (actorId is null) return Results.Unauthorized();
+    if (actorId is null) return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
 
     var validation = await validator.ValidateAsync(request, ct);
     if (!validation.IsValid)

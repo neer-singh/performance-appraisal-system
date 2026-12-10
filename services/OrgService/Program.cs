@@ -8,16 +8,16 @@ using OrgService.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var useInMemory = builder.Configuration.GetValue<bool>("UseInMemoryDb");
-builder.Services.AddDbContext<OrgDbContext>(options =>
+builder.Services.AddDbContext<OrgDbContext>((sp, options) =>
 {
-    if (useInMemory)
+    var cfg = sp.GetRequiredService<IConfiguration>();
+    if (cfg.GetValue<bool>("UseInMemoryDb"))
     {
         options.UseInMemoryDatabase("org_test_db");
     }
     else
     {
-        options.UseNpgsql(builder.Configuration.GetConnectionString("OrgDb"));
+        options.UseNpgsql(cfg.GetConnectionString("OrgDb"));
     }
 });
 
@@ -28,7 +28,7 @@ var app = builder.Build();
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<OrgDbContext>();
-    if (!useInMemory)
+    if (!app.Configuration.GetValue<bool>("UseInMemoryDb"))
     {
         await db.Database.EnsureCreatedAsync();
     }
@@ -79,7 +79,7 @@ app.MapGet("/api/org/dev-users", async (OrgDbContext db, IConfiguration cfg, IHo
 app.MapGet("/api/org/me", async (HttpContext ctx, OrgDbContext db, CancellationToken ct) =>
 {
     var actorId = GetActorId(ctx);
-    if (actorId is null) return Results.Unauthorized();
+    if (actorId is null) return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
 
     var emp = await db.Employees.Include(e => e.Department).FirstOrDefaultAsync(e => e.Id == actorId.Value, ct);
     if (emp is null) return Results.NotFound();
@@ -113,10 +113,10 @@ app.MapPost("/api/org/cycles", async (
     OrgDbContext db,
     CancellationToken ct) =>
 {
-    if (!HasRole(ctx, AppRoles.Hr)) return Results.Forbid();
+    if (!HasRole(ctx, AppRoles.Hr)) return Results.Json(new { error = "Forbidden" }, statusCode: StatusCodes.Status403Forbidden);
 
     var actorId = GetActorId(ctx);
-    if (actorId is null) return Results.Unauthorized();
+    if (actorId is null) return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
 
     var validation = await validator.ValidateAsync(request, ct);
     if (!validation.IsValid)
@@ -150,7 +150,7 @@ app.MapPost("/api/org/cycles/{id:guid}/activate", async (
     OrgDbContext db,
     CancellationToken ct) =>
 {
-    if (!HasRole(ctx, AppRoles.Hr)) return Results.Forbid();
+    if (!HasRole(ctx, AppRoles.Hr)) return Results.Json(new { error = "Forbidden" }, statusCode: StatusCodes.Status403Forbidden);
 
     var cycle = await db.AppraisalCycles.Include(c => c.Snapshots).FirstOrDefaultAsync(c => c.Id == id, ct);
     if (cycle is null) return Results.NotFound();
@@ -191,11 +191,11 @@ app.MapPost("/api/org/cycles/{id:guid}/activate", async (
 app.MapGet("/api/org/team", async (Guid? cycleId, HttpContext ctx, OrgDbContext db, CancellationToken ct) =>
 {
     var actorId = GetActorId(ctx);
-    if (actorId is null) return Results.Unauthorized();
+    if (actorId is null) return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
 
     var isHr = HasRole(ctx, AppRoles.Hr);
     var isManager = HasRole(ctx, AppRoles.L1Manager) || HasRole(ctx, AppRoles.L2Manager);
-    if (!isHr && !isManager) return Results.Forbid();
+    if (!isHr && !isManager) return Results.Json(new { error = "Forbidden" }, statusCode: StatusCodes.Status403Forbidden);
 
     var targetCycleId = cycleId;
     if (targetCycleId is null)

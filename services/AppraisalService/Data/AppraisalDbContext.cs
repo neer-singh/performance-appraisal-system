@@ -17,6 +17,7 @@ public class AppraisalDbContext(DbContextOptions<AppraisalDbContext> options) : 
         {
             e.ToTable("goal_plans");
             e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
             e.HasIndex(x => new { x.CycleId, x.EmployeeId }).IsUnique();
             e.HasMany(x => x.Kras).WithOne(k => k.GoalPlan).HasForeignKey(k => k.GoalPlanId).OnDelete(DeleteBehavior.Cascade);
@@ -27,6 +28,7 @@ public class AppraisalDbContext(DbContextOptions<AppraisalDbContext> options) : 
         {
             e.ToTable("kras");
             e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.Title).HasMaxLength(200).IsRequired();
             e.Property(x => x.Description).HasMaxLength(2000);
             e.Property(x => x.Weightage).HasPrecision(5, 2);
@@ -37,6 +39,7 @@ public class AppraisalDbContext(DbContextOptions<AppraisalDbContext> options) : 
         {
             e.ToTable("kpis");
             e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.MetricName).HasMaxLength(200).IsRequired();
             e.Property(x => x.TargetValue).HasMaxLength(120).IsRequired();
             e.Property(x => x.Unit).HasMaxLength(40).IsRequired();
@@ -47,6 +50,7 @@ public class AppraisalDbContext(DbContextOptions<AppraisalDbContext> options) : 
         {
             e.ToTable("kra_reviews");
             e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.ReviewerName).HasMaxLength(150).IsRequired();
             e.Property(x => x.ReviewerRole).HasMaxLength(32).IsRequired();
             e.Property(x => x.Decision).HasMaxLength(32).IsRequired();
@@ -57,6 +61,7 @@ public class AppraisalDbContext(DbContextOptions<AppraisalDbContext> options) : 
         {
             e.ToTable("audit_logs");
             e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.ActorRole).HasMaxLength(32).IsRequired();
             e.Property(x => x.Action).HasMaxLength(64).IsRequired();
             e.Property(x => x.EntityType).HasMaxLength(64).IsRequired();

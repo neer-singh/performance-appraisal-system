@@ -88,6 +88,10 @@ public sealed class GoalAppService(
             }
 
             beforeJson = JsonSerializer.Serialize(new { plan.Status, KraCount = plan.Kras.Count });
+            foreach (var oldKra in plan.Kras.ToList())
+            {
+                db.Kpis.RemoveRange(oldKra.Kpis);
+            }
             db.Kras.RemoveRange(plan.Kras);
             plan.Kras.Clear();
             plan.UpdatedAtUtc = DateTime.UtcNow;
@@ -109,7 +113,7 @@ public sealed class GoalAppService(
             var kpiOrder = 1;
             foreach (var kpiIn in kraIn.Kpis)
             {
-                kra.Kpis.Add(new Kpi
+                var kpi = new Kpi
                 {
                     Id = Guid.NewGuid(),
                     KraId = kra.Id,
@@ -118,10 +122,13 @@ public sealed class GoalAppService(
                     Unit = kpiIn.Unit.Trim(),
                     MeasurementMethod = kpiIn.MeasurementMethod?.Trim() ?? string.Empty,
                     SortOrder = kpiOrder++
-                });
+                };
+                kra.Kpis.Add(kpi);
+                db.Kpis.Add(kpi);
             }
 
             plan.Kras.Add(kra);
+            db.Kras.Add(kra);
         }
 
         db.AuditLogs.Add(new AuditLog

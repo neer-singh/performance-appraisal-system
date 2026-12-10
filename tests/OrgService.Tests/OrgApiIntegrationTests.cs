@@ -14,6 +14,9 @@ public class OrgApiFactory : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        builder.UseSetting("UseInMemoryDb", "true");
+        builder.UseSetting("InternalGateway:Secret", "test-secret");
+        builder.UseSetting("DevAuth:Enabled", "true");
         builder.ConfigureAppConfiguration((_, cfg) =>
         {
             cfg.AddInMemoryCollection(new Dictionary<string, string?>

@@ -37,7 +37,7 @@
 | `MailKit` | `4.16.0` | MIT | `NotificationService` |
 | `System.Security.Cryptography.Pkcs` | `10.0.16` | MIT | `OrgService`, `AppraisalService`, `NotificationService` (patched advisory baseline) |
 | `xunit` / `xunit.runner.visualstudio` | `2.9.3` / `3.0.2` | Apache 2.0 | Test projects |
-| `FluentAssertions` | `8.2.0` | Apache 2.0 | Test projects |
+| `FluentAssertions` | `7.0.0` | Apache 2.0 | Test projects |
 | `Microsoft.AspNetCore.Mvc.Testing` | `10.0.0` | MIT | Test projects |
 
 ### npm Packages (`frontend/`)

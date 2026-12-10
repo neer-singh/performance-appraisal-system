@@ -101,6 +101,9 @@ public class AppraisalApiFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        builder.UseSetting("UseInMemoryDb", "true");
+        builder.UseSetting("UseInMemoryBus", "true");
+        builder.UseSetting("InternalGateway:Secret", "test-secret");
         builder.ConfigureAppConfiguration((_, cfg) =>
         {
             cfg.AddInMemoryCollection(new Dictionary<string, string?>

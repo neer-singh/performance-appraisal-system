@@ -9,7 +9,7 @@ RUN dotnet publish services/OrgService/OrgService.csproj -c Release -o /app/publ
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
-RUN useradd -m -u 10001 appuser
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* && useradd -m -u 10001 appuser
 USER appuser
 COPY --from=build /app/publish .
 EXPOSE 8080
