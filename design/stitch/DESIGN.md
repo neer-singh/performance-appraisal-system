@@ -1,44 +1,29 @@
-# Design System — AndorTech PeoplePulse
+# Design System — AndorTech PeoplePulse v2 (Obsidian-Rail & Tactile Bento)
 
-## Brand Identity & Aesthetic Direction
-- **Organization:** AndorTech (`andortech.com`) — IT consulting, engineering, and talent transformation.
-- **Visual Tone:** High-trust corporate HR SaaS (inspired by Lattice, Linear, and Stripe Dashboard). Crisp `1px` borders, generous whitespace, calm `#F8FAFC` slate canvas, `#FFFFFF` elevated cards, and **AndorTech Crimson Red** (`#DC2626` / logo mark `#E9292D`) for primary actions and active navigation.
-- **Logo Integration:** Top-left sidebar (`256px` desktop, slide-over drawer on tablet/mobile) displays the official **AndorTech** geometric red-triangle + `#242021` charcoal wordmark (`andortech-logo.svg`) and subtle `PEOPLEPULSE APPRAISALS` subtitle.
-
-## Role Model & Navigation
-- **3 Roles Only:** `Admin` (Prangya Mishra), `Manager` (Niraj Singh & Kavita Rao under Niraj), `Employee` (Aarav Mehta & Priya Nair under Kavita).
-- **Top Header:** Active Cycle pill (`FY 2026-27 Annual Appraisal (Active)`), Crimson `Role: <Role>` pill, and clean **Switch User** selector (zero SSO / zero password login wall).
+## Aesthetic Direction: Obsidian-Rail + Precision Bento UI (Mercury / Linear / Attio Inspired)
+- **NO Glassmorphism / NO Blurry Frost / NO Generic Pink M3 Tints:** Replaces flat boxes and blurry transparency with **architectural contrast** — a sleek dark **Obsidian Charcoal navigation rail (`#18181B`)** paired with a crisp **Platinum Alabaster workspace (`#F4F5F7`)** and **Tactile Elevated White Bento Cards (`#FFFFFF`)**.
+- **Soft Tactile Micro-Depth (Modernized Neumorphic Touches):** Recessed `#ECEEF2` segmented tab wells and weightage tracks with crisp `#FFFFFF` raised active pills (`0 2px 6px rgba(15,23,42,0.08)`), clean `1px solid #E4E4E7` borders, and `16px` card radii.
+- **Official AndorTech Brand Logo (`andortech-logo.svg`):** Displayed inside a crisp white pill header in the dark Obsidian sidebar (or light header bar on mobile): **exact overlapping two-tone right-triangle mark** (top crimson `#E9292D` + bottom charcoal `#242021`) next to the bold geometric `#F7212C` **AndorTech** wordmark, paired with `PEOPLEPULSE` subtitle.
 
 ## Color Tokens
-- **Canvas Background:** `#F8FAFC`
-- **Card / Drawer Surface:** `#FFFFFF`
-- **Subtle Panel / Table Header:** `#F1F5F9`
-- **Border:** `#E2E8F0`
-- **Primary Text:** `#0F172A`
-- **Secondary Text:** `#475569`
-- **Muted Text:** `#64748B`
-- **Primary Brand CTA (AndorTech Red):** `#DC2626` (hover `#B91C1C`, soft tint `#FEF2F2`, soft border `#FECACA`)
-- **Role / Reporting Badges:**
-  - `Admin`: bg `#FEF2F2`, text `#B91C1C`, border `#FECACA`
-  - `Manager` / `Skip-Level (L2+)`: bg `#EEF2FF`, text `#4338CA`, border `#C7D2FE`
-  - `Direct (L1)`: bg `#FEF2F2`, text `#B91C1C`, border `#FECACA`
-  - `Employee`: bg `#F1F5F9`, text `#334155`, border `#E2E8F0`
-- **Semantic Status Pills:**
-  - `NotStarted`: bg `#F8FAFC`, text `#475569`, border `#CBD5E1`
-  - `Draft`: bg `#F1F5F9`, text `#334155`, border `#CBD5E1`
-  - `Submitted`: bg `#EFF6FF`, text `#1D4ED8`, border `#BFDBFE`
-  - `ChangesRequested`: bg `#FFFBEB`, text `#B45309`, border `#FDE68A`
-  - `Approved`: bg `#ECFDF5`, text `#047857`, border `#A7F3D0`
-  - `Locked`: bg `#F5F3FF`, text `#6D28D9`, border `#DDD6FE`
+- **Navigation Sidebar (Obsidian Charcoal):** `#18181B` (`hover: #27272A`, active nav pill: `#27272A` with `3px` left `#E9292D` crimson indicator bar + `#FFFFFF` text)
+- **Workspace Canvas (Platinum Stone):** `#F4F5F7`
+- **Bento Cards & Slide-Over Drawer:** `#FFFFFF` (`border: 1px solid #E4E4E7`, shadow: `0 1px 3px rgba(16,24,40,0.04), 0 8px 24px -6px rgba(16,24,40,0.06)`)
+- **Soft Recessed Wells (Progress Tracks / Segmented Tabs / Search):** `#ECEEF2`
+- **Primary Brand Accent (AndorTech Crimson):** `#E9292D` (`hover: #DC2626`, soft badge bg `#FEF2F2`, text `#B91C1C`, border `#FECACA`)
+- **Secondary Accent (Cobalt / Indigo for Skip-Level Tree):** `#4338CA` (`bg #EEF2FF`, `border #C7D2FE`)
+- **Ink Hierarchy:** Primary `#09090B`, Secondary `#52525B`, Muted `#71717A`
+- **Semantic Status Pills (Single-line `whitespace-nowrap`):**
+  - `Draft`: `#F4F4F5` / `#3F3F46`
+  - `Submitted`: `#EFF6FF` / `#1D4ED8`
+  - `ChangesRequested`: `#FFFBEB` / `#B45309`
+  - `Approved`: `#ECFDF5` / `#047857`
+  - `Locked`: `#F5F3FF` / `#6D28D9`
 
-## Typography
-- **UI Sans:** `Inter, system-ui, sans-serif`
-- **Tabular Numbers / Weightages:** `JetBrains Mono` or `Inter` with `tabular-nums`
-- **Page Heading:** `22px` SemiBold, `-0.02em`
-- **Card Title:** `15px` SemiBold
-- **Body / Table:** `14px` Regular, `12px` labels
-
-## Responsive Layout Rules
-- **Desktop (`1440px`):** `256px` fixed left sidebar, `64px` sticky top bar (cycle selector, role pill, Switch User selector), 4-column KPI cards, 2-column chart grid, `560px` slide-over review/timeline drawer.
-- **Tablet (`768px`):** Slide-over sidebar drawer, 2-column KPI cards, responsive data tables.
-- **Mobile (`390px`):** Hamburger menu button, stacked header controls, sticky `100%` weightage meter, single-column KRA cards & KPI inputs, stacked card list replacing dense tables, full-width buttons (`min-h-[38px]`).
+## Typography & Layout Discipline
+- **Headings:** `Plus Jakarta Sans` (`24px` SemiBold, `-0.03em` tracking)
+- **Body / Controls:** `Inter` (`14px` regular, `13px` medium)
+- **Numbers / Metrics / Weightages:** `JetBrains Mono` (`tabular-nums`)
+- **Anti-Clipping & Single-Line Guard:** Every header badge (`Role: Admin`, `FY 2026-27 (Active)`, `Switch User: ...`) MUST fit cleanly on ONE line without wrapping or truncation. All KPI input/table text MUST have enough column width so zero words cut off mid-word. Every action button uses ONE clean icon (never double `+ +`).
+- **Desktop (`1440px`):** `248px` Obsidian left sidebar, `64px` crisp white top bar, 4-col Bento KPI grid, spacious workspace cards, `540px` drawer.
+- **Mobile (`390px`):** Sleek Obsidian top bar (`#18181B`) with white AndorTech mark pill + hamburger button, scrollable segmented pill nav, `2x2` Bento KPI cards, stacked card rows, sticky bottom action footer.
