@@ -60,3 +60,24 @@ Every decision below is documented with its rationale, trade-offs, and **reversi
 - **Rationale:** Leadership/Prangya prefers waiting until the product matures before seeking Microsoft Entra Admin approval. Removing Keycloak/SSO now eliminates infra complexity while keeping downstream `.NET` and `Python` microservices 100% SSO-ready (`X-User-Id` + `X-User-Roles`).
 - **Trade-off:** Anyone on the local network can switch among the 5 users until an interim or SSO resolver is plugged in (must NOT be exposed directly to untrusted internet without plugging in auth).
 - **Reversibility / Future Swap Path:** Swap `HeaderUserIdentityResolver` for **Passwordless Email Magic-Link / OTP**, **WebAuthn Passkeys**, or **Microsoft Entra ID OIDC** in **one Gateway file + one Frontend auth helper**, with zero changes to `OrgService`, `AppraisalService`, `AnalyticsService`, or `NotificationService`.
+
+### ADR-010: Commercial SaaS Module Structure on `shadcn/ui` + Obsidian-Rail Bento UI
+- **Decision:** Standardize all 10 Frontend views on **Obsidian-Rail (`#18181B`) & Tactile Bento (`#F4F5F7` / `#FFFFFF` / `#E9292D`)** using standard **`shadcn/ui`** + Tailwind CSS + Lucide + TanStack Table + Apache ECharts primitives, with an offline `UI Preview Mode` fallback in `AuthContext` when API Gateway is unreachable.
+- **Rationale:** Matches commercial SaaS polish (`OKRs & Goals`, `Team Alignment`, `People & Cycles`, `Self-Review`, `Manager Reviews`, `360° Feedback`, `Calibration & 9-Box`, `Compensation & Promos`, `Growth Plans (PIP)`, `People Analytics`) while enabling rapid UI iteration and design-system consistency (`design/stitch/DESIGN.md`).
+- **Trade-off:** Dual-mode components maintain `Preview*` and `Live*` handlers for Phases 3–4 screens.
+- **Reversibility:** Preview helpers live cleanly in `frontend/src/lib/previewData.ts` and can be stripped with zero impact on live API routes.
+
+### ADR-011: Phase 2–4 Governance Guards, Configurable Scoring & Database Audit Triggers
+- **Decision:**
+  1. Configurable composite formula (`AppraisalScoring:KraWeightPercent = 70`, `CompetencyWeightPercent = 30`, validated to sum to `100%`) with auto-lock of goals upon starting self-appraisal and automatic L2 bypass when `L2ManagerId == null`.
+  2. Enforce `Compensation:MaxIncrementPercent = 11%` and two-stage distinct approval (`L1 Recommend -> L2 Manager Approve -> Admin Approve`).
+  3. Enforce `30/60/90`-day PIP milestones (`CK_pip_milestones_DayNumber`), employee acknowledgement + separate HR/Admin co-sign before activation, plus PostgreSQL `BEFORE UPDATE OR DELETE` append-only triggers (`tr_calibration_audit_append_only`, `tr_pip_audit_append_only`).
+- **Rationale:** Guarantees tamper-evident auditability, budget discipline, and fairness separation across managers and HR.
+- **Trade-off:** Requires separate HR/Admin user to co-sign a PIP created by a manager/admin.
+- **Reversibility:** Scoring split (`70/30`) and increment cap (`11%`) are config-driven (`appsettings.json` / env vars).
+
+### ADR-012: Privacy-Preserving People Analytics Boundaries
+- **Decision:** Gate manager leniency/severity `z-score` computation behind a minimum sample of `5` direct/reviewed employees (`MANAGER_MINIMUM_EMPLOYEES = 5`), expose only anonymized z-score arrays to `Admin`, compute increment utilization in `%`-points (never currency/CTC), and omit promotion-equity analytics until an approved demographic dataset is authorized.
+- **Rationale:** Prevents statistical noise and re-identification in small teams (~200-employee org) and avoids storing sensitive demographic or salary PII prematurely.
+- **Trade-off:** Managers with `< 5` reviewed direct reports do not receive z-score outlier stats.
+- **Reversibility:** Thresholds (`MANAGER_MINIMUM_EMPLOYEES`, `budget_guideline_percent`) are configurable in `services/AnalyticsService/app/analytics.py` & `config.py`.
