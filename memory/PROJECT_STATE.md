@@ -19,15 +19,15 @@
 | `Employee` (Eng) | Priya Nair (`Submitted`) | `EMP-005` | `priya@andortech.com` | Kavita (`...203`) | Niraj (`...202`) | `22222222-2222-2222-2222-222222222205` |
 
 - **Active Cycle (`FY 2026-27 Annual Appraisal`):** `33333333-3333-3333-3333-333333333301`
-- **Pluggable Auth Seam:** `gateway/ApiGateway/Security/PluggableIdentityHandler.cs` (`IUserIdentityResolver` -> `HeaderUserIdentityResolver`), so SSO / Magic Link / Passkeys can be swapped in cleanly later.
+- **Pluggable Auth Seam:** `gateway/ApiGateway/Security/PluggableIdentityHandler.cs` (`IUserIdentityResolver` -> `HeaderUserIdentityResolver`), so SSO / Magic Link / Passkeys can be swapped in cleanly later. `gateway/ApiGateway/appsettings.Development.json` explicitly scopes `/api/org/users-switcher` (`org-users-route`) to `Anonymous` in `Development` only so first-time browsers bootstrap the live 5-user switcher without falling back to UI Preview Mode, while `Production` (`appsettings.json`) keeps `"AuthenticatedUser"`.
 - **Note on Existing Docker DB Volume:** Because `OrgSeedData` seeds on database init + removes legacy users when running against an existing Postgres volume, check `OrgSeedData.cs` / reset volume (`docker compose -f infra/docker-compose.yml down -v`) if switching from old 10-user DB state.
 
 ---
 
-## 2. Verified Windows Host Constraints
+## 2. Verified Windows Host Constraints & Container Verification Status
 1. **Windows Smart App Control / WDAC:** Blocks unsigned local `.dll`, `.pyd`, and `.node` binaries on the host (`0x800711C7`).
    - **Frontend solution:** Uses `@rollup/wasm-node` (`overrides.rollup` in `frontend/package.json`) and pure-JS `tailwindcss@^3.4.17` (`postcss` + `autoprefixer`) — runs `tsc`, `vitest`, and `vite build` natively on Windows with zero `.node` files.
-   - **Verification status:** The full .NET solution builds, but `dotnet test` execution is blocked when xUnit loads the test assembly. Python sources compile, but pytest is blocked when psycopg's binary extension is loaded. Do not try to bypass host Application Control; no Docker/container tests were run in this session.
+   - **Docker container verification (Latest):** Full 9-container stack running cleanly (`infra/docker-compose.yml`); `.NET 10` xUnit (`19/19` passed in `mcr.microsoft.com/dotnet/sdk:10.0`), Python `AnalyticsService` (`8/8` passed in `analytics-service` container), and Frontend (`typecheck` `0` errors, `vitest` `7/7`, `vite build` succeeded) all verified green. Legacy unused Docker images (`keycloak:26.0`, `pgadmin4:snapshot`) and orphaned volumes/cache cleaned.
 2. **PowerShell on Windows:** Use `npm.cmd` (not `npm.ps1` due to script execution policy) and `-p:UseSharedCompilation=false --disable-build-servers -m:1` if building `.NET` on host inside sandbox.
 3. **EF Core <-> Python Column Names:** `OrgService` & `AppraisalService` use EF Core default PascalCase column names inside snake_case tables (`cycle_employee_snapshots`, `goal_plans`, `kras`) — `AnalyticsService` SQL queries must keep double-quoted `"CycleId"`, `"EmployeeId"`, `"DepartmentName"`, etc.
 

@@ -9,9 +9,9 @@
 
 ## Verification
 - Frontend `tsc --noEmit`, 7/7 Vitest tests (`MyGoalsPage.test.tsx`, `SaaSScreens.test.tsx`), and `vite build` pass cleanly.
-- Live Playwright UI audit against `vite preview` (UI Preview Mode) verified all 10 SaaS screens at `1440x900` Desktop and `390x844` Mobile with `0` horizontal overflows and `0` error alerts.
-- `dotnet build PerformanceAppraisal.sln --no-restore` passes with 0 warnings/0 errors across all 8 projects.
-- Host `.NET` test execution and `pytest.exe` are blocked by Windows Application Control (`0x800711C7`); run container tests in `memory/PROJECT_STATE.md` once Docker Desktop is running.
+- `.NET 10` solution tests pass inside `mcr.microsoft.com/dotnet/sdk:10.0` (`19/19` total across `OrgService.Tests` + `ApiGateway.Tests` + `AppraisalService.Tests`), and Python `AnalyticsService` passes (`8/8` pytest tests) inside the `analytics-service` container.
+- Live 9-container Docker Compose stack verified (`http://localhost:5173`, `isPreviewMode === false` after scoping `org-users-route` to `Anonymous` in `gateway/ApiGateway/appsettings.Development.json`) across `Admin`, `Manager` (RBAC-isolated reportees only), and `Employee` roles at `1440x900` Desktop and `390x844` Mobile with `0` horizontal overflows.
+- Unused legacy Docker artifacts (`keycloak:26.0`, `pgadmin4:snapshot`, orphaned volumes, stale build cache) removed.
 
 ## Synced Integrations
 - **GitHub:** Pushed to `feat/phase1-foundation-and-goals` (`main` untouched).
