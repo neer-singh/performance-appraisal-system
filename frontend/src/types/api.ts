@@ -355,3 +355,20 @@ export interface PeopleAnalyticsSummary {
     basis: string;
   };
 }
+
+export interface InAppNotificationDto {
+  id: string;
+  recipientEmail: string;
+  eventType: string;
+  subject: string;
+  headline: string;
+  body: string;
+  correlationId: string;
+  isRead: boolean;
+  createdAtUtc: string;
+}
+
+export interface NotificationInboxResponse {
+  items: InAppNotificationDto[];
+  unreadCount: number;
+}

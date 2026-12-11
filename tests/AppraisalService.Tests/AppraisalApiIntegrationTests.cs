@@ -21,6 +21,7 @@ public class FakeOrgClient : IOrgClient
 {
     public static readonly Guid CycleId = Guid.Parse("33333333-3333-3333-3333-333333333301");
     public static readonly Guid EmpId = Guid.Parse("99999999-9999-9999-9999-999999999901");
+    public static readonly Guid RedactedEmpId = Guid.Parse("99999999-9999-9999-9999-999999999906");
     public static readonly Guid OtherEmpId = Guid.Parse("99999999-9999-9999-9999-999999999902");
     public static readonly Guid L1Id = Guid.Parse("99999999-9999-9999-9999-999999999903");
     public static readonly Guid UnrelatedL1Id = Guid.Parse("99999999-9999-9999-9999-999999999904");
@@ -28,10 +29,10 @@ public class FakeOrgClient : IOrgClient
 
     public Task<OrgUserDto?> GetUserAsync(Guid userId, CancellationToken ct = default)
     {
-        if (userId == EmpId)
+        if (userId == EmpId || userId == RedactedEmpId)
         {
             return Task.FromResult<OrgUserDto?>(new OrgUserDto(
-                EmpId, "EMP-T1", "Test Employee", "emp@andortech.com", "SWE",
+                userId, "EMP-T1", "Test Employee", "emp@andortech.com", "SWE",
                 Guid.NewGuid(), "Engineering", L1Id, "Test Manager", "mgr@andortech.com", null, null, "Employee"));
         }
         return Task.FromResult<OrgUserDto?>(null);
@@ -261,5 +262,58 @@ public class AppraisalApiIntegrationTests(AppraisalApiFactory factory) : IClassF
         hrResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         var notes = await hrResponse.Content.ReadFromJsonAsync<List<L2PrivateNoteDto>>();
         notes.Should().ContainSingle().Which.Note.Should().Be("Confidential calibration detail");
+    }
+
+    [Fact]
+    public async Task EmployeeSelfReviewRedactsManagerFeedbackUntilCalibrated()
+    {
+        var cycleId = FakeOrgClient.CycleId;
+        var employeeId = FakeOrgClient.RedactedEmpId;
+        var goalPlanId = Guid.NewGuid();
+        var kraId = Guid.NewGuid();
+        var reviewId = Guid.NewGuid();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppraisalDbContext>();
+            var plan = new GoalPlan
+            {
+                Id = goalPlanId, CycleId = cycleId, EmployeeId = employeeId, Status = GoalPlanStatus.Locked,
+                Kras = { new Kra { Id = kraId, Title = "Reliability", Weightage = 100m } }
+            };
+            db.GoalPlans.Add(plan);
+            var review = new AppraisalReview
+            {
+                Id = reviewId, CycleId = cycleId, EmployeeId = employeeId, GoalPlanId = goalPlanId,
+                Status = AppraisalReviewStatus.L2Submitted,
+                KraCompositeScore = 4.0m, CompetencyCompositeScore = 4.0m, CompositeScore = 4.0m,
+                L1Strengths = "Uncalibrated L1 strength", L2Strengths = "Uncalibrated L2 strength"
+            };
+            review.ManagerKraRatings.Add(new ManagerKraRating
+            {
+                Id = Guid.NewGuid(), AppraisalReviewId = reviewId, KraId = kraId, ReviewerId = FakeOrgClient.L1Id,
+                Level = ReviewLevel.L1, Score = 4
+            });
+            db.AppraisalReviews.Add(review);
+            await db.SaveChangesAsync();
+        }
+
+        var client = factory.CreateClient();
+        var myReviewResp = await client.SendAsync(Authed(HttpMethod.Get, $"/api/appraisals/cycles/{cycleId}/reviews/me", employeeId, AppRoles.Employee));
+        myReviewResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var beforeCal = await myReviewResp.Content.ReadFromJsonAsync<AppraisalReviewDto>();
+        beforeCal!.CompositeScore.Should().BeNull();
+        beforeCal.L1Strengths.Should().BeNull();
+        beforeCal.L2Strengths.Should().BeNull();
+        beforeCal.ManagerKraRatings.Should().BeEmpty();
+
+        var calibrateResp = await client.SendAsync(Authed(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/reviews/employee/{employeeId}/calibrate", FakeOrgClient.HrId, AppRoles.Admin));
+        calibrateResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        factory.Bus.Published.Should().ContainItemsAssignableTo<AppraisalNotificationEvent>();
+
+        var afterResp = await client.SendAsync(Authed(HttpMethod.Get, $"/api/appraisals/cycles/{cycleId}/reviews/me", employeeId, AppRoles.Employee));
+        var afterCal = await afterResp.Content.ReadFromJsonAsync<AppraisalReviewDto>();
+        afterCal!.Status.Should().Be("Calibrated");
+        afterCal.CompositeScore.Should().Be(4.0m);
+        afterCal.L2Strengths.Should().Be("Uncalibrated L2 strength");
     }
 }

@@ -27,7 +27,7 @@ const queryClient = new QueryClient({
   },
 });
 
-const EMPLOYEE_ALLOWED_TABS: NavTab[] = ['okrs-goals', 'self-review', 'feedback-360'];
+const EMPLOYEE_ALLOWED_TABS: NavTab[] = ['okrs-goals', 'self-review', 'feedback-360', 'growth-pip'];
 const MANAGER_DENIED_TABS: NavTab[] = ['people-cycles'];
 
 function MainRouter() {

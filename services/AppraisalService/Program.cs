@@ -454,6 +454,14 @@ app.MapPost("/api/appraisals/cycles/{cycleId:guid}/compensation/{recommendationI
         GetActorRoles(ctx), "admin", request, ct));
 });
 
+app.MapGet("/api/appraisals/cycles/{cycleId:guid}/compensation", async (
+    Guid cycleId, HttpContext ctx, Phase3Service service, CancellationToken ct) =>
+{
+    var actorId = GetActorId(ctx);
+    if (actorId is null) return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    return ToHttpResult(await service.GetCycleCompensationAsync(cycleId, actorId.Value, GetActorRoles(ctx), ct));
+});
+
 app.MapGet("/api/appraisals/cycles/{cycleId:guid}/compensation/employee/{empId:guid}", async (
     Guid cycleId, Guid empId, HttpContext ctx, Phase3Service service, CancellationToken ct) =>
 {

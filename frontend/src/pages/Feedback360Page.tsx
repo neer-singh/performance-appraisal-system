@@ -204,27 +204,27 @@ function PreviewFeedback360Page() {
 }
 
 function LiveFeedback360Page() {
-  const { currentUser, activeCycle, devUsers } = useAuth();
+  const { currentUser, activeCycle, devUsers, selectedUserId } = useAuth();
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
   const canUseFeedback = currentUser?.role === 'Employee' || currentUser?.role === 'Manager';
   const nominationsQuery = useQuery({
-    queryKey: ['my-peer-nominations', cycleId],
+    queryKey: ['my-peer-nominations', cycleId, selectedUserId],
     queryFn: () => api.getMyPeerNominations(cycleId),
     enabled: Boolean(cycleId && canUseFeedback),
   });
   const aggregateQuery = useQuery({
-    queryKey: ['my-peer-aggregate', cycleId],
+    queryKey: ['my-peer-aggregate', cycleId, selectedUserId],
     queryFn: () => api.getMyPeerFeedbackAggregate(cycleId),
     enabled: Boolean(cycleId && canUseFeedback),
   });
   const invitationsQuery = useQuery({
-    queryKey: ['my-peer-feedback-invitations', cycleId],
+    queryKey: ['my-peer-feedback-invitations', cycleId, selectedUserId],
     queryFn: () => api.getMyPeerFeedbackInvitations(cycleId),
     enabled: Boolean(cycleId && canUseFeedback),
   });
   const teamQuery = useQuery({
-    queryKey: ['team-goals', cycleId],
+    queryKey: ['team-goals', cycleId, selectedUserId],
     queryFn: () => api.getTeamGoals(cycleId),
     enabled: Boolean(cycleId && currentUser?.role === 'Manager'),
   });
@@ -279,7 +279,7 @@ function LiveFeedback360Page() {
     return <div className="h-72 animate-pulse rounded-2xl bg-zinc-200/70" />;
   }
   if (!canUseFeedback) return <div className="rounded-xl border border-zinc-200 bg-white p-5 text-sm text-zinc-600">360° feedback is available to employees and managers.</div>;
-  if (nominationsQuery.isError || aggregateQuery.isError || invitationsQuery.isError || teamQuery.isError) {
+  if (nominationsQuery.isError || aggregateQuery.isError || invitationsQuery.isError || (currentUser?.role === 'Manager' && teamQuery.isError)) {
     return <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Unable to load 360° feedback data.</div>;
   }
 
@@ -293,7 +293,7 @@ function LiveFeedback360Page() {
           <p className="text-sm text-[#52525B]">{currentUser?.fullName} · {activeCycle?.fiscalYear} · persisted anonymous feedback</p>
         </div>
         {currentUser?.role !== 'Admin' && (
-          <Button onClick={() => setNominateOpen(true)} disabled={peers.length < 3}>
+          <Button onClick={() => setNominateOpen(true)} disabled={peers.length === 0}>
             <Plus className="h-4 w-4" /><span>Nominate Peers</span>
           </Button>
         )}
@@ -393,19 +393,19 @@ function LiveFeedback360Page() {
 
       {actionError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{actionError}</div>}
 
-      <Modal open={nominateOpen} onClose={() => setNominateOpen(false)} title="Nominate Peer Raters" description="Select at least three peers. Their submitted scores stay sealed until the threshold is met.">
+      <Modal open={nominateOpen} onClose={() => setNominateOpen(false)} title="Nominate Peer Raters" description="Nominate peers across teams. Anonymous scores stay sealed until at least 3 approved responses are submitted.">
         <div className="max-h-72 space-y-2 overflow-y-auto">
           {peers.map((peer) => (
             <label key={peer.id} className="flex items-center gap-2 rounded-lg border border-zinc-200 p-2 text-sm">
               <input type="checkbox" checked={selectedPeers.includes(peer.id)} onChange={(event) => setSelectedPeers((previous) => event.target.checked ? [...previous, peer.id] : previous.filter((id) => id !== peer.id))} />
-              <span>{peer.fullName} · {peer.designation}</span>
+              <span>{peer.fullName} · {peer.designation} ({peer.departmentName})</span>
             </label>
           ))}
         </div>
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="secondary" onClick={() => setNominateOpen(false)}>Cancel</Button>
-          <Button disabled={selectedPeers.length < 3 || nominationMutation.isPending} onClick={() => nominationMutation.mutate()}>
-            {nominationMutation.isPending ? 'Submitting…' : `Submit ${selectedPeers.length} Nominations`}
+          <Button disabled={selectedPeers.length === 0 || nominationMutation.isPending} onClick={() => nominationMutation.mutate()}>
+            {nominationMutation.isPending ? 'Submitting…' : `Submit ${selectedPeers.length} Nomination${selectedPeers.length === 1 ? '' : 's'}`}
           </Button>
         </div>
       </Modal>

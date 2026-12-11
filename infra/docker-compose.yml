@@ -89,6 +89,7 @@ services:
       rabbitmq:
         condition: service_healthy
     environment:
+      InternalGateway__Secret: ${INTERNAL_GATEWAY_SECRET:-dev-gateway-secret-change-in-prod}
       RabbitMq__Host: rabbitmq
       RabbitMq__Username: ${RABBITMQ_USER:-guest}
       RabbitMq__Password: ${RABBITMQ_PASS:-guest}
@@ -96,6 +97,8 @@ services:
       Smtp__Port: ${SMTP_PORT:-1025}
       Smtp__FromEmail: ${SMTP_FROM_EMAIL:-appraisals@andortech.com}
       Smtp__FromName: ${SMTP_FROM_NAME:-AndorTech PeoplePulse}
+    ports:
+      - "5003:8080"
 
   analytics-service:
     build:
@@ -121,6 +124,7 @@ services:
       - org-service
       - appraisal-service
       - analytics-service
+      - notification-service
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       AuthMode: HardcodedSwitcher
@@ -128,6 +132,7 @@ services:
       ReverseProxy__Clusters__org-cluster__Destinations__primary__Address: http://org-service:8080
       ReverseProxy__Clusters__appraisal-cluster__Destinations__primary__Address: http://appraisal-service:8080
       ReverseProxy__Clusters__analytics-cluster__Destinations__primary__Address: http://analytics-service:8000
+      ReverseProxy__Clusters__notification-cluster__Destinations__primary__Address: http://notification-service:8080
     ports:
       - "5000:8080"
 

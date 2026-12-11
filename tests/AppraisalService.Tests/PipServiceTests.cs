@@ -66,6 +66,27 @@ public class PipServiceTests
             .Success.Should().BeTrue();
     }
 
+    [Fact]
+    public async Task AdminCreatedPipRecordsHrCosignAndActivatesUponEmployeeAcknowledgement()
+    {
+        var (db, service) = Create();
+        var created = await service.CreateAsync(Cycle, Employee, Admin, [AppRoles.Admin],
+            new CreatePipRequest("Goal", "Criteria", "Day 30", "Day 60", "Day 90"), default);
+
+        created.Success.Should().BeTrue();
+        created.Data!.Status.Should().Be("PendingApprovals");
+        created.Data.CosignedById.Should().Be(Admin);
+        created.Data.CosignedAtUtc.Should().NotBeNull();
+
+        var acknowledged = await service.AcknowledgeAsync(Cycle, created.Data.Id, Employee, [AppRoles.Employee],
+            new PipAcknowledgementRequest("Acknowledged by employee."), default);
+        acknowledged.Success.Should().BeTrue();
+        acknowledged.Data!.Status.Should().Be("Active");
+        acknowledged.Data.ActivatedAtUtc.Should().NotBeNull();
+        db.PipAuditEntries.Select(x => x.Action).Should()
+            .Contain(new[] { "Created", "HrCosigned", "EmployeeAcknowledged", "Activated" });
+    }
+
     private sealed class PipOrg : IOrgClient
     {
         public Task<OrgUserDto?> GetUserAsync(Guid userId, CancellationToken ct = default) =>

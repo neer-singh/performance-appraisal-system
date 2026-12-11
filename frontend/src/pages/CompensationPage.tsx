@@ -256,35 +256,32 @@ function PreviewCompensationPage() {
 }
 
 function LiveCompensationPage() {
-  const { currentUser, activeCycle } = useAuth();
+  const { currentUser, activeCycle, selectedUserId } = useAuth();
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
   const canAccessCompensation = currentUser?.role === 'Manager' || currentUser?.role === 'Admin';
   const [values, setValues] = useState<Record<string, { increment: string; promotion: boolean; reason: string }>>({});
   const [decisionReasons, setDecisionReasons] = useState<Record<string, string>>({});
   const teamQuery = useQuery({
-    queryKey: ['team-goals', cycleId],
+    queryKey: ['team-goals', cycleId, selectedUserId],
     queryFn: () => api.getTeamGoals(cycleId),
     enabled: Boolean(cycleId && canAccessCompensation),
   });
   const people = teamQuery.data ?? [];
   const reviewQueries = useQueries({
     queries: people.map((person) => ({
-      queryKey: ['appraisal-review', cycleId, person.employeeId],
+      queryKey: ['appraisal-review', cycleId, person.employeeId, selectedUserId],
       queryFn: () => api.getEmployeeAppraisalReview(cycleId, person.employeeId),
       enabled: Boolean(cycleId),
     })),
   });
-  const recommendationQueries = useQueries({
-    queries: people.map((person) => ({
-      queryKey: ['compensation-recommendation', cycleId, person.employeeId],
-      queryFn: () => api.getCompensationRecommendation(cycleId, person.employeeId),
-      enabled: Boolean(cycleId),
-      retry: false,
-    })),
+  const compensationQuery = useQuery({
+    queryKey: ['cycle-compensation', cycleId, selectedUserId],
+    queryFn: () => api.getCycleCompensation(cycleId),
+    enabled: Boolean(cycleId && canAccessCompensation),
   });
   const invalidate = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['compensation-recommendation', cycleId] });
+    await queryClient.invalidateQueries({ queryKey: ['cycle-compensation', cycleId] });
   };
   const recommendMutation = useMutation({
     mutationFn: (input: { employeeId: string; incrementPercent: number; promotionRecommended: boolean; reason: string }) =>
@@ -298,10 +295,9 @@ function LiveCompensationPage() {
   });
   const reviewById = new Map(people.map((person, index) => [person.employeeId, reviewQueries[index]?.data]));
   const recommendationById = new Map<string, CompensationRecommendationDto>();
-  people.forEach((person, index) => {
-    const data = recommendationQueries[index]?.data;
-    if (data) recommendationById.set(person.employeeId, data);
-  });
+  for (const item of compensationQuery.data ?? []) {
+    recommendationById.set(item.employeeId, item);
+  }
   const rows = people.map((person) => ({
     person,
     review: reviewById.get(person.employeeId),
@@ -347,7 +343,6 @@ function LiveCompensationPage() {
             const isL1 = currentUser.role === 'Manager' && person.l1ManagerId === currentUser.id;
             const canManagerApprove = currentUser.role === 'Manager' && recommendation?.status === 'PendingManager' && recommendation.recommendedById !== currentUser.id;
             const canAdminApprove = currentUser.role === 'Admin' && recommendation?.status === 'PendingAdmin';
-            const noRecommendation = recommendationQueries[people.findIndex((item) => item.employeeId === person.employeeId)]?.isError;
             return (
               <div key={person.employeeId} className="space-y-3 p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -357,7 +352,7 @@ function LiveCompensationPage() {
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <Badge tone={recommendation?.status === 'Approved' ? 'emerald' : recommendation ? 'cobalt' : 'slate'}>
-                      {recommendation?.status ?? (noRecommendation ? 'No Recommendation' : 'Loading')}
+                      {recommendation?.status ?? (compensationQuery.isLoading ? 'Loading' : 'No Recommendation')}
                     </Badge>
                     <Badge tone="slate">Review: {review?.status ?? 'Unavailable'}</Badge>
                   </div>
@@ -369,20 +364,20 @@ function LiveCompensationPage() {
                     <span>Promotion: <strong>{recommendation.promotionRecommended ? 'Recommended' : 'No'}</strong></span>
                     <span className="text-xs text-zinc-600">{recommendation.reason}</span>
                     {(canManagerApprove || canAdminApprove) && (
-                      <div className="flex gap-2">
-                        <input aria-label={`Approval reason for ${person.fullName}`} value={decisionReasons[recommendation.id] ?? ''} onChange={(event) => setDecisionReasons((previous) => ({ ...previous, [recommendation.id]: event.target.value }))} placeholder="Approval reason" className="min-h-9 min-w-32 rounded-lg border border-zinc-200 px-2 text-xs" />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input aria-label={`Approval reason for ${person.fullName}`} value={decisionReasons[recommendation.id] ?? ''} onChange={(event) => setDecisionReasons((previous) => ({ ...previous, [recommendation.id]: event.target.value }))} placeholder="Approval reason *" className="min-h-9 min-w-36 rounded-lg border border-zinc-200 px-2 text-xs" />
                         <Button size="sm" disabled={!decisionReasons[recommendation.id]?.trim() || decisionMutation.isPending} onClick={() => decisionMutation.mutate({ recommendationId: recommendation.id, stage: canAdminApprove ? 'admin' : 'manager', decision: 'Approve', reason: decisionReasons[recommendation.id] })}>Approve</Button>
                         <Button size="sm" variant="secondary" disabled={!decisionReasons[recommendation.id]?.trim() || decisionMutation.isPending} onClick={() => decisionMutation.mutate({ recommendationId: recommendation.id, stage: canAdminApprove ? 'admin' : 'manager', decision: 'Reject', reason: decisionReasons[recommendation.id] })}>Reject</Button>
                       </div>
                     )}
                   </div>
-                ) : isL1 && noRecommendation ? (
+                ) : isL1 && !compensationQuery.isLoading ? (
                   <div className="grid gap-2 rounded-lg border border-zinc-200 p-3 md:grid-cols-[0.7fr_auto_2fr_auto] md:items-center">
                     <label className="text-xs">Increment % (max 11)
                       <input type="number" min="0" max="11" step="0.01" value={form.increment} onChange={(event) => setValues((previous) => ({ ...previous, [person.employeeId]: { ...form, increment: event.target.value } }))} className="mt-1 min-h-9 w-full rounded-lg border border-zinc-200 px-2" />
                     </label>
                     <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={form.promotion} onChange={(event) => setValues((previous) => ({ ...previous, [person.employeeId]: { ...form, promotion: event.target.checked } }))} />Promotion</label>
-                    <input aria-label={`Recommendation reason for ${person.fullName}`} value={form.reason} onChange={(event) => setValues((previous) => ({ ...previous, [person.employeeId]: { ...form, reason: event.target.value } }))} placeholder="Recommendation rationale" className="min-h-9 rounded-lg border border-zinc-200 px-2 text-xs" />
+                    <input aria-label={`Recommendation reason for ${person.fullName}`} value={form.reason} onChange={(event) => setValues((previous) => ({ ...previous, [person.employeeId]: { ...form, reason: event.target.value } }))} placeholder="Recommendation rationale *" className="min-h-9 rounded-lg border border-zinc-200 px-2 text-xs" />
                     <Button size="sm" disabled={review?.status !== 'Calibrated' || !form.reason.trim() || recommendMutation.isPending} onClick={() => recommendMutation.mutate({ employeeId: person.employeeId, incrementPercent: Number(form.increment), promotionRecommended: form.promotion, reason: form.reason })}>Recommend</Button>
                     {review?.status !== 'Calibrated' && <span className="text-xs text-amber-700">Requires a calibrated review.</span>}
                   </div>

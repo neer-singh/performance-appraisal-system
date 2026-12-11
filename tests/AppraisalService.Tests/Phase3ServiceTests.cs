@@ -148,6 +148,44 @@ public class Phase3ServiceTests
         overCap.StatusCode.Should().Be(400);
     }
 
+    [Fact]
+    public async Task CycleCompensationListingReturnsScopedRecordsWithoutNotFoundErrors()
+    {
+        var (db, service) = Create();
+        var emptyResult = await service.GetCycleCompensationAsync(Cycle, Admin, [AppRoles.Admin], default);
+        emptyResult.Success.Should().BeTrue();
+        emptyResult.Data.Should().BeEmpty();
+
+        var outsiderId = Guid.NewGuid();
+        db.CompensationRecommendations.AddRange(
+            new CompensationRecommendation
+            {
+                Id = Guid.NewGuid(), CycleId = Cycle, EmployeeId = Employee, RecommendedById = Manager,
+                IncrementPercent = 8.5m, Reason = "Strong delivery"
+            },
+            new CompensationRecommendation
+            {
+                Id = Guid.NewGuid(), CycleId = Cycle, EmployeeId = outsiderId, RecommendedById = Guid.NewGuid(),
+                IncrementPercent = 6.0m, Reason = "Other tree"
+            });
+        await db.SaveChangesAsync();
+
+        var adminAll = await service.GetCycleCompensationAsync(Cycle, Admin, [AppRoles.Admin], default);
+        adminAll.Data.Should().HaveCount(2);
+
+        // Unapproved PendingManager recommendations must remain hidden from the employee
+        var empBeforeApproval = await service.GetCycleCompensationAsync(Cycle, Employee, [AppRoles.Employee], default);
+        empBeforeApproval.Data.Should().BeEmpty();
+        var singleBeforeApproval = await service.GetCompensationAsync(Cycle, Employee, Employee, [AppRoles.Employee], default);
+        singleBeforeApproval.StatusCode.Should().Be(404);
+
+        db.CompensationRecommendations.First(x => x.EmployeeId == Employee).Status = CompensationStatus.Approved;
+        await db.SaveChangesAsync();
+
+        var empAfterApproval = await service.GetCycleCompensationAsync(Cycle, Employee, [AppRoles.Employee], default);
+        empAfterApproval.Data.Should().ContainSingle().Which.EmployeeId.Should().Be(Employee);
+    }
+
     private sealed class Phase3Org : IOrgClient
     {
         public Task<OrgUserDto?> GetUserAsync(Guid userId, CancellationToken ct = default) =>

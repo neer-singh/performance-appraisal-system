@@ -3,6 +3,7 @@ using AppraisalService.Contracts;
 using AppraisalService.Data;
 using AppraisalService.Domain;
 using Contracts.Security;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 
 namespace AppraisalService.Services;
@@ -10,7 +11,8 @@ namespace AppraisalService.Services;
 public sealed class AppraisalReviewService(
     AppraisalDbContext db,
     IOrgClient orgClient,
-    IConfiguration configuration)
+    IConfiguration configuration,
+    IPublishEndpoint? publishEndpoint = null)
 {
     private readonly decimal _kraWeight = ReadWeights(configuration).Kra;
     private readonly decimal _competencyWeight = ReadWeights(configuration).Competency;
@@ -64,11 +66,16 @@ public sealed class AppraisalReviewService(
         var access = await CheckReviewAccessAsync(employeeId, actorId, roles, cycleId, ct);
         if (access is not null) return access;
         var review = await LoadReviewAsync(cycleId, employeeId, ct);
-        return review is null
-            ? new ServiceResult<AppraisalReviewDto>(true, StatusCodes.Status200OK,
+        if (review is null)
+        {
+            return new ServiceResult<AppraisalReviewDto>(true, StatusCodes.Status200OK,
                 new AppraisalReviewDto(Guid.Empty, cycleId, employeeId, Guid.Empty, AppraisalReviewStatus.NotStarted.ToString(),
-                    null, null, null, null, null, null, null, null, null, null, null, _kraWeight, _competencyWeight, [], [], []))
-            : Ok(ToDto(review));
+                    null, null, null, null, null, null, null, null, null, null, null, _kraWeight, _competencyWeight, [], [], []));
+        }
+
+        // Redact uncalibrated manager scores & narrative feedback from the employee until HR finalizes Calibration
+        var redactForEmployee = employeeId == actorId && !IsAdmin(roles) && review.Status != AppraisalReviewStatus.Calibrated;
+        return Ok(ToDto(review, redactForEmployee));
     }
 
     public async Task<ServiceResult<AppraisalReviewDto>> SaveSelfDraftAsync(
@@ -186,7 +193,20 @@ public sealed class AppraisalReviewService(
         AddAudit(actorId, actorRole, "SelfAppraisalSubmitted", review.Id, cycleId, employeeId,
             AppraisalReviewStatus.SelfDraft.ToString(), review.Status.ToString(), correlationId);
         await db.SaveChangesAsync(ct);
-        return Ok(ToDto(review));
+
+        var corr = Guid.TryParse(correlationId, out var cid) ? cid : Guid.NewGuid();
+        await NotificationHelper.SendAsync(
+            publishEndpoint,
+            employee.L1ManagerEmail,
+            employee.L1ManagerName,
+            "SelfReviewSubmitted",
+            $"[Appraisal] Self-review submitted by {employee.FullName}",
+            "Self-Appraisal Submitted for L1 Review",
+            $"{employee.FullName} has submitted their self-appraisal and is ready for your L1 evaluation.",
+            corr,
+            ct);
+
+        return Ok(ToDto(review, redactManagerFeedback: true));
     }
 
     public async Task<ServiceResult<AppraisalReviewDto>> SubmitManagerReviewAsync(
@@ -291,6 +311,37 @@ public sealed class AppraisalReviewService(
         AddAudit(actorId, level.ToString(), $"{level}ReviewSubmitted", review.Id, cycleId, employeeId,
             previousStatus.ToString(), JsonSerializer.Serialize(new { Status = review.Status.ToString(), request.KraRatings, request.CompetencyRatings }), correlationId);
         await db.SaveChangesAsync(ct);
+
+        var mgrCorr = Guid.TryParse(correlationId, out var mgrCid) ? mgrCid : Guid.NewGuid();
+        if (review.Status == AppraisalReviewStatus.L1Submitted && employee!.L2ManagerId.HasValue)
+        {
+            var l2 = await orgClient.GetUserAsync(employee.L2ManagerId.Value, ct);
+            await NotificationHelper.SendAsync(
+                publishEndpoint,
+                l2?.Email,
+                l2?.FullName,
+                "L1ReviewSubmitted",
+                $"[Appraisal] L2 skip-level review ready for {employee.FullName}",
+                "L1 Review Completed — Skip-Level Action Required",
+                $"L1 Manager completed the evaluation for {employee.FullName}. Please log in to complete your L2 review.",
+                mgrCorr,
+                ct);
+        }
+        else if (review.Status == AppraisalReviewStatus.L2Submitted)
+        {
+            await NotificationHelper.NotifyAdminsAsync(
+                publishEndpoint,
+                orgClient,
+                actorId,
+                cycleId,
+                "L2ReviewSubmitted",
+                $"[Appraisal] {employee!.FullName} is ready for HR calibration",
+                "L2 Skip-Level Review Completed",
+                $"Sequential L1/L2 evaluations for {employee.FullName} are complete and ready for Calibration & 9-Box finalization.",
+                mgrCorr,
+                ct);
+        }
+
         return Ok(ToDto((await LoadReviewAsync(cycleId, employeeId, ct))!));
     }
 
@@ -329,6 +380,20 @@ public sealed class AppraisalReviewService(
         AddAudit(actorId, AppRoles.Admin, "AppraisalCalibrated", review.Id, cycleId, employeeId,
             before.ToString(), review.Status.ToString(), correlationId);
         await db.SaveChangesAsync(ct);
+
+        var emp = await orgClient.GetUserAsync(employeeId, ct);
+        var calCorr = Guid.TryParse(correlationId, out var calCid) ? calCid : Guid.NewGuid();
+        await NotificationHelper.SendAsync(
+            publishEndpoint,
+            emp?.Email,
+            emp?.FullName,
+            "AppraisalCalibrated",
+            "[Appraisal] Your calibrated appraisal summary is now available",
+            "Appraisal Calibration Finalized",
+            "HR has finalized cycle calibration. You can now view your calibrated summary and manager feedback inside Self-Review.",
+            calCorr,
+            ct);
+
         return Ok(ToDto(review));
     }
 
@@ -378,14 +443,24 @@ public sealed class AppraisalReviewService(
         AfterJson = after, CorrelationId = correlationId
     });
 
-    private AppraisalReviewDto ToDto(AppraisalReview x) => new(
+    private AppraisalReviewDto ToDto(AppraisalReview x, bool redactManagerFeedback = false) => new(
         x.Id, x.CycleId, x.EmployeeId, x.GoalPlanId, x.Status.ToString(), x.SelfSubmittedAtUtc,
-        x.L1SubmittedAtUtc, x.L2SubmittedAtUtc, x.CalibratedAtUtc, x.KraCompositeScore,
-        x.CompetencyCompositeScore, x.CompositeScore, x.L1Strengths, x.L1GrowthAreas,
-        x.L2Strengths, x.L2GrowthAreas, _kraWeight, _competencyWeight,
+        x.L1SubmittedAtUtc, x.L2SubmittedAtUtc, x.CalibratedAtUtc,
+        redactManagerFeedback ? null : x.KraCompositeScore,
+        redactManagerFeedback ? null : x.CompetencyCompositeScore,
+        redactManagerFeedback ? null : x.CompositeScore,
+        redactManagerFeedback ? null : x.L1Strengths,
+        redactManagerFeedback ? null : x.L1GrowthAreas,
+        redactManagerFeedback ? null : x.L2Strengths,
+        redactManagerFeedback ? null : x.L2GrowthAreas,
+        _kraWeight, _competencyWeight,
         x.GoalSelfRatings.Select(r => new GoalSelfRatingDto(r.KraId, r.AchievementSummary, r.EvidenceLinks, r.Score)).ToList(),
-        x.ManagerKraRatings.Select(r => new ManagerKraRatingDto(r.KraId, r.ReviewerId, r.Level.ToString(), r.Score, r.Comment)).ToList(),
-        x.CompetencyRatings.Select(r => new CompetencyRatingDto(r.CompetencyItemId, r.ReviewerId, r.Level.ToString(), r.Score, r.Comment)).ToList());
+        redactManagerFeedback
+            ? []
+            : x.ManagerKraRatings.Select(r => new ManagerKraRatingDto(r.KraId, r.ReviewerId, r.Level.ToString(), r.Score, r.Comment)).ToList(),
+        x.CompetencyRatings
+            .Where(r => !redactManagerFeedback || r.Level == ReviewLevel.Self)
+            .Select(r => new CompetencyRatingDto(r.CompetencyItemId, r.ReviewerId, r.Level.ToString(), r.Score, r.Comment)).ToList());
 
     private static CompetencyFrameworkDto ToDto(CompetencyFramework x) =>
         new(x.Id, x.Name, x.Role, x.DepartmentId, x.IsActive, x.Items.OrderBy(i => i.SortOrder)

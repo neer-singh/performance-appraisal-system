@@ -3,11 +3,16 @@ using AppraisalService.Contracts;
 using AppraisalService.Data;
 using AppraisalService.Domain;
 using Contracts.Security;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 
 namespace AppraisalService.Services;
 
-public sealed class Phase3Service(AppraisalDbContext db, IOrgClient org, IConfiguration configuration)
+public sealed class Phase3Service(
+    AppraisalDbContext db,
+    IOrgClient org,
+    IConfiguration configuration,
+    IPublishEndpoint? publishEndpoint = null)
 {
     private const int MinimumAnonymousResponses = 3;
     private readonly decimal _incrementCap = configuration.GetValue("Compensation:MaxIncrementPercent", 11m);
@@ -21,15 +26,15 @@ public sealed class Phase3Service(AppraisalDbContext db, IOrgClient org, IConfig
         if (!await ValidCycleAndEmployee(cycleId, employeeId, ct))
             return NotFound<List<PeerNominationDto>>("Cycle or employee not found.");
         var ids = request.ReviewerIds ?? [];
-        if (ids.Count is < 3 or > 10 || ids.Any(id => id == employeeId) || ids.Distinct().Count() != ids.Count)
-            return Bad<List<PeerNominationDto>>("Nominate 3 to 10 distinct peers other than yourself.");
+        if (ids.Count is < 1 or > 10 || ids.Any(id => id == employeeId) || ids.Distinct().Count() != ids.Count)
+            return Bad<List<PeerNominationDto>>("Nominate 1 to 10 distinct peers other than yourself.");
         var employee = await org.GetUserAsync(employeeId, ct);
         foreach (var reviewerId in ids)
         {
             var reviewer = await org.GetUserAsync(reviewerId, ct);
             if (reviewer is null || reviewerId == employee?.L1ManagerId || reviewerId == employee?.L2ManagerId ||
-                reviewer.Role == AppRoles.Admin || reviewer.DepartmentId != employee?.DepartmentId)
-                return Bad<List<PeerNominationDto>>("Each nominee must be an active peer from your department, not a manager or Admin.");
+                reviewer.Role == AppRoles.Admin)
+                return Bad<List<PeerNominationDto>>("Each nominee must be an active peer other than your managers or Admin.");
             if (await db.PeerNominations.AnyAsync(x => x.CycleId == cycleId && x.EmployeeId == employeeId &&
                                                          x.ReviewerId == reviewerId, ct))
                 return Conflict<List<PeerNominationDto>>("One or more peers have already been nominated.");
@@ -42,6 +47,18 @@ public sealed class Phase3Service(AppraisalDbContext db, IOrgClient org, IConfig
         db.PeerNominations.AddRange(nominations);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException) { return Conflict<List<PeerNominationDto>>("One or more peers were concurrently nominated."); }
+
+        await NotificationHelper.SendAsync(
+            publishEndpoint,
+            employee?.L1ManagerEmail,
+            employee?.L1ManagerName,
+            "PeerNominationsSubmitted",
+            $"[360° Feedback] Peer nominations awaiting approval for {employee?.FullName}",
+            "Peer Rater Nominations Submitted",
+            $"{employee?.FullName} nominated {nominations.Count} peer(s) for 360° feedback. Please review and approve inside 360° Feedback.",
+            Guid.NewGuid(),
+            ct);
+
         return Ok(nominations.Select(ToDto).ToList());
     }
 
@@ -102,6 +119,23 @@ public sealed class Phase3Service(AppraisalDbContext db, IOrgClient org, IConfig
         row.Version++;
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { return Conflict<PeerNominationDto>("Nomination was concurrently changed."); }
+
+        if (approve)
+        {
+            var reviewee = await org.GetUserAsync(row.EmployeeId, ct);
+            var reviewer = await org.GetUserAsync(row.ReviewerId, ct);
+            await NotificationHelper.SendAsync(
+                publishEndpoint,
+                reviewer?.Email,
+                reviewer?.FullName,
+                "PeerFeedbackInvited",
+                $"[360° Feedback] Confidential feedback requested for {reviewee?.FullName}",
+                "360° Peer Feedback Invitation",
+                $"You have been invited to submit anonymous peer feedback for {reviewee?.FullName}. Scores remain sealed until at least 3 responses arrive.",
+                Guid.NewGuid(),
+                ct);
+        }
+
         return Ok(ToDto(row));
     }
 
@@ -281,6 +315,23 @@ public sealed class Phase3Service(AppraisalDbContext db, IOrgClient org, IConfig
         db.CompensationRecommendations.Add(item);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException) { return Conflict<CompensationRecommendationDto>("A recommendation was concurrently created."); }
+
+        var employee = await org.GetUserAsync(employeeId, ct);
+        if (employee?.L2ManagerId is Guid l2Id)
+        {
+            var l2 = await org.GetUserAsync(l2Id, ct);
+            await NotificationHelper.SendAsync(
+                publishEndpoint,
+                l2?.Email,
+                l2?.FullName,
+                "CompensationRecommended",
+                $"[Compensation] L2 approval needed for {employee.FullName}",
+                "Compensation Recommendation Submitted",
+                $"L1 Manager submitted a percentage-based merit recommendation for {employee.FullName}. Please review inside Compensation & Promos.",
+                Guid.NewGuid(),
+                ct);
+        }
+
         return Ok(ToDto(item));
     }
 
@@ -325,17 +376,80 @@ public sealed class Phase3Service(AppraisalDbContext db, IOrgClient org, IConfig
         });
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { return Conflict<CompensationRecommendationDto>("Recommendation was concurrently changed."); }
+
+        var employee = await org.GetUserAsync(item.EmployeeId, ct);
+        if (item.Status == CompensationStatus.PendingAdmin)
+        {
+            await NotificationHelper.NotifyAdminsAsync(
+                publishEndpoint,
+                org,
+                actorId,
+                cycleId,
+                "CompensationPendingAdmin",
+                $"[Compensation] Final HR sign-off required for {employee?.FullName}",
+                "Compensation Passed L2 Manager Review",
+                $"L2 Manager approved the percentage recommendation for {employee?.FullName}. Ready for final HR/Admin approval.",
+                Guid.NewGuid(),
+                ct);
+        }
+        else if (item.Status == CompensationStatus.Approved)
+        {
+            await NotificationHelper.SendAsync(
+                publishEndpoint,
+                employee?.Email,
+                employee?.FullName,
+                "CompensationApproved",
+                "[Compensation] Your cycle merit & promotion review is finalized",
+                "Compensation Review Finalized",
+                "HR and Leadership have finalized your cycle merit increment percentage and promotion decision.",
+                Guid.NewGuid(),
+                ct);
+        }
+
         return Ok(ToDto(item));
+    }
+
+    public async Task<ServiceResult<List<CompensationRecommendationDto>>> GetCycleCompensationAsync(
+        Guid cycleId, Guid actorId, IReadOnlyCollection<string> roles, CancellationToken ct)
+    {
+        if (!await ValidCycle(cycleId, ct))
+            return NotFound<List<CompensationRecommendationDto>>("Cycle not found.");
+
+        var query = db.CompensationRecommendations.Where(x => x.CycleId == cycleId);
+        if (HasRole(roles, AppRoles.Admin))
+        {
+            var all = await query.OrderBy(x => x.CreatedAtUtc).ToListAsync(ct);
+            return Ok(all.Select(ToDto).ToList());
+        }
+
+        if (HasRole(roles, AppRoles.Manager))
+        {
+            var tree = await org.GetReportingTreeAsync(actorId, cycleId, false, ct);
+            var allowedIds = tree.Select(u => u.Id).Append(actorId).ToHashSet();
+            var scoped = await query.Where(x => allowedIds.Contains(x.EmployeeId)).OrderBy(x => x.CreatedAtUtc).ToListAsync(ct);
+            return Ok(scoped.Select(ToDto).ToList());
+        }
+
+        if (!HasRole(roles, AppRoles.Employee))
+            return Forbidden<List<CompensationRecommendationDto>>("Authorized role required.");
+
+        var own = await query
+            .Where(x => x.EmployeeId == actorId && x.Status == CompensationStatus.Approved)
+            .OrderBy(x => x.CreatedAtUtc)
+            .ToListAsync(ct);
+        return Ok(own.Select(ToDto).ToList());
     }
 
     public async Task<ServiceResult<CompensationRecommendationDto>> GetCompensationAsync(
         Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> roles, CancellationToken ct)
     {
+        var employeeOnlyView = false;
         if (!HasRole(roles, AppRoles.Admin))
         {
             if (actorId == employeeId)
             {
                 if (!HasRole(roles, AppRoles.Employee)) return Forbidden<CompensationRecommendationDto>("Employee role required.");
+                employeeOnlyView = true;
             }
             else
             {
@@ -344,7 +458,9 @@ public sealed class Phase3Service(AppraisalDbContext db, IOrgClient org, IConfig
             }
         }
         var item = await db.CompensationRecommendations.FirstOrDefaultAsync(x => x.CycleId == cycleId && x.EmployeeId == employeeId, ct);
-        return item is null ? NotFound<CompensationRecommendationDto>("Recommendation not found.") : Ok(ToDto(item));
+        if (item is null || (employeeOnlyView && item.Status != CompensationStatus.Approved))
+            return NotFound<CompensationRecommendationDto>("Recommendation not found.");
+        return Ok(ToDto(item));
     }
 
     private async Task<bool> ValidCycle(Guid cycleId, CancellationToken ct) => await org.GetCycleAsync(cycleId, ct) is not null;

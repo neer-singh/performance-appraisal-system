@@ -199,9 +199,49 @@ export function SelfReviewPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Badge tone={isSubmitted ? 'emerald' : 'blue'}>{isSubmitted ? 'Submitted to L1' : 'Draft'}</Badge>
+          <Badge tone={isSubmitted ? 'emerald' : 'blue'}>
+            {reviewQuery.data?.status === 'Calibrated'
+              ? 'Calibrated & Released'
+              : reviewQuery.data?.status === 'L1Submitted' || reviewQuery.data?.status === 'L2Submitted'
+                ? 'In Manager Calibration'
+                : isSubmitted
+                  ? 'Submitted to L1'
+                  : 'Draft'}
+          </Badge>
         </div>
       </div>
+
+      {!isPreviewMode && reviewQuery.data?.status === 'Calibrated' && (
+        <Card className="border-emerald-200 bg-emerald-50/40">
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle>Final Calibrated Appraisal Summary</CardTitle>
+              <Badge tone="emerald">
+                Final Composite: {reviewQuery.data.compositeScore?.toFixed(2) ?? '—'} / 5.00
+              </Badge>
+            </div>
+            <CardDescription>
+              Released after HR calibration. Confidential L2 private notes remain excluded.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3 md:grid-cols-2 text-xs">
+            <div className="rounded-xl border border-emerald-200 bg-white p-3">
+              <div className="font-semibold text-zinc-900">Strengths Highlighted</div>
+              <p className="mt-1 text-zinc-700">{reviewQuery.data.l2Strengths || reviewQuery.data.l1Strengths || 'Confirmed during cycle calibration.'}</p>
+            </div>
+            <div className="rounded-xl border border-emerald-200 bg-white p-3">
+              <div className="font-semibold text-zinc-900">Growth Focus Areas</div>
+              <p className="mt-1 text-zinc-700">{reviewQuery.data.l2GrowthAreas || reviewQuery.data.l1GrowthAreas || 'Discussed in manager review.'}</p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {!isPreviewMode && (reviewQuery.data?.status === 'L1Submitted' || reviewQuery.data?.status === 'L2Submitted') && (
+        <div role="status" className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-medium text-indigo-900">
+          Manager evaluations are underway. Uncalibrated L1/L2 scores and feedback stay sealed until HR finalizes cycle calibration.
+        </div>
+      )}
 
       {/* Top Weighted Score Summary Card */}
       <Card>

@@ -81,7 +81,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setApiDevUserId(userId);
     localStorage.setItem(USER_STORAGE_KEY, userId);
     setSelectedUserId(userId);
-    queryClient.invalidateQueries();
+    queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== 'users-switcher' });
   };
 
   return (

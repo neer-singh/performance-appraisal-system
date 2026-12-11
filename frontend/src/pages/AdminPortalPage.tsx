@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Award,
   CalendarRange,
   Edit3,
   GitBranch,
@@ -18,7 +19,7 @@ import { Modal } from '../components/ui/Modal';
 import { getPreviewTeamRows, PREVIEW_DEPARTMENTS, PREVIEW_USERS } from '../lib/previewData';
 import type { EmployeeProfile, TeamGoalRowDto, UserRole } from '../types/api';
 
-type AdminSection = 'users' | 'cycles' | 'governance';
+type AdminSection = 'users' | 'cycles' | 'governance' | 'competencies';
 
 const ROLE_BADGES: Record<UserRole, string> = {
   Admin: 'bg-red-50 text-red-700 border-red-200',
@@ -27,11 +28,25 @@ const ROLE_BADGES: Record<UserRole, string> = {
 };
 
 export function AdminPortalPage() {
-  const { cycles, activeCycle, isPreviewMode } = useAuth();
+  const { cycles, activeCycle, isPreviewMode, selectedUserId } = useAuth();
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
 
   const [section, setSection] = useState<AdminSection>('users');
+
+  // Competency framework modal state
+  const [fwOpen, setFwOpen] = useState(false);
+  const [fwName, setFwName] = useState('');
+  const [fwRole, setFwRole] = useState<string>('');
+  const [fwDeptId, setFwDeptId] = useState<string>('');
+  const defaultAnchor = '1: Needs guidance; 3: Consistently meets bar; 5: Sets org standard.';
+  const makeInitialFwItems = () => [
+    { name: '', description: '', behavioralAnchors: defaultAnchor },
+    { name: '', description: '', behavioralAnchors: defaultAnchor },
+    { name: '', description: '', behavioralAnchors: defaultAnchor },
+    { name: '', description: '', behavioralAnchors: defaultAnchor },
+  ];
+  const [fwItems, setFwItems] = useState<Array<{ name: string; description: string; behavioralAnchors: string }>>(makeInitialFwItems);
 
   // Cycle modal state
   const [createCycleOpen, setCreateCycleOpen] = useState(false);
@@ -71,9 +86,42 @@ export function AdminPortalPage() {
   });
 
   const teamQuery = useQuery({
-    queryKey: ['team-goals', cycleId],
+    queryKey: ['team-goals', cycleId, selectedUserId],
     queryFn: () => api.getTeamGoals(cycleId),
     enabled: Boolean(cycleId) && !isPreviewMode,
+  });
+
+  const frameworksQuery = useQuery({
+    queryKey: ['competency-frameworks-admin', selectedUserId],
+    queryFn: () => api.getCompetencyFrameworks(),
+    enabled: !isPreviewMode,
+  });
+
+  const saveFrameworkMutation = useMutation({
+    mutationFn: () =>
+      api.saveCompetencyFramework({
+        name: fwName.trim(),
+        role: fwRole || null,
+        departmentId: fwDeptId || null,
+        isActive: true,
+        items: fwItems.map((item, idx) => ({
+          name: item.name.trim(),
+          description: item.description.trim() || item.name.trim(),
+          behavioralAnchors: item.behavioralAnchors.trim(),
+          sortOrder: idx + 1,
+        })),
+      }),
+    onSuccess: async () => {
+      setFwOpen(false);
+      setFwName('');
+      setFwRole('');
+      setFwDeptId('');
+      setFwItems(makeInitialFwItems());
+      setErrorMsg(null);
+      await queryClient.invalidateQueries({ queryKey: ['competency-frameworks-admin'] });
+      await queryClient.invalidateQueries({ queryKey: ['competency-frameworks'] });
+    },
+    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : 'Failed to save competency framework'),
   });
 
   const users = isPreviewMode ? PREVIEW_USERS : adminUsersQuery.data ?? [];
@@ -238,7 +286,7 @@ export function AdminPortalPage() {
         <div className="flex items-center gap-2.5">
           <ShieldCheck className="h-4 w-4 shrink-0 text-red-600" />
           <span>
-            <strong>Auth Mode:</strong> Hardcoded 5-User Switcher (No SSO / No Password). Gateway uses a single{' '}
+            <strong>Auth Mode:</strong> Hardcoded {users.length}-User Switcher (No SSO / No Password). Gateway uses a single{' '}
             <code className="rounded bg-slate-100 px-1 py-0.5 text-[11px] text-slate-800">
               IUserIdentityResolver
             </code>{' '}
@@ -298,6 +346,15 @@ export function AdminPortalPage() {
           }`}
         >
           <LockOpen className="h-3.5 w-3.5" /> Goal Governance &amp; Unlock
+        </button>
+        <button
+          type="button"
+          onClick={() => setSection('competencies')}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold ${
+            section === 'competencies' ? 'bg-red-50 text-red-700' : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <Award className="h-3.5 w-3.5" /> Competency Frameworks ({frameworksQuery.data?.length ?? 0})
         </button>
       </div>
 
@@ -410,6 +467,168 @@ export function AdminPortalPage() {
           </div>
         </div>
       )}
+
+      {/* Section 4: Competency Frameworks */}
+      {section === 'competencies' && (
+        <div className="rounded-xl border border-slate-200 bg-white shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">Competency &amp; Behavioral Rubrics</h2>
+              <p className="text-xs text-slate-500">
+                Configure 30%-weighted competency criteria scoped globally or by role/department.
+              </p>
+            </div>
+            {!isPreviewMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg(null);
+                  setFwOpen(true);
+                }}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add Competency Framework
+              </button>
+            )}
+          </div>
+          <div className="divide-y divide-slate-200">
+            {(frameworksQuery.data ?? []).map((fw) => (
+              <div key={fw.id} className="space-y-2 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-slate-900">{fw.name}</div>
+                    <div className="text-xs text-slate-500">
+                      Role: {fw.role ?? 'All Roles'} &bull; Department: {fw.departmentId ? (departments.find((d) => d.id === fw.departmentId)?.name ?? fw.departmentId) : 'All Departments'}
+                    </div>
+                  </div>
+                  <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
+                    {fw.items.length} criteria
+                  </span>
+                </div>
+                <div className="grid gap-2 md:grid-cols-2">
+                  {fw.items.map((item) => (
+                    <div key={item.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+                      <div className="font-semibold text-slate-800">{item.name}</div>
+                      <div className="mt-1 text-slate-600">{item.behavioralAnchors}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+            {(frameworksQuery.data ?? []).length === 0 && (
+              <div className="p-5 text-sm text-slate-500">No competency frameworks found.</div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Competency Framework Modal */}
+      <Modal
+        open={fwOpen}
+        onClose={() => setFwOpen(false)}
+        title="Create Competency Framework"
+        description="Define measurable behavioral competencies scored 1–5 alongside cycle KRAs."
+      >
+        <div className="space-y-3">
+          <div>
+            <label className="text-xs font-medium text-slate-700">Framework Name *</label>
+            <input
+              value={fwName}
+              onChange={(e) => setFwName(e.target.value)}
+              placeholder="e.g., Engineering Leadership Rubric"
+              className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="text-xs font-medium text-slate-700">Role Scope</label>
+              <select
+                value={fwRole}
+                onChange={(e) => setFwRole(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              >
+                <option value="">All Roles</option>
+                <option value="Employee">Employee</option>
+                <option value="Manager">Manager</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-700">Department Scope</label>
+              <select
+                value={fwDeptId}
+                onChange={(e) => setFwDeptId(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              >
+                <option value="">All Departments</option>
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>{d.name}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-700">Competency Criteria * (4 to 6 items required, currently {fwItems.length})</span>
+              {fwItems.length < 6 && (
+                <button
+                  type="button"
+                  onClick={() => setFwItems((prev) => [...prev, { name: '', description: '', behavioralAnchors: defaultAnchor }])}
+                  className="text-xs font-semibold text-red-600 hover:underline"
+                >
+                  + Add Criterion
+                </button>
+              )}
+            </div>
+            <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
+              {fwItems.map((item, idx) => (
+                <div key={idx} className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <div className="flex items-center gap-2">
+                    <input
+                      value={item.name}
+                      onChange={(e) => setFwItems((prev) => prev.map((it, i) => (i === idx ? { ...it, name: e.target.value } : it)))}
+                      placeholder={`Criterion ${idx + 1} name *`}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                    />
+                    {fwItems.length > 4 && (
+                      <button
+                        type="button"
+                        onClick={() => setFwItems((prev) => prev.filter((_, i) => i !== idx))}
+                        className="text-xs font-medium text-slate-500 hover:text-red-600"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    value={item.behavioralAnchors}
+                    onChange={(e) => setFwItems((prev) => prev.map((it, i) => (i === idx ? { ...it, behavioralAnchors: e.target.value } : it)))}
+                    placeholder="Behavioral anchors (1–5 scale)"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+          {errorMsg && <div role="alert" className="text-xs text-red-700">{errorMsg}</div>}
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setFwOpen(false)}
+              className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!fwName.trim() || fwItems.length < 4 || fwItems.length > 6 || fwItems.some((i) => !i.name.trim() || !i.behavioralAnchors.trim()) || saveFrameworkMutation.isPending}
+              onClick={() => saveFrameworkMutation.mutate()}
+              className="rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+            >
+              {saveFrameworkMutation.isPending ? 'Saving…' : 'Save Framework'}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Section 2: Cycles */}
       {section === 'cycles' && (
@@ -552,6 +771,168 @@ export function AdminPortalPage() {
           </div>
         </div>
       )}
+
+      {/* Section 4: Competency Frameworks */}
+      {section === 'competencies' && (
+        <div className="rounded-xl border border-slate-200 bg-white shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">Competency &amp; Behavioral Rubrics</h2>
+              <p className="text-xs text-slate-500">
+                Configure 30%-weighted competency criteria scoped globally or by role/department.
+              </p>
+            </div>
+            {!isPreviewMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg(null);
+                  setFwOpen(true);
+                }}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add Competency Framework
+              </button>
+            )}
+          </div>
+          <div className="divide-y divide-slate-200">
+            {(frameworksQuery.data ?? []).map((fw) => (
+              <div key={fw.id} className="space-y-2 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-slate-900">{fw.name}</div>
+                    <div className="text-xs text-slate-500">
+                      Role: {fw.role ?? 'All Roles'} &bull; Department: {fw.departmentId ? (departments.find((d) => d.id === fw.departmentId)?.name ?? fw.departmentId) : 'All Departments'}
+                    </div>
+                  </div>
+                  <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
+                    {fw.items.length} criteria
+                  </span>
+                </div>
+                <div className="grid gap-2 md:grid-cols-2">
+                  {fw.items.map((item) => (
+                    <div key={item.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+                      <div className="font-semibold text-slate-800">{item.name}</div>
+                      <div className="mt-1 text-slate-600">{item.behavioralAnchors}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+            {(frameworksQuery.data ?? []).length === 0 && (
+              <div className="p-5 text-sm text-slate-500">No competency frameworks found.</div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Competency Framework Modal */}
+      <Modal
+        open={fwOpen}
+        onClose={() => setFwOpen(false)}
+        title="Create Competency Framework"
+        description="Define measurable behavioral competencies scored 1–5 alongside cycle KRAs."
+      >
+        <div className="space-y-3">
+          <div>
+            <label className="text-xs font-medium text-slate-700">Framework Name *</label>
+            <input
+              value={fwName}
+              onChange={(e) => setFwName(e.target.value)}
+              placeholder="e.g., Engineering Leadership Rubric"
+              className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="text-xs font-medium text-slate-700">Role Scope</label>
+              <select
+                value={fwRole}
+                onChange={(e) => setFwRole(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              >
+                <option value="">All Roles</option>
+                <option value="Employee">Employee</option>
+                <option value="Manager">Manager</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-700">Department Scope</label>
+              <select
+                value={fwDeptId}
+                onChange={(e) => setFwDeptId(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              >
+                <option value="">All Departments</option>
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>{d.name}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-700">Competency Criteria * (4 to 6 items required, currently {fwItems.length})</span>
+              {fwItems.length < 6 && (
+                <button
+                  type="button"
+                  onClick={() => setFwItems((prev) => [...prev, { name: '', description: '', behavioralAnchors: defaultAnchor }])}
+                  className="text-xs font-semibold text-red-600 hover:underline"
+                >
+                  + Add Criterion
+                </button>
+              )}
+            </div>
+            <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
+              {fwItems.map((item, idx) => (
+                <div key={idx} className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <div className="flex items-center gap-2">
+                    <input
+                      value={item.name}
+                      onChange={(e) => setFwItems((prev) => prev.map((it, i) => (i === idx ? { ...it, name: e.target.value } : it)))}
+                      placeholder={`Criterion ${idx + 1} name *`}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                    />
+                    {fwItems.length > 4 && (
+                      <button
+                        type="button"
+                        onClick={() => setFwItems((prev) => prev.filter((_, i) => i !== idx))}
+                        className="text-xs font-medium text-slate-500 hover:text-red-600"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    value={item.behavioralAnchors}
+                    onChange={(e) => setFwItems((prev) => prev.map((it, i) => (i === idx ? { ...it, behavioralAnchors: e.target.value } : it)))}
+                    placeholder="Behavioral anchors (1–5 scale)"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+          {errorMsg && <div role="alert" className="text-xs text-red-700">{errorMsg}</div>}
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setFwOpen(false)}
+              className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!fwName.trim() || fwItems.length < 4 || fwItems.length > 6 || fwItems.some((i) => !i.name.trim() || !i.behavioralAnchors.trim()) || saveFrameworkMutation.isPending}
+              onClick={() => saveFrameworkMutation.mutate()}
+              className="rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+            >
+              {saveFrameworkMutation.isPending ? 'Saving…' : 'Save Framework'}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Add User Modal */}
       <Modal

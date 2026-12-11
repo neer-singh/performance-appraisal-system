@@ -239,11 +239,11 @@ function PreviewManagerReviewsPage() {
 }
 
 function LiveManagerReviewsPage() {
-  const { activeCycle, currentUser } = useAuth();
+  const { activeCycle, currentUser, selectedUserId } = useAuth();
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
   const teamQuery = useQuery({
-    queryKey: ['team-goals', cycleId],
+    queryKey: ['team-goals', cycleId, selectedUserId],
     queryFn: () => api.getTeamGoals(cycleId),
     enabled: Boolean(cycleId),
   });
@@ -251,22 +251,22 @@ function LiveManagerReviewsPage() {
   const selectedEmployee = teamQuery.data?.find((person) => person.employeeId === selectedEmployeeId);
   const reviewLevel = selectedEmployee?.relationship.startsWith('Skip-Level') ? 'L2' : 'L1';
   const goalsQuery = useQuery({
-    queryKey: ['employee-goals', cycleId, selectedEmployeeId],
+    queryKey: ['employee-goals', cycleId, selectedEmployeeId, selectedUserId],
     queryFn: () => api.getEmployeeGoals(cycleId, selectedEmployeeId),
     enabled: Boolean(cycleId && selectedEmployeeId),
   });
   const reviewQuery = useQuery({
-    queryKey: ['appraisal-review', cycleId, selectedEmployeeId],
+    queryKey: ['appraisal-review', cycleId, selectedEmployeeId, selectedUserId],
     queryFn: () => api.getEmployeeAppraisalReview(cycleId, selectedEmployeeId),
     enabled: Boolean(cycleId && selectedEmployeeId),
   });
   const frameworksQuery = useQuery({
-    queryKey: ['competency-frameworks', selectedEmployee?.role],
+    queryKey: ['competency-frameworks', selectedEmployee?.role, selectedUserId],
     queryFn: () => api.getCompetencyFrameworks(undefined, selectedEmployee?.role),
     enabled: Boolean(selectedEmployee),
   });
   const privateNotesQuery = useQuery({
-    queryKey: ['l2-private-notes', cycleId, selectedEmployeeId],
+    queryKey: ['l2-private-notes', cycleId, selectedEmployeeId, selectedUserId],
     queryFn: () => api.getL2PrivateNotes(cycleId, selectedEmployeeId),
     enabled: Boolean(cycleId && selectedEmployeeId && reviewLevel === 'L2'),
     retry: false,
@@ -346,6 +346,37 @@ function LiveManagerReviewsPage() {
     ? reviewQuery.data?.status === 'SelfSubmitted'
     : reviewQuery.data?.status === 'L1Submitted';
   const canSubmit = currentUser?.role === 'Manager' && ready && goalsQuery.data?.kras.length && frameworksQuery.data;
+  const reviewStatus = reviewQuery.data?.status;
+  const statusBanner = (() => {
+    if (ready) return null;
+    if (reviewStatus === 'L1Submitted' && reviewLevel === 'L1') {
+      return { tone: 'emerald' as const, text: 'L1 review submitted. Waiting for L2 skip-level manager sign-off.' };
+    }
+    if (reviewStatus === 'L2Submitted') {
+      return { tone: 'emerald' as const, text: 'L1 & L2 reviews submitted. Ready for HR/Manager calibration.' };
+    }
+    if (reviewStatus === 'Calibrated') {
+      return { tone: 'emerald' as const, text: 'Appraisal review calibrated and finalized.' };
+    }
+    return {
+      tone: 'amber' as const,
+      text: reviewLevel === 'L1'
+        ? 'The employee must submit their self-review before L1 can review.'
+        : 'L1 must submit their review before L2 can review.',
+    };
+  })();
+
+  const allCompItems = frameworksQuery.data?.flatMap((framework) => framework.items) ?? [];
+  const totalKraWeight = goalsQuery.data?.kras.reduce((sum, kra) => sum + kra.weightage, 0) ?? 0;
+  const liveKraAvg = totalKraWeight > 0
+    ? (goalsQuery.data?.kras.reduce((sum, kra) => sum + ((kraScores[kra.id ?? ''] ?? 3) * kra.weightage) / 100, 0) ?? 0)
+    : 0;
+  const liveCompAvg = allCompItems.length > 0
+    ? allCompItems.reduce((sum, item) => sum + (competencyScores[item.id] ?? 3), 0) / allCompItems.length
+    : 0;
+  const livePreviewScore = ready && allCompItems.length > 0 && totalKraWeight > 0
+    ? (0.7 * liveKraAvg + 0.3 * liveCompAvg)
+    : null;
 
   return (
     <div className="space-y-6">
@@ -383,26 +414,33 @@ function LiveManagerReviewsPage() {
             <CardContent className="grid gap-4 md:grid-cols-3">
               <div><div className="text-xs font-semibold text-zinc-500">Employee</div><div className="font-semibold">{selectedEmployee.fullName}</div><Badge tone="slate">{reviewQuery.data.status}</Badge></div>
               <div><div className="text-xs font-semibold text-zinc-500">Review Stage</div><div className="font-semibold">{reviewLevel} Manager</div><div className="text-xs text-zinc-500">{selectedEmployee.relationship}</div></div>
-              <div><div className="text-xs font-semibold text-zinc-500">Composite Score</div><div className="font-mono text-xl font-bold">{reviewQuery.data.compositeScore?.toFixed(2) ?? '—'} / 5</div></div>
+              <div><div className="text-xs font-semibold text-zinc-500">{livePreviewScore !== null ? 'Live Composite Preview' : 'Composite Score'}</div><div className="font-mono text-xl font-bold">{(livePreviewScore ?? reviewQuery.data.compositeScore)?.toFixed(2) ?? '—'} / 5</div></div>
             </CardContent>
           </Card>
 
-          {!ready && (
-            <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-              {reviewLevel === 'L1' ? 'The employee must submit their self-review before L1 can review.' : 'L1 must submit their review before L2 can review.'}
+          {statusBanner && (
+            <div role="status" className={`rounded-xl border px-4 py-3 text-sm ${statusBanner.tone === 'emerald' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
+              {statusBanner.text}
             </div>
           )}
 
           {goalsQuery.data.kras.map((kra) => {
             const selfRating = reviewQuery.data.selfRatings.find((rating) => rating.kraId === kra.id);
+            const l1KraRating = reviewQuery.data.managerKraRatings.find((rating) => rating.kraId === kra.id && rating.level === 'L1');
             return (
               <Card key={kra.id}>
                 <CardHeader><CardTitle>{kra.title} · {kra.weightage}%</CardTitle></CardHeader>
-                <CardContent className="grid gap-4 md:grid-cols-2">
+                <CardContent className={`grid gap-4 ${reviewLevel === 'L2' ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
                   <div className="rounded-xl bg-zinc-50 p-4">
                     <div className="text-xs font-semibold">Employee self · {selfRating?.score ?? '—'} / 5</div>
                     <p className="mt-2 text-sm text-zinc-600">{selfRating?.achievementSummary || 'No self-appraisal submitted.'}</p>
                   </div>
+                  {reviewLevel === 'L2' && (
+                    <div className="rounded-xl border border-zinc-200 bg-white p-4">
+                      <div className="text-xs font-semibold">L1 Manager rating · {l1KraRating?.score ?? '—'} / 5</div>
+                      <p className="mt-2 text-xs text-zinc-500">{l1KraRating ? 'Verified by direct L1 manager.' : 'Awaiting L1 rating.'}</p>
+                    </div>
+                  )}
                   <label className="text-xs font-semibold">Your {reviewLevel} rating
                     <select
                       aria-label={`${reviewLevel} rating for ${kra.title}`}
@@ -419,29 +457,54 @@ function LiveManagerReviewsPage() {
             );
           })}
 
-          {frameworksQuery.data.flatMap((framework) => framework.items).map((item) => (
-            <Card key={item.id} className="p-4">
-              <div className="flex items-center justify-between gap-3">
-                <div><div className="font-semibold">{item.name}</div><div className="text-xs text-zinc-500">{item.behavioralAnchors}</div></div>
-                <select
-                  aria-label={`${reviewLevel} competency rating for ${item.name}`}
-                  value={competencyScores[item.id] ?? 3}
-                  disabled={!ready}
-                  onChange={(event) => setCompetencyScores((previous) => ({ ...previous, [item.id]: Number(event.target.value) }))}
-                  className="min-h-10 rounded-xl border border-zinc-200 bg-white px-3 text-sm"
-                >
-                  {[1, 2, 3, 4, 5].map((score) => <option key={score} value={score}>{score} / 5</option>)}
-                </select>
-              </div>
+          {allCompItems.map((item) => {
+            const l1Comp = reviewQuery.data.competencyRatings.find((r) => r.competencyItemId === item.id && r.level === 'L1');
+            return (
+              <Card key={item.id} className="p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="font-semibold">{item.name}</div>
+                    <div className="text-xs text-zinc-500">{item.behavioralAnchors}</div>
+                    {reviewLevel === 'L2' && l1Comp && <div className="mt-1 text-xs font-medium text-emerald-700">L1 rating: {l1Comp.score} / 5</div>}
+                  </div>
+                  <select
+                    aria-label={`${reviewLevel} competency rating for ${item.name}`}
+                    value={competencyScores[item.id] ?? 3}
+                    disabled={!ready}
+                    onChange={(event) => setCompetencyScores((previous) => ({ ...previous, [item.id]: Number(event.target.value) }))}
+                    className="min-h-10 rounded-xl border border-zinc-200 bg-white px-3 text-sm"
+                  >
+                    {[1, 2, 3, 4, 5].map((score) => <option key={score} value={score}>{score} / 5</option>)}
+                  </select>
+                </div>
+              </Card>
+            );
+          })}
+
+          {reviewLevel === 'L2' && (reviewQuery.data.l1Strengths || reviewQuery.data.l1GrowthAreas) && (
+            <Card className="p-4">
+              <CardContent className="grid gap-3 md:grid-cols-2">
+                <div className="rounded-xl bg-zinc-50 p-3">
+                  <div className="text-xs font-semibold text-zinc-600">L1 Strengths Summary</div>
+                  <p className="mt-1 text-sm text-zinc-800">{reviewQuery.data.l1Strengths || '—'}</p>
+                </div>
+                <div className="rounded-xl bg-zinc-50 p-3">
+                  <div className="text-xs font-semibold text-zinc-600">L1 Growth Areas Summary</div>
+                  <p className="mt-1 text-sm text-zinc-800">{reviewQuery.data.l1GrowthAreas || '—'}</p>
+                </div>
+              </CardContent>
             </Card>
-          ))}
+          )}
 
           <Card className="p-4">
             <CardContent className="space-y-3">
-              <label className="block text-xs font-semibold">Strengths<textarea value={strengths} onChange={(event) => setStrengths(event.target.value)} rows={3} className="mt-1 w-full rounded-xl border border-zinc-200 p-3 text-sm" /></label>
-              <label className="block text-xs font-semibold">Growth areas<textarea value={growthAreas} onChange={(event) => setGrowthAreas(event.target.value)} rows={3} className="mt-1 w-full rounded-xl border border-zinc-200 p-3 text-sm" /></label>
+              <label className="block text-xs font-semibold">Strengths<textarea disabled={!ready} value={strengths} onChange={(event) => setStrengths(event.target.value)} rows={3} className="mt-1 w-full rounded-xl border border-zinc-200 p-3 text-sm disabled:bg-zinc-50" /></label>
+              <label className="block text-xs font-semibold">Growth areas<textarea disabled={!ready} value={growthAreas} onChange={(event) => setGrowthAreas(event.target.value)} rows={3} className="mt-1 w-full rounded-xl border border-zinc-200 p-3 text-sm disabled:bg-zinc-50" /></label>
               {reviewLevel === 'L2' && (
-                <label className="block text-xs font-semibold">Private L2 note<textarea aria-label="L2 private note" value={privateNote} onChange={(event) => setPrivateNote(event.target.value)} rows={3} className="mt-1 w-full rounded-xl border border-indigo-200 p-3 text-sm" /></label>
+                <label className="block text-xs font-semibold">
+                  Private L2 note * <span className="font-normal text-indigo-700">(Required to submit L2 review; hidden from employee &amp; L1)</span>
+                  <textarea disabled={!ready} aria-label="L2 private note" value={privateNote} onChange={(event) => setPrivateNote(event.target.value)} rows={3} className="mt-1 w-full rounded-xl border border-indigo-200 p-3 text-sm disabled:bg-zinc-50" />
+                </label>
               )}
               {reviewLevel === 'L2' && privateNotesQuery.data?.map((note) => (
                 <div key={note.id} className="rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-xs text-indigo-900">{note.note}</div>

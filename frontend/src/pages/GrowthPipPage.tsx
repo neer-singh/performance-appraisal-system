@@ -244,7 +244,7 @@ function PreviewGrowthPipPage() {
 }
 
 function LiveGrowthPipPage() {
-  const { activeCycle, currentUser } = useAuth();
+  const { activeCycle, currentUser, selectedUserId } = useAuth();
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
@@ -262,14 +262,14 @@ function LiveGrowthPipPage() {
   });
   const canManagePips = currentUser?.role === 'Manager' || currentUser?.role === 'Admin';
   const teamQuery = useQuery({
-    queryKey: ['team-goals', cycleId],
+    queryKey: ['team-goals', cycleId, selectedUserId],
     queryFn: () => api.getTeamGoals(cycleId),
     enabled: Boolean(cycleId && canManagePips),
   });
   const reports = teamQuery.data ?? [];
   const employeeId = selectedEmployeeId || (currentUser?.role === 'Employee' ? currentUser.id : reports[0]?.employeeId) || '';
   const plansQuery = useQuery({
-    queryKey: ['employee-pips', cycleId, employeeId],
+    queryKey: ['employee-pips', cycleId, employeeId, selectedUserId],
     queryFn: () => api.getEmployeePips(cycleId, employeeId),
     enabled: Boolean(cycleId && employeeId),
   });
@@ -317,8 +317,6 @@ function LiveGrowthPipPage() {
   if (canManagePips && teamQuery.isLoading) return <div className="h-72 animate-pulse rounded-2xl bg-zinc-200/70" />;
   if (canManagePips && teamQuery.isError) return <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Unable to load PIP access scope.</div>;
   if (!employeeId) return <div className="rounded-xl border border-zinc-200 bg-white p-5 text-sm text-zinc-600">No employees are available in your authorized PIP scope.</div>;
-  if (plansQuery.isLoading) return <div className="h-72 animate-pulse rounded-2xl bg-zinc-200/70" />;
-  if (plansQuery.isError) return <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Unable to load confidential PIP records.</div>;
 
   const plans = plansQuery.data ?? [];
   const mutationError = [createMutation.error, acknowledgeMutation.error, cosignMutation.error, milestoneMutation.error, checkInMutation.error, closeMutation.error]
@@ -348,7 +346,11 @@ function LiveGrowthPipPage() {
           </select>
         </label>
       )}
-      {!activePlan && plans.length === 0 && <div className="rounded-xl border border-zinc-200 bg-white p-4 text-sm text-zinc-600">{currentUser?.role === 'Employee' ? 'No PIP is associated with your account.' : `No PIP plans for ${employeeName}.`}</div>}
+      {plansQuery.isLoading && <div className="h-48 animate-pulse rounded-2xl bg-zinc-200/70" />}
+      {plansQuery.isError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Unable to load confidential PIP records.</div>}
+      {!plansQuery.isLoading && !plansQuery.isError && !activePlan && plans.length === 0 && (
+        <div className="rounded-xl border border-zinc-200 bg-white p-4 text-sm text-zinc-600">{currentUser?.role === 'Employee' ? 'No PIP is associated with your account.' : `No PIP plans for ${employeeName}.`}</div>
+      )}
       {mutationError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{mutationError.message}</div>}
 
       {plans.map((plan: PipPlanDto) => {

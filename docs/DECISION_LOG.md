@@ -81,3 +81,27 @@ Every decision below is documented with its rationale, trade-offs, and **reversi
 - **Rationale:** Prevents statistical noise and re-identification in small teams (~200-employee org) and avoids storing sensitive demographic or salary PII prematurely.
 - **Trade-off:** Managers with `< 5` reviewed direct reports do not receive z-score outlier stats.
 - **Reversibility:** Thresholds (`MANAGER_MINIMUM_EMPLOYEES`, `budget_guideline_percent`) are configurable in `services/AnalyticsService/app/analytics.py` & `config.py`.
+
+
+### ADR-013: Strict Role Visibility & Pre-Calibration / Pre-Approval Redaction Gates
+- **Decision:**
+  1. **Reviews (`AppraisalReviewService.GetReviewAsync`):** While `Status` is `SelfDraft`, `SelfSubmitted`, `L1Submitted`, or `L2Submitted`, uncalibrated L1/L2 KRA/competency ratings, manager strengths/growth comments, and composite scores are **redacted** (`null` / empty arrays) from the target Employee (`actorId == employeeId`) until `Admin` finalizes **Calibration** (`Calibrated`). `L2PrivateNotes` remain permanently inaccessible to Employees and L1 Managers (`403 Forbidden`).
+  2. **Compensation (`Phase3Service`):** Employees only see their own compensation recommendation once `Status == Approved`; speculative `PendingManager`, `PendingAdmin`, and `Rejected` records are withheld from the Employee (`404` / omitted). Zero raw salary/CTC figures are stored anywhere (`%` only).
+  3. **Calibration & 9-Box / People Analytics:** Strictly hidden from Employees (`403 Forbidden`). Scoped to direct/subtree reports for Managers and org-wide for Admin.
+  4. **Growth Plans (PIP):** Employees see and acknowledge **only their own** cycle PIPs inside `Growth Plans (PIP)` (`AppShell` visible to all roles, backend enforces self/L1/L2/Admin confidentiality). Admin-created PIPs auto-stamp HR co-sign (`HrCosigned`) to prevent solo-Admin dead-ends while Manager-created PIPs still enforce separate HR co-sign.
+- **Rationale:** Prevents premature anxiety or friction from uncalibrated scores and draft increment discussions while ensuring complete self-service access to released feedback and confidential PIP acknowledgements.
+- **Reversibility:** Redaction rules are centralized in `AppraisalReviewService.ToDto(..., redactManagerFeedback)` and `Phase3Service.GetCycleCompensationAsync`.
+
+### ADR-014: Role-Targeted Notification Routing & Privacy Rules (Phases 1–4)
+- **Decision:** Route notifications strictly to actionable next-step actors while suppressing sensitive or privacy-breaking events:
+  - **Goals:** Submitted → `L1 Manager` | Approved/Changes Requested/Unlocked → `Employee`
+  - **Reviews:** Self-Review Submitted → `L1 Manager` | L1 Submitted → `L2 Skip-Level Manager` (or `HR/Admin` if no L2) | L2 Submitted → `HR/Admin` (**never** include `L2PrivateNote` text in any notification) | Calibrated → `Employee`
+  - **360° Feedback:** Nominations Submitted → `L1 Manager` | Approved → `Peer Reviewer` (**never** notify on Reject; **never** send per-response notifications to protect 360 anonymity)
+  - **Compensation:** Recommended → `L2 Manager` | L2 Approved (`PendingAdmin`) → `HR/Admin` | Final `Approved` → `Employee` (percentage decision ready, zero raw CTC)
+  - **PIP (Confidential):** Created → `Employee` (+ `HR/Admin` co-sign alert when Manager creates) | Activated → `Employee` + `L1 Manager`
+- **Rationale:** Keeps every workflow moving without exposing confidential notes, pending comp negotiations, or peer rater identities.
+
+### ADR-015: Dual-Channel Notifications via MassTransit RabbitMQ + ASP.NET Core SignalR + MailKit
+- **Decision:** Upgrade `NotificationService` to an ASP.NET Core web + SignalR host (`NotificationHub` at `/api/notifications/hub`, REST inbox at `/api/notifications/me`), proxied through YARP (`/api/notifications/*`) and Nginx WebSocket upgrade headers (`proxy_http_version 1.1` + `Upgrade`/`Connection`). Every RabbitMQ event consumer (`Goal*Consumer`, `AppraisalNotificationConsumer`) simultaneously pushes a live **SignalR** toast/badge update to the recipient's active browser session AND delivers an HTML email via **MailKit** (`Mailpit` in local Docker).
+- **Rationale:** Zero duplicated publishing logic in business services (`AppraisalService` publishes once to RabbitMQ), instant UI reactivity + persistent unread badge + automatic email fallback.
+- **Reversibility:** SignalR transport and `MailKit` SMTP are decoupled inside `NotificationService`; removing either leaves `AppraisalService` untouched.

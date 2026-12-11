@@ -3,11 +3,12 @@ using AppraisalService.Contracts;
 using AppraisalService.Data;
 using AppraisalService.Domain;
 using Contracts.Security;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 
 namespace AppraisalService.Services;
 
-public sealed class PipService(AppraisalDbContext db, IOrgClient org)
+public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEndpoint? publishEndpoint = null)
 {
     private static readonly JsonSerializerOptions AuditJsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -42,10 +43,13 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org)
             return Conflict<PipPlanDto>("An open PIP already exists for this employee and cycle.");
 
         var started = DateTime.UtcNow;
+        var createdByAdmin = IsHrAdmin(roles);
         var plan = new PipPlan
         {
             Id = Guid.NewGuid(), CycleId = cycleId, EmployeeId = employeeId, CreatedById = actorId,
-            Goal = request.Goal.Trim(), SuccessCriteria = request.SuccessCriteria.Trim(), StartedAtUtc = started
+            Goal = request.Goal.Trim(), SuccessCriteria = request.SuccessCriteria.Trim(), StartedAtUtc = started,
+            CosignedById = createdByAdmin ? actorId : null,
+            CosignedAtUtc = createdByAdmin ? started : null
         };
         var objectives = new[] { request.Day30Objective.Trim(), request.Day60Objective.Trim(), request.Day90Objective.Trim() };
         foreach (var (day, index) in new[] { 30, 60, 90 }.Select((day, index) => (day, index)))
@@ -58,8 +62,39 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org)
         }
         db.PipPlans.Add(plan);
         AddAudit(plan, actorId, "Created", null, new { plan.Status, plan.Goal, Milestones = new[] { 30, 60, 90 } });
+        if (createdByAdmin)
+        {
+            AddAudit(plan, actorId, "HrCosigned", null, new { plan.CosignedById, plan.CosignedAtUtc, plan.Status });
+        }
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException) { return Conflict<PipPlanDto>("An open PIP already exists or was concurrently created."); }
+
+        var employee = await org.GetUserAsync(employeeId, ct);
+        await NotificationHelper.SendAsync(
+            publishEndpoint,
+            employee?.Email,
+            employee?.FullName,
+            "PipCreated",
+            "[Confidential] Action Required: Growth & Coaching Plan (PIP)",
+            "Confidential Growth Plan Created",
+            "A 30/60/90-day confidential Growth & Coaching Plan has been opened. Please review and acknowledge inside Growth Plans (PIP).",
+            Guid.NewGuid(),
+            ct);
+        if (!createdByAdmin)
+        {
+            await NotificationHelper.NotifyAdminsAsync(
+                publishEndpoint,
+                org,
+                actorId,
+                cycleId,
+                "PipHrCosignRequired",
+                $"[Confidential] HR Co-Sign Required: PIP for {employee?.FullName}",
+                "Confidential PIP Pending HR Co-Sign",
+                $"Manager initiated a 30/60/90-day Growth Plan for {employee?.FullName}. Your HR/Admin co-sign is required before activation.",
+                Guid.NewGuid(),
+                ct);
+        }
+
         return Ok(await ToDtoAsync(plan, ct));
     }
 
@@ -212,6 +247,33 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org)
     {
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { return Conflict<PipPlanDto>("PIP was concurrently changed."); }
+
+        if (plan.Status == PipStatus.Active)
+        {
+            var employee = await org.GetUserAsync(plan.EmployeeId, ct);
+            var corr = Guid.NewGuid();
+            await NotificationHelper.SendAsync(
+                publishEndpoint,
+                employee?.Email,
+                employee?.FullName,
+                "PipActivated",
+                "[Confidential] Your Growth & Coaching Plan (PIP) is now Active",
+                "Growth Plan Active",
+                "Employee acknowledgement and HR co-sign are complete. Your 30/60/90-day milestone dates are now set.",
+                corr,
+                ct);
+            await NotificationHelper.SendAsync(
+                publishEndpoint,
+                employee?.L1ManagerEmail,
+                employee?.L1ManagerName,
+                "PipActivated",
+                $"[Confidential] Growth Plan Active for {employee?.FullName}",
+                "Team Member Growth Plan Active",
+                $"All sign-offs for {employee?.FullName}'s PIP are complete. Coaching check-ins and milestone tracking are now open.",
+                corr,
+                ct);
+        }
+
         return Ok(await ToDtoAsync(plan, ct));
     }
 

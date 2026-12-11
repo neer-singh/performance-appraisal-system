@@ -1,0 +1,20 @@
+using Microsoft.AspNetCore.SignalR;
+
+namespace NotificationService.Hubs;
+
+public sealed class NotificationHub : Hub
+{
+    public const string UserGroupPrefix = "user:";
+
+    public override async Task OnConnectedAsync()
+    {
+        var httpContext = Context.GetHttpContext();
+        var email = httpContext?.Request.Headers["X-User-Email"].ToString().Trim().ToLowerInvariant();
+        if (!string.IsNullOrWhiteSpace(email))
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, $"{UserGroupPrefix}{email}");
+        }
+
+        await base.OnConnectedAsync();
+    }
+}

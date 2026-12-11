@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { EChartsOption } from 'echarts';
-import { Lock, Unlock } from 'lucide-react';
+import { History, Lock, Plus, Unlock } from 'lucide-react';
 import { EChartBox } from '../components/charts/EChartBox';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/Card';
+import { Modal } from '../components/ui/Modal';
 import { SegmentedTabs } from '../components/ui/Tabs';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
@@ -340,12 +341,15 @@ function PreviewCalibrationPage() {
 }
 
 function LiveCalibrationPage() {
-  const { currentUser, activeCycle } = useAuth();
+  const { currentUser, activeCycle, selectedUserId } = useAuth();
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
   const canAccessCalibration = currentUser?.role === 'Manager' || currentUser?.role === 'Admin';
   const storageKey = `pas_calibration_session_${cycleId}`;
   const [sessionId, setSessionId] = useState(() => localStorage.getItem(storageKey) ?? '');
+  const [newSessionOpen, setNewSessionOpen] = useState(false);
+  const [newSessionName, setNewSessionName] = useState('');
+  const [auditTarget, setAuditTarget] = useState<{ employeeId: string; name: string } | null>(null);
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [performances, setPerformances] = useState<Record<string, number>>({});
   const [potentials, setPotentials] = useState<Record<string, number>>({});
@@ -353,12 +357,12 @@ function LiveCalibrationPage() {
     setSessionId(localStorage.getItem(storageKey) ?? '');
   }, [storageKey]);
   const teamQuery = useQuery({
-    queryKey: ['team-goals', cycleId],
+    queryKey: ['team-goals', cycleId, selectedUserId],
     queryFn: () => api.getTeamGoals(cycleId),
     enabled: Boolean(cycleId && canAccessCalibration),
   });
   const sessionsQuery = useQuery({
-    queryKey: ['calibration-sessions', cycleId],
+    queryKey: ['calibration-sessions', cycleId, selectedUserId],
     queryFn: () => api.getCalibrationSessions(cycleId),
     enabled: Boolean(cycleId && canAccessCalibration),
   });
@@ -372,22 +376,30 @@ function LiveCalibrationPage() {
   }, [sessionsQuery.data, sessionId, storageKey]);
   const reviewQueries = useQueries({
     queries: (teamQuery.data ?? []).map((person) => ({
-      queryKey: ['appraisal-review', cycleId, person.employeeId],
+      queryKey: ['appraisal-review', cycleId, person.employeeId, selectedUserId],
       queryFn: () => api.getEmployeeAppraisalReview(cycleId, person.employeeId),
       enabled: Boolean(cycleId),
     })),
   });
   const adjustmentsQuery = useQuery({
-    queryKey: ['calibration-adjustments', cycleId, sessionId],
+    queryKey: ['calibration-adjustments', cycleId, sessionId, selectedUserId],
     queryFn: () => api.getCalibrationAdjustments(cycleId, sessionId),
     enabled: Boolean(cycleId && sessionId && canAccessCalibration),
     retry: false,
   });
+  const auditQuery = useQuery({
+    queryKey: ['calibration-audit', cycleId, sessionId, auditTarget?.employeeId],
+    queryFn: () => api.getCalibrationAudit(cycleId, sessionId, auditTarget!.employeeId),
+    enabled: Boolean(cycleId && sessionId && auditTarget),
+  });
   const createSessionMutation = useMutation({
-    mutationFn: () => api.createCalibrationSession(cycleId, `${activeCycle?.fiscalYear ?? 'Appraisal'} Calibration`),
+    mutationFn: (sessionName?: string) =>
+      api.createCalibrationSession(cycleId, sessionName?.trim() || `${activeCycle?.fiscalYear ?? 'Appraisal'} Calibration`),
     onSuccess: async (createdSessionId) => {
       localStorage.setItem(storageKey, createdSessionId);
       setSessionId(createdSessionId);
+      setNewSessionOpen(false);
+      setNewSessionName('');
       await queryClient.invalidateQueries({ queryKey: ['calibration-adjustments', cycleId] });
       await queryClient.invalidateQueries({ queryKey: ['calibration-sessions', cycleId] });
     },
@@ -463,9 +475,9 @@ function LiveCalibrationPage() {
           <h1 className="font-display text-2xl font-bold text-[#09090B]">Calibration &amp; 9-Box</h1>
           <p className="text-sm text-[#52525B]">Cycle-scoped adjustments are audited with required reasons.</p>
         </div>
-        {!sessionId && currentUser?.role === 'Admin' && (
-          <Button disabled={createSessionMutation.isPending} onClick={() => createSessionMutation.mutate()}>
-            {createSessionMutation.isPending ? 'Creating…' : 'Create Calibration Session'}
+        {currentUser?.role === 'Admin' && (
+          <Button disabled={createSessionMutation.isPending} onClick={() => setNewSessionOpen(true)}>
+            <Plus className="h-4 w-4" /><span>New Calibration Session</span>
           </Button>
         )}
       </div>
@@ -523,29 +535,66 @@ function LiveCalibrationPage() {
               <select aria-label={`Potential for ${person.name}`} value={potentials[person.id] ?? person.potential} disabled={!sessionId || adjustmentMutation.isPending} onChange={(event) => setPotentials((previous) => ({ ...previous, [person.id]: Number(event.target.value) }))} className="min-h-9 rounded-lg border border-zinc-200 bg-white px-2 text-xs">
                 <option value={1}>Potential 1 · Low</option><option value={2}>Potential 2 · Medium</option><option value={3}>Potential 3 · High</option>
               </select>
-              <input aria-label={`Calibration reason for ${person.name}`} value={reasons[person.id] ?? ''} onChange={(event) => setReasons((previous) => ({ ...previous, [person.id]: event.target.value }))} placeholder="Reason for override" className="min-h-9 rounded-lg border border-zinc-200 px-2 text-xs" />
-              <Button
-                size="sm"
-                disabled={!sessionId || !reasons[person.id]?.trim() || adjustmentMutation.isPending}
-                onClick={() => {
-                  adjustmentMutation.mutate({
-                    employeeId: person.id,
-                    performance: performances[person.id] ?? person.performance,
-                    potential: potentials[person.id] ?? person.potential,
-                    reason: reasons[person.id],
-                  });
-                }}
-              >
-                Save
-              </Button>
-              {currentUser?.role === 'Admin' && reviews.get(person.id)?.status === 'L2Submitted' && (
-                <Button size="sm" disabled={finalizeMutation.isPending} onClick={() => finalizeMutation.mutate(person.id)}>Finalize Review</Button>
-              )}
+              <input aria-label={`Calibration reason for ${person.name}`} value={reasons[person.id] ?? ''} onChange={(event) => setReasons((previous) => ({ ...previous, [person.id]: event.target.value }))} placeholder="Reason for override *" className="min-h-9 rounded-lg border border-zinc-200 px-2 text-xs" />
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  disabled={!sessionId || !reasons[person.id]?.trim() || adjustmentMutation.isPending}
+                  onClick={() => {
+                    adjustmentMutation.mutate({
+                      employeeId: person.id,
+                      performance: performances[person.id] ?? person.performance,
+                      potential: potentials[person.id] ?? person.potential,
+                      reason: reasons[person.id],
+                    });
+                  }}
+                >
+                  Save
+                </Button>
+                {sessionId && (
+                  <Button size="sm" variant="secondary" onClick={() => setAuditTarget({ employeeId: person.id, name: person.name })}>
+                    <History className="h-3.5 w-3.5" /><span>Audit</span>
+                  </Button>
+                )}
+                {currentUser?.role === 'Admin' && reviews.get(person.id)?.status === 'L2Submitted' && (
+                  <Button size="sm" disabled={finalizeMutation.isPending} onClick={() => finalizeMutation.mutate(person.id)}>Finalize Review</Button>
+                )}
+              </div>
             </div>
           ))}
           {!roster.length && <div className="text-sm text-zinc-500">No employees in your calibration scope.</div>}
         </CardContent>
       </Card>
+
+      <Modal open={newSessionOpen} onClose={() => setNewSessionOpen(false)} title="Create Calibration Session" description="Start a new committee calibration session for the active cycle.">
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); createSessionMutation.mutate(newSessionName); }}>
+          <label className="block text-xs font-semibold">Session Name
+            <input required value={newSessionName} onChange={(e) => setNewSessionName(e.target.value)} placeholder="e.g., Engineering Q4 Calibration" className="mt-1 min-h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm" />
+          </label>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setNewSessionOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={!newSessionName.trim() || createSessionMutation.isPending}>Create Session</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={Boolean(auditTarget)} onClose={() => setAuditTarget(null)} title={`Calibration Audit — ${auditTarget?.name ?? ''}`} description="Immutable append-only log of 9-box placement changes and justifications.">
+        <div className="max-h-80 space-y-2 overflow-y-auto">
+          {auditQuery.isLoading && <div className="h-16 animate-pulse rounded-lg bg-zinc-100" />}
+          {auditQuery.data?.map((entry, idx) => (
+            <div key={idx} className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs">
+              <div className="flex items-center justify-between font-semibold text-zinc-900">
+                <span>{entry.action}</span>
+                <span className="text-zinc-500">{new Date(entry.createdAtUtc).toLocaleString()}</span>
+              </div>
+              <div className="mt-1 text-zinc-700">{entry.reason}</div>
+            </div>
+          ))}
+          {!auditQuery.isLoading && (auditQuery.data ?? []).length === 0 && (
+            <div className="text-xs text-zinc-500">No overrides logged yet in this session.</div>
+          )}
+        </div>
+      </Modal>
     </div>
   );
 }

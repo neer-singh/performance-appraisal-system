@@ -29,8 +29,17 @@ public sealed class HeaderUserIdentityResolver(
 {
     public async Task<ResolvedIdentity?> ResolveAsync(HttpRequest request, CancellationToken ct = default)
     {
-        if (!request.Headers.TryGetValue(InternalHeaders.DevUserId, out var rawUserId) ||
-            !Guid.TryParse(rawUserId.ToString(), out var userId))
+        var rawUserId = request.Headers.TryGetValue(InternalHeaders.DevUserId, out var headerVal)
+            ? headerVal.ToString()
+            : null;
+        if (string.IsNullOrWhiteSpace(rawUserId) &&
+            string.Equals(configuration["AuthMode"], "HardcodedSwitcher", StringComparison.OrdinalIgnoreCase) &&
+            request.Path.StartsWithSegments("/api/notifications", StringComparison.OrdinalIgnoreCase))
+        {
+            rawUserId = request.Query["devUserId"].ToString();
+        }
+
+        if (!Guid.TryParse(rawUserId, out var userId))
         {
             return null;
         }

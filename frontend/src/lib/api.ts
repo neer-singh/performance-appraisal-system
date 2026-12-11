@@ -12,6 +12,7 @@ import type {
   GoalsAnalyticsSummary,
   KraDto,
   L2PrivateNoteDto,
+  NotificationInboxResponse,
   PeopleAnalyticsSummary,
   PeerFeedbackAggregateDto,
   PeerFeedbackInvitationDto,
@@ -250,6 +251,8 @@ export const api = {
       `/api/appraisals/cycles/${cycleId}/compensation/${recommendationId}/${stage}-approval`,
       { method: 'POST', body: JSON.stringify(payload) },
     ),
+  getCycleCompensation: (cycleId: string) =>
+    request<CompensationRecommendationDto[]>(`/api/appraisals/cycles/${cycleId}/compensation`),
   getCompensationRecommendation: (cycleId: string, employeeId: string) =>
     request<CompensationRecommendationDto>(`/api/appraisals/cycles/${cycleId}/compensation/employee/${employeeId}`),
 
@@ -301,4 +304,10 @@ export const api = {
     request<GoalsAnalyticsSummary>(`/api/analytics/goals-summary?cycleId=${encodeURIComponent(cycleId)}`),
   getPeopleAnalytics: (cycleId: string) =>
     request<PeopleAnalyticsSummary>(`/api/analytics/people-summary?cycleId=${encodeURIComponent(cycleId)}`),
+
+  getMyNotifications: () => request<NotificationInboxResponse>('/api/notifications/me'),
+  markNotificationRead: (id: string) =>
+    request<void>(`/api/notifications/${id}/read`, { method: 'POST' }),
+  markAllNotificationsRead: () =>
+    request<{ marked: number }>('/api/notifications/read-all', { method: 'POST' }),
 };

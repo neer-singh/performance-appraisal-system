@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { DesktopBrandPill, MobileBrandLockup } from '../ui/BrandLockup';
+import { NotificationCenter } from './NotificationCenter';
 
 export type NavTab =
   | 'okrs-goals'
@@ -80,7 +81,7 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
     { id: 'feedback-360', label: '360° Feedback', section: 'reviews', icon: <HeartHandshake className="h-4 w-4 shrink-0" />, visible: true },
     { id: 'calibration', label: 'Calibration & 9-Box', section: 'reviews', icon: <Grid2X2 className="h-4 w-4 shrink-0" />, visible: canLead },
     { id: 'compensation', label: 'Compensation & Promos', section: 'reviews', icon: <Award className="h-4 w-4 shrink-0" />, visible: canLead },
-    { id: 'growth-pip', label: 'Growth Plans (PIP)', section: 'reviews', icon: <TrendingUp className="h-4 w-4 shrink-0" />, visible: canLead },
+    { id: 'growth-pip', label: 'Growth Plans (PIP)', section: 'reviews', icon: <TrendingUp className="h-4 w-4 shrink-0" />, visible: true },
     { id: 'people-analytics', label: 'People Analytics', section: 'reviews', icon: <BarChart3 className="h-4 w-4 shrink-0" />, visible: canLead },
   ];
 
@@ -255,23 +256,26 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
             )}
           </div>
 
-          {devUsers.length > 0 && (
-            <div className="flex items-center gap-2 rounded-xl border border-[#E4E4E7] bg-[#F4F5F7] px-3 py-1.5">
-              <span className="whitespace-nowrap text-[11px] font-semibold text-[#52525B]">Switch User:</span>
-              <select
-                aria-label="Active user switcher"
-                value={selectedUserId ?? ''}
-                onChange={(e) => switchDevUser(e.target.value)}
-                className="max-w-[180px] truncate bg-transparent text-xs font-semibold text-[#09090B] focus:outline-none sm:max-w-none"
-              >
-                {devUsers.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.fullName} ({u.role})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          <div className="flex items-center gap-2">
+            <NotificationCenter />
+            {devUsers.length > 0 && (
+              <div className="flex items-center gap-2 rounded-xl border border-[#E4E4E7] bg-[#F4F5F7] px-3 py-1.5">
+                <span className="whitespace-nowrap text-[11px] font-semibold text-[#52525B]">Switch User:</span>
+                <select
+                  aria-label="Active user switcher"
+                  value={selectedUserId ?? ''}
+                  onChange={(e) => switchDevUser(e.target.value)}
+                  className="max-w-[180px] truncate bg-transparent text-xs font-semibold text-[#09090B] focus:outline-none sm:max-w-none"
+                >
+                  {devUsers.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.fullName} ({u.role})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
         </header>
 
         {/* Mobile Quick Segmented Scroll Tabs */}
