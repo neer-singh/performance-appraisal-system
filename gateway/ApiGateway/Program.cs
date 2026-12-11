@@ -13,6 +13,14 @@ if (string.IsNullOrWhiteSpace(internalSecret))
 {
     throw new InvalidOperationException("InternalGateway:Secret must be configured.");
 }
+var authMode = builder.Configuration["AuthMode"] ?? "HardcodedSwitcher";
+if (!builder.Environment.IsDevelopment())
+{
+    if (string.Equals(authMode, "HardcodedSwitcher", StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException("HardcodedSwitcher identity is only permitted in Development.");
+    if (string.Equals(internalSecret, "dev-gateway-secret-change-in-prod", StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException("The default development internal gateway secret is not permitted outside Development.");
+}
 
 var orgBaseAddress = builder.Configuration["ReverseProxy:Clusters:org-cluster:Destinations:primary:Address"]
                      ?? "http://localhost:5001";

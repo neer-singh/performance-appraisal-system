@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using AppraisalService.Contracts;
 using AppraisalService.Data;
+using AppraisalService.Domain;
 using AppraisalService.Services;
 using Contracts.Events;
 using Contracts.Security;
@@ -221,5 +222,44 @@ public class AppraisalApiIntegrationTests(AppraisalApiFactory factory) : IClassF
         timelineResp.StatusCode.Should().Be(HttpStatusCode.OK);
         var events = await timelineResp.Content.ReadFromJsonAsync<List<AuditEventDto>>();
         events!.Select(e => e.Action).Should().Contain(["GoalsDraftSaved", "GoalsSubmitted", "GoalsApproved", "GoalsUnlockedByAdmin"]);
+    }
+
+    [Fact]
+    public async Task L2PrivateNotes_AreNotVisibleToEmployees_AndAreAvailableToHr()
+    {
+        var cycleId = Guid.NewGuid();
+        var employeeId = Guid.NewGuid();
+        var goalPlanId = Guid.NewGuid();
+        var reviewId = Guid.NewGuid();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppraisalDbContext>();
+            db.GoalPlans.Add(new GoalPlan
+            {
+                Id = goalPlanId, CycleId = cycleId, EmployeeId = employeeId, Status = GoalPlanStatus.Locked
+            });
+            db.AppraisalReviews.Add(new AppraisalReview
+            {
+                Id = reviewId, CycleId = cycleId, EmployeeId = employeeId, GoalPlanId = goalPlanId,
+                Status = AppraisalReviewStatus.L2Submitted
+            });
+            db.L2PrivateNotes.Add(new L2PrivateNote
+            {
+                Id = Guid.NewGuid(), AppraisalReviewId = reviewId, AuthorId = Guid.NewGuid(),
+                Note = "Confidential calibration detail"
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var client = factory.CreateClient();
+        var notesPath = $"/api/appraisals/cycles/{cycleId}/reviews/employee/{employeeId}/l2-private-notes";
+        var employeeRequest = Authed(HttpMethod.Get, notesPath, employeeId, AppRoles.Employee);
+        (await client.SendAsync(employeeRequest)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var hrRequest = Authed(HttpMethod.Get, notesPath, FakeOrgClient.HrId, AppRoles.Admin);
+        var hrResponse = await client.SendAsync(hrRequest);
+        hrResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var notes = await hrResponse.Content.ReadFromJsonAsync<List<L2PrivateNoteDto>>();
+        notes.Should().ContainSingle().Which.Note.Should().Be("Confidential calibration detail");
     }
 }

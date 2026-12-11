@@ -15,6 +15,7 @@ import { api, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { StatusPill } from '../components/ui/StatusPill';
 import { Modal } from '../components/ui/Modal';
+import { getPreviewTeamRows, PREVIEW_DEPARTMENTS, PREVIEW_USERS } from '../lib/previewData';
 import type { EmployeeProfile, TeamGoalRowDto, UserRole } from '../types/api';
 
 type AdminSection = 'users' | 'cycles' | 'governance';
@@ -26,7 +27,7 @@ const ROLE_BADGES: Record<UserRole, string> = {
 };
 
 export function AdminPortalPage() {
-  const { cycles, activeCycle } = useAuth();
+  const { cycles, activeCycle, isPreviewMode } = useAuth();
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
 
@@ -60,21 +61,24 @@ export function AdminPortalPage() {
   const adminUsersQuery = useQuery({
     queryKey: ['admin-users'],
     queryFn: api.getAdminUsers,
+    enabled: !isPreviewMode,
   });
 
   const departmentsQuery = useQuery({
     queryKey: ['departments'],
     queryFn: api.getDepartments,
+    enabled: !isPreviewMode,
   });
 
   const teamQuery = useQuery({
     queryKey: ['team-goals', cycleId],
     queryFn: () => api.getTeamGoals(cycleId),
-    enabled: Boolean(cycleId),
+    enabled: Boolean(cycleId) && !isPreviewMode,
   });
 
-  const users = adminUsersQuery.data ?? [];
-  const departments = departmentsQuery.data ?? [];
+  const users = isPreviewMode ? PREVIEW_USERS : adminUsersQuery.data ?? [];
+  const departments = isPreviewMode ? PREVIEW_DEPARTMENTS : departmentsQuery.data ?? [];
+  const previewTeamRows = useMemo(() => (isPreviewMode ? getPreviewTeamRows('emp-prangya') : []), [isPreviewMode]);
 
   const managerCandidates = useMemo(
     () =>
@@ -460,7 +464,7 @@ export function AdminPortalPage() {
           </div>
 
           <div className="divide-y divide-slate-200 md:hidden">
-            {(teamQuery.data ?? []).map((row) => {
+            {(isPreviewMode ? previewTeamRows : teamQuery.data ?? []).map((row) => {
               const canUnlock = row.status === 'Approved' || row.status === 'Locked';
               return (
                 <div key={row.employeeId} className="space-y-2 p-4">
@@ -508,7 +512,7 @@ export function AdminPortalPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {(teamQuery.data ?? []).map((row) => {
+                {(isPreviewMode ? previewTeamRows : teamQuery.data ?? []).map((row) => {
                   const canUnlock = row.status === 'Approved' || row.status === 'Locked';
                   return (
                     <tr key={row.employeeId} className="hover:bg-slate-50/60">

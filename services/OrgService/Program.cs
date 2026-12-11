@@ -7,6 +7,12 @@ using OrgService.Domain;
 using OrgService.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
+var internalSecret = builder.Configuration["InternalGateway:Secret"];
+if (string.IsNullOrWhiteSpace(internalSecret))
+    throw new InvalidOperationException("InternalGateway:Secret must be configured.");
+if (!builder.Environment.IsDevelopment() &&
+    string.Equals(internalSecret, "dev-gateway-secret-change-in-prod", StringComparison.OrdinalIgnoreCase))
+    throw new InvalidOperationException("The default development internal gateway secret is not permitted outside Development.");
 
 builder.Services.AddDbContext<OrgDbContext>((sp, options) =>
 {
@@ -32,7 +38,10 @@ using (var scope = app.Services.CreateScope())
     {
         await db.Database.EnsureCreatedAsync();
     }
-    await OrgSeedData.SeedAsync(db);
+    if (app.Configuration.GetValue<bool>("DemoSeed:Enabled"))
+    {
+        await OrgSeedData.SeedAsync(db);
+    }
 }
 
 app.UseMiddleware<InternalGatewayMiddleware>();
@@ -418,12 +427,6 @@ app.MapGet("/api/org/team", async (Guid? cycleId, HttpContext ctx, OrgDbContext 
 
     var employees = await db.Employees.Include(e => e.Department).Where(e => e.IsActive).ToListAsync(ct);
     var empLookup = employees.ToDictionary(e => e.Id);
-
-    if (!includeAllForAdmin &&
-        (!empLookup.TryGetValue(managerId, out var actor) || string.Equals(actor.Role, AppRoles.Employee, StringComparison.OrdinalIgnoreCase)))
-    {
-        return Results.Ok(new List<EmployeeSummaryDto>());
-    }
 
     Dictionary<Guid, (Guid? L1, Guid? L2)> hierarchyMap;
     if (targetCycleId.HasValue)

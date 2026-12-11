@@ -1,0 +1,89 @@
+using AppraisalService.Contracts;
+using AppraisalService.Data;
+using AppraisalService.Services;
+using Contracts.Security;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+
+namespace AppraisalService.Tests;
+
+public class PipServiceTests
+{
+    private static readonly Guid Cycle = Guid.NewGuid();
+    private static readonly Guid Employee = Guid.NewGuid();
+    private static readonly Guid L1 = Guid.NewGuid();
+    private static readonly Guid L2 = Guid.NewGuid();
+    private static readonly Guid L3 = Guid.NewGuid();
+    private static readonly Guid Admin = Guid.NewGuid();
+
+    private static (AppraisalDbContext Db, PipService Service) Create()
+    {
+        var db = new AppraisalDbContext(new DbContextOptionsBuilder<AppraisalDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        return (db, new PipService(db, new PipOrg()));
+    }
+
+    [Fact]
+    public async Task PipsRequireEmployeeAcknowledgementAndHrCosignBeforeActivation()
+    {
+        var (db, service) = Create();
+        var created = await service.CreateAsync(Cycle, Employee, L1, [AppRoles.Manager],
+            new CreatePipRequest("Goal", "Criteria", "Day 30", "Day 60", "Day 90"), default);
+        created.Success.Should().BeTrue();
+        created.Data!.Status.Should().Be("PendingApprovals");
+        created.Data.Milestones.Select(x => x.DayNumber).Should().Equal(30, 60, 90);
+
+        var acknowledged = await service.AcknowledgeAsync(Cycle, created.Data.Id, Employee, [AppRoles.Employee],
+            new PipAcknowledgementRequest("I acknowledge receipt."), default);
+        acknowledged.Success.Should().BeTrue();
+        acknowledged.Data!.Status.Should().Be("PendingApprovals");
+        acknowledged.Data.ActivatedAtUtc.Should().BeNull();
+
+        var cosigned = await service.CosignAsync(Cycle, created.Data.Id, Admin, [AppRoles.Admin], default);
+        cosigned.Success.Should().BeTrue();
+        cosigned.Data!.Status.Should().Be("Active");
+        cosigned.Data.ActivatedAtUtc.Should().NotBeNull();
+        db.PipAuditEntries.Select(x => x.Action).Should()
+            .Contain(new[] { "Created", "EmployeeAcknowledged", "HrCosigned", "Activated" });
+    }
+
+    [Fact]
+    public async Task OnlyTargetAndAssignedL1OrL2ManagersCanReadConfidentialPlans()
+    {
+        var (_, service) = Create();
+        var created = await service.CreateAsync(Cycle, Employee, L1, [AppRoles.Manager],
+            new CreatePipRequest("Goal", "Criteria", "Day 30", "Day 60", "Day 90"), default);
+        (await service.GetEmployeePlansAsync(Cycle, Employee, Employee, [AppRoles.Employee], default))
+            .Success.Should().BeTrue();
+        (await service.GetEmployeePlansAsync(Cycle, Employee, L2, [AppRoles.Manager], default))
+            .Success.Should().BeTrue();
+        var unrelated = await service.GetEmployeePlansAsync(Cycle, Employee, L3, [AppRoles.Manager], default);
+        unrelated.StatusCode.Should().Be(403);
+        var peer = await service.GetEmployeePlansAsync(Cycle, Employee, Guid.NewGuid(), [AppRoles.Employee], default);
+        peer.StatusCode.Should().Be(403);
+
+        (await service.GetEmployeePlansAsync(Cycle, Employee, Admin, [AppRoles.Admin], default))
+            .Success.Should().BeTrue();
+    }
+
+    private sealed class PipOrg : IOrgClient
+    {
+        public Task<OrgUserDto?> GetUserAsync(Guid userId, CancellationToken ct = default) =>
+            Task.FromResult<OrgUserDto?>(new OrgUserDto(userId, "", "", "", "", Guid.Empty, "",
+                L1, "", "", L2, "", "Employee"));
+
+        public Task<OrgCycleDto?> GetCycleAsync(Guid cycleId, CancellationToken ct = default) =>
+            Task.FromResult<OrgCycleDto?>(cycleId == Cycle
+                ? new OrgCycleDto(Cycle, "Cycle", "FY", "Active", 1, 8)
+                : null);
+
+        public Task<CanManageDto> CanManageAsync(Guid managerId, Guid employeeId, Guid cycleId, CancellationToken ct = default)
+        {
+            var relationship = managerId == L1 ? "L1" : managerId == L2 ? "L2" : managerId == L3 ? "L3" : "None";
+            return Task.FromResult(new CanManageDto(relationship != "None", relationship));
+        }
+
+        public Task<List<OrgUserDto>> GetReportingTreeAsync(Guid actorId, Guid cycleId, bool includeAllForAdmin, CancellationToken ct = default) =>
+            Task.FromResult(new List<OrgUserDto>());
+    }
+}

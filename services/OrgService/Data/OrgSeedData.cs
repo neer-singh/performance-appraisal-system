@@ -21,18 +21,6 @@ public static class OrgSeedData
 
     public static async Task SeedAsync(OrgDbContext db, CancellationToken ct = default)
     {
-        var hasLegacyRoles = await db.Employees.AnyAsync(
-            e => e.Role == "HR" || e.Role == "L1Manager" || e.Role == "L2Manager", ct);
-
-        if (hasLegacyRoles)
-        {
-            db.CycleEmployeeSnapshots.RemoveRange(db.CycleEmployeeSnapshots);
-            db.Employees.RemoveRange(db.Employees);
-            db.AppraisalCycles.RemoveRange(db.AppraisalCycles);
-            db.Departments.RemoveRange(db.Departments);
-            await db.SaveChangesAsync(ct);
-        }
-
         if (await db.Departments.AnyAsync(ct))
         {
             return;

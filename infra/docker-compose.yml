@@ -45,6 +45,7 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      DemoSeed__Enabled: ${DEMO_SEED_ENABLED:-true}
       InternalGateway__Secret: ${INTERNAL_GATEWAY_SECRET:-dev-gateway-secret-change-in-prod}
       ConnectionStrings__OrgDb: Host=postgres;Port=5432;Database=${ORG_DB_NAME:-org_db};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres_dev_only}
     ports:
@@ -69,6 +70,7 @@ services:
         condition: service_started
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      DemoSeed__Enabled: ${DEMO_SEED_ENABLED:-true}
       InternalGateway__Secret: ${INTERNAL_GATEWAY_SECRET:-dev-gateway-secret-change-in-prod}
       Services__OrgServiceUrl: http://org-service:8080
       ConnectionStrings__AppraisalDb: Host=postgres;Port=5432;Database=${APPRAISAL_DB_NAME:-appraisal_db};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres_dev_only}

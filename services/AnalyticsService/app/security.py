@@ -2,7 +2,7 @@ import hmac
 from fastapi import Header, HTTPException, status
 from app.config import settings
 
-ALLOWED_ANALYTICS_ROLES = {"Admin", "Manager"}
+ALLOWED_ANALYTICS_ROLES = {"Admin", "HR", "Manager"}
 
 
 class ActorContext:
@@ -12,7 +12,7 @@ class ActorContext:
 
     @property
     def is_admin(self) -> bool:
-        return "Admin" in self.roles
+        return bool(self.roles.intersection({"Admin", "HR"}))
 
 
 def verify_internal_gateway(
@@ -38,7 +38,7 @@ def verify_internal_gateway(
     if not roles.intersection(ALLOWED_ANALYTICS_ROLES):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Goal analytics requires Admin or Manager role.",
+            detail="Analytics requires Admin, HR, or Manager role.",
         )
 
     return ActorContext(user_id=x_user_id, roles=roles)

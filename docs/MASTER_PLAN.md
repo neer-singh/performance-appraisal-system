@@ -9,10 +9,10 @@
 
 | Phase | Scope | Features Covered | Status |
 |---|---|---|---|
-| **Phase 1** | Core Microservice Foundation + Identity/Org Snapshots + Event Bus + Analytics Pipeline + Feature 1 | **Feature 1: Goal Setting (KRA/KPI)** + Operational Goal Analytics | **In Progress (Implementing End-to-End Now)** |
-| **Phase 2** | Evaluation Engine + Role-Based Competencies + Sequential Manager Routing | **Feature 2: Employee Self-Appraisal**<br>**Feature 3: L1 & L2 Manager Reviews**<br>**Feature 5: Competency-Based Assessment** | Planned |
-| **Phase 3** | Multi-Rater Anonymity + Calibration + Rewards Governance | **Feature 4: 360-Degree Feedback**<br>**Feature 6: Performance Rating & Calibration**<br>**Feature 7: Increment & Promotion Recommendations** | Planned |
-| **Phase 4** | Structured Coaching + Statistical People Analytics | **Feature 8: PIP (Performance Improvement Plan)**<br>**Feature 9: Full HR Dashboard & Analytics (SciPy/Polars)** | Planned |
+| **Phase 1** | Core Microservice Foundation + Identity/Org Snapshots + Event Bus + Analytics Pipeline + Feature 1 | **Feature 1: Goal Setting (KRA/KPI)** + Operational Goal Analytics | Implemented locally |
+| **Phase 2** | Evaluation Engine + Role-Based Competencies + Sequential Manager Routing | **Feature 2: Employee Self-Appraisal**<br>**Feature 3: L1 & L2 Manager Reviews**<br>**Feature 5: Competency-Based Assessment** | Implemented; builds verified |
+| **Phase 3** | Multi-Rater Anonymity + Calibration + Rewards Governance | **Feature 4: 360-Degree Feedback**<br>**Feature 6: Performance Rating & Calibration**<br>**Feature 7: Increment & Promotion Recommendations** | Implemented; builds verified |
+| **Phase 4** | Structured Coaching + Statistical People Analytics | **Feature 8: PIP (Performance Improvement Plan)**<br>**Feature 9: HR Dashboard & Analytics (SciPy/Polars)** | Implemented; builds verified |
 
 ---
 
@@ -56,14 +56,15 @@
 
 ### Phase 3: 360° Feedback, Rating Calibration & Increment/Promotion
 - **Tasks:**
-  - `Feedback360Nominations`, `Feedback360Responses` with hard backend threshold guard (`min_respondents >= 3`)
-  - Calibration sessions (`CalibrationSessions`, `CalibrationAdjustments`) + 9-Box & Bell Curve ECharts workspace
-  - `IncrementRecommendations` storing `%` hike & promotion flag ONLY (no raw CTC columns), multi-stage approval (`L1 -> L2 -> HR -> Director`)
+  - Persisted peer nominations, L1 approval, reviewer response inbox, and a hard aggregate threshold of three responses; raw free-text responses are never exposed in reviewee aggregates.
+  - Calibration sessions, audited performance/potential adjustments, and a live 9-Box workspace.
+  - Compensation recommendations store percentages and promotion flags only (no raw CTC); workflow is L1 recommendation, assigned L2 decision, then Admin decision.
 
 ### Phase 4: PIP & Full Python HR Analytics
 - **Tasks:**
-  - `PipPlans`, `PipMilestones`, `PipCheckIns` with HR co-sign gate, employee acknowledgement timestamp, and confidentiality ABAC
-  - Python SciPy statistical analytics: manager leniency/severity z-scores, rating distribution vs. guideline curve, promotion equity & PIP completion metrics
+  - `PipPlans`, `PipMilestones`, and confidential `PipCheckIns`, with employee acknowledgement and separate HR/Admin co-sign before activation.
+  - Python SciPy analytics for manager rating calibration, calibrated rating distribution, PIP completion, and percentage-point compensation utilization.
+  - Promotion-equity analysis remains unavailable until the system has an approved demographic-data source; no protected attributes are inferred or collected for this report.
 
 ---
 
@@ -93,3 +94,9 @@
 - **Python Tests (`pytest` + FastAPI `TestClient`):** Gateway secret enforcement (401/403 without secret), role enforcement, Polars funnel & department aggregation math.
 - **Frontend Tests (`Vitest` + React Testing Library):** 100% weightage submit button lock/unlock, Zod validation messages, KRA/KPI add/remove, L1 review modal comment enforcement.
 - **CI Security Gates:** Gitleaks (secret scan), Semgrep OSS (SAST), Trivy (FS/image vulnerability scan).
+
+## 5. Current Implementation & Verification Notes
+- Frontend typecheck and all 7 Vitest tests pass; production build succeeds. ECharts remains a large (~1 MB) lazy-loaded chunk.
+- The full .NET solution builds with zero warnings/errors. Test execution is blocked on this Windows host by its Application Control policy (`0x800711C7`).
+- Analytics Python source/tests compile, but pytest execution is blocked when the same host policy prevents loading psycopg's binary extension. No Docker/container tests were run.
+- Live Confluence and Stitch publishing require external write integrations that are not available in this CLI session.

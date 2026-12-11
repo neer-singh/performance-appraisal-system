@@ -1,7 +1,11 @@
+import math
 from typing import Any
 import polars as pl
 import psycopg
 from scipy import stats
+
+RATING_GUIDELINE = {1: 5.0, 2: 15.0, 3: 60.0, 4: 15.0, 5: 5.0}
+MANAGER_MINIMUM_EMPLOYEES = 5
 
 STATUS_ORDER = [
     "NotStarted",
@@ -230,3 +234,284 @@ def fetch_and_compute_goals_summary(
                 ]
 
     return compute_goals_summary(snapshots, plans, kras)
+
+
+def compute_people_analytics(
+    snapshots: list[dict[str, Any]],
+    reviews: list[dict[str, Any]],
+    manager_ratings: list[dict[str, Any]],
+    pip_plans: list[dict[str, Any]],
+    compensation: list[dict[str, Any]],
+    actor_id: str,
+    is_admin: bool,
+    budget_guideline_percent: float = 8.0,
+) -> dict[str, Any]:
+    employee_ids = {row["employee_id"] for row in snapshots}
+    if not employee_ids:
+        return {
+            "employeeCount": 0,
+            "managerCalibration": _manager_calibration([], actor_id, is_admin),
+            "ratingDistribution": _rating_distribution([]),
+            "pipCompletion": _pip_completion([]),
+            "compensationBudget": _compensation_budget([], 0, budget_guideline_percent),
+        }
+
+    ratings = [
+        row for row in manager_ratings
+        if row.get("reviewer_id") and row.get("score") is not None
+        and row.get("employee_id") in employee_ids
+    ]
+    return {
+        "employeeCount": len(employee_ids),
+        "managerCalibration": _manager_calibration(ratings, actor_id, is_admin),
+        "ratingDistribution": _rating_distribution(reviews),
+        "pipCompletion": _pip_completion(pip_plans),
+        "compensationBudget": _compensation_budget(
+            compensation, len(employee_ids), budget_guideline_percent
+        ),
+    }
+
+
+def _manager_calibration(
+    ratings: list[dict[str, Any]], actor_id: str, is_admin: bool
+) -> dict[str, Any]:
+    grouped: dict[str, dict[str, list[float]]] = {}
+    for row in ratings:
+        try:
+            score = float(row["score"])
+        except (TypeError, ValueError):
+            continue
+        employee_id = row.get("employee_id")
+        if 1 <= score <= 5 and row.get("reviewer_id") and employee_id:
+            grouped.setdefault(str(row["reviewer_id"]), {}).setdefault(
+                str(employee_id), []
+            ).append(score)
+
+    eligible = {
+        manager: employee_scores for manager, employee_scores in grouped.items()
+        if len(employee_scores) >= MANAGER_MINIMUM_EMPLOYEES
+    }
+    averages = [
+        float(stats.tmean([float(stats.tmean(scores)) for scores in employee_scores.values()]))
+        for employee_scores in eligible.values()
+    ]
+    z_values: list[float] = []
+    if len(averages) >= 2 and float(stats.tstd(averages, ddof=0)) > 0:
+        z_values = [float(value) for value in stats.zscore(averages, ddof=0)]
+    z_by_manager = dict(zip(eligible.keys(), z_values))
+    own_z = z_by_manager.get(actor_id)
+    result = {
+        "managerCount": len(grouped),
+        "eligibleManagerCount": len(eligible),
+        "minimumEmployeesPerManager": MANAGER_MINIMUM_EMPLOYEES,
+        "meanLeniencyZScore": round(float(stats.tmean(z_values)), 3) if z_values else None,
+        "meanSeverityZScore": round(-float(stats.tmean(z_values)), 3) if z_values else None,
+        "leniencyOutlierCount": sum(value >= 2.0 for value in z_values),
+        "severityOutlierCount": sum(value <= -2.0 for value in z_values),
+        "actorLeniencyZScore": round(own_z, 3) if own_z is not None and not is_admin else None,
+        "actorSeverityZScore": round(-own_z, 3) if own_z is not None and not is_admin else None,
+        "actorSampleCount": len(grouped.get(actor_id, {})) if not is_admin else None,
+    }
+    if is_admin:
+        result["anonymizedManagerZScores"] = [
+            {
+                "leniencyZScore": round(value, 3),
+                "severityZScore": round(-value, 3),
+                "employeeSampleCount": len(eligible[manager]),
+            }
+            for manager, value in z_by_manager.items()
+        ]
+    return result
+
+
+def _rating_distribution(reviews: list[dict[str, Any]]) -> dict[str, Any]:
+    counts = {score: 0 for score in RATING_GUIDELINE}
+    for row in reviews:
+        value = row.get("composite_score")
+        if value is None:
+            continue
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            continue
+        if not 1 <= value <= 5:
+            continue
+        counts[min(5, max(1, int(value + 0.5)))] += 1
+    total = sum(counts.values())
+    return {
+        "sampleSize": total,
+        "bands": [
+            {
+                "rating": score,
+                "count": counts[score],
+                "actualPct": round(counts[score] * 100.0 / total, 1) if total else 0.0,
+                "guidelinePct": RATING_GUIDELINE[score],
+            }
+            for score in RATING_GUIDELINE
+        ],
+    }
+
+
+def _pip_completion(plans: list[dict[str, Any]]) -> dict[str, Any]:
+    counts: dict[str, int] = {}
+    for row in plans:
+        status = row.get("status")
+        if status:
+            counts[str(status)] = counts.get(str(status), 0) + 1
+    total = sum(counts.values())
+    completed = counts.get("Completed", 0)
+    return {
+        "planCount": total,
+        "completedCount": completed,
+        "completionPct": round(completed * 100.0 / total, 1) if total else 0.0,
+        "statusCounts": {status: counts[status] for status in sorted(counts)},
+    }
+
+
+def _compensation_budget(
+    recommendations: list[dict[str, Any]], employee_count: int, budget_guideline_percent: float
+) -> dict[str, Any]:
+    if not math.isfinite(budget_guideline_percent) or budget_guideline_percent < 0:
+        budget_guideline_percent = 0.0
+    reserved = 0.0
+    approved = 0.0
+    pending = 0.0
+    for row in recommendations:
+        status = row.get("status")
+        try:
+            amount = float(row.get("increment_percent"))
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(amount) or amount < 0:
+            continue
+        if status == "Approved":
+            reserved += amount
+            approved += amount
+        elif status in {"PendingManager", "PendingAdmin"}:
+            reserved += amount
+            pending += amount
+    capacity = max(0.0, employee_count * budget_guideline_percent)
+    return {
+        "budgetGuidelinePercentPerEmployee": budget_guideline_percent,
+        "budgetCapacityPercentPoints": round(capacity, 2),
+        "approvedIncrementPercentPoints": round(approved, 2),
+        "pendingIncrementPercentPoints": round(pending, 2),
+        "reservedIncrementPercentPoints": round(reserved, 2),
+        "utilizationPct": round(reserved * 100.0 / capacity, 1) if capacity > 0 else None,
+        "basis": "increment-percent-points; salary-weighted budget data is not stored",
+    }
+
+
+def fetch_and_compute_people_analytics(
+    cycle_id: str,
+    actor_id: str,
+    is_admin: bool,
+    org_dsn: str,
+    appraisal_dsn: str,
+    budget_guideline_percent: float = 8.0,
+) -> dict[str, Any]:
+    with psycopg.connect(org_dsn) as org_conn:
+        with org_conn.cursor() as cur:
+            if is_admin:
+                cur.execute(
+                    """
+                    SELECT "EmployeeId"::text, "DepartmentName",
+                           "L1ManagerId"::text, "L2ManagerId"::text
+                    FROM cycle_employee_snapshots
+                    WHERE "CycleId"::text = %s
+                    """,
+                    (cycle_id,),
+                )
+            else:
+                cur.execute(
+                    """
+                    WITH RECURSIVE reporting_tree AS (
+                        SELECT "EmployeeId"::text AS employee_id, "DepartmentName",
+                               "L1ManagerId"::text AS l1_manager_id,
+                               "L2ManagerId"::text AS l2_manager_id
+                        FROM cycle_employee_snapshots
+                        WHERE "CycleId"::text = %s
+                          AND ("L1ManagerId"::text = %s OR "L2ManagerId"::text = %s)
+                          AND "EmployeeId"::text <> %s
+                        UNION
+                        SELECT s."EmployeeId"::text, s."DepartmentName",
+                               s."L1ManagerId"::text, s."L2ManagerId"::text
+                        FROM cycle_employee_snapshots s
+                        INNER JOIN reporting_tree rt ON s."L1ManagerId"::text = rt.employee_id
+                        WHERE s."CycleId"::text = %s
+                          AND s."EmployeeId"::text <> %s
+                    )
+                    SELECT employee_id, "DepartmentName", l1_manager_id, l2_manager_id
+                    FROM reporting_tree
+                    """,
+                    (cycle_id, actor_id, actor_id, actor_id, cycle_id, actor_id),
+                )
+            snapshots = [
+                {"employee_id": row[0], "department_name": row[1],
+                 "l1_manager_id": row[2], "l2_manager_id": row[3]}
+                for row in cur.fetchall()
+            ]
+
+    employee_ids = [row["employee_id"] for row in snapshots]
+    if not employee_ids:
+        return compute_people_analytics([], [], [], [], [], actor_id, is_admin, budget_guideline_percent)
+
+    with psycopg.connect(appraisal_dsn) as app_conn:
+        with app_conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT "EmployeeId"::text, "CompositeScore"::float8
+                FROM appraisal_reviews
+                WHERE "CycleId"::text = %s
+                  AND "EmployeeId"::text = ANY(%s)
+                  AND "Status" = 'Calibrated'
+                """,
+                (cycle_id, employee_ids),
+            )
+            reviews = [{"employee_id": row[0], "composite_score": row[1]} for row in cur.fetchall()]
+
+            cur.execute(
+                """
+                SELECT r."EmployeeId"::text, rating."ReviewerId"::text,
+                       rating."Level", rating."Score"
+                FROM manager_kra_ratings rating
+                INNER JOIN appraisal_reviews r ON r."Id" = rating."AppraisalReviewId"
+                WHERE r."CycleId"::text = %s
+                  AND r."EmployeeId"::text = ANY(%s)
+                  AND r."Status" = 'Calibrated'
+                  AND rating."Level" IN ('L1', 'L2')
+                """,
+                (cycle_id, employee_ids),
+            )
+            manager_ratings = [
+                {"employee_id": row[0], "reviewer_id": row[1], "level": row[2], "score": row[3]}
+                for row in cur.fetchall()
+            ]
+
+            cur.execute(
+                """
+                SELECT "Status"
+                FROM pip_plans
+                WHERE "CycleId"::text = %s AND "EmployeeId"::text = ANY(%s)
+                """,
+                (cycle_id, employee_ids),
+            )
+            pip_plans = [{"status": row[0]} for row in cur.fetchall()]
+
+            cur.execute(
+                """
+                SELECT "Status", "IncrementPercent"::float8
+                FROM compensation_recommendations
+                WHERE "CycleId"::text = %s AND "EmployeeId"::text = ANY(%s)
+                """,
+                (cycle_id, employee_ids),
+            )
+            compensation = [
+                {"status": row[0], "increment_percent": row[1]}
+                for row in cur.fetchall()
+            ]
+
+    return compute_people_analytics(
+        snapshots, reviews, manager_ratings, pip_plans, compensation,
+        actor_id, is_admin, budget_guideline_percent,
+    )

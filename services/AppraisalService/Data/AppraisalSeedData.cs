@@ -13,16 +13,29 @@ public static class AppraisalSeedData
 
     public static async Task SeedAsync(AppraisalDbContext db, CancellationToken ct = default)
     {
-        // Clean legacy 10-user demo data if present (e.g., 2222...2206+)
-        var legacyEndId = Guid.Parse("22222222-2222-2222-2222-222222222206");
-        var hasLegacy = await db.GoalPlans.AnyAsync(p => p.EmployeeId == legacyEndId, ct);
-        if (hasLegacy)
+        if (!await db.CompetencyFrameworks.AnyAsync(ct))
         {
-            db.AuditLogs.RemoveRange(db.AuditLogs);
-            db.KraReviews.RemoveRange(db.KraReviews);
-            db.Kpis.RemoveRange(db.Kpis);
-            db.Kras.RemoveRange(db.Kras);
-            db.GoalPlans.RemoveRange(db.GoalPlans);
+            var framework = new CompetencyFramework { Id = Guid.NewGuid(), Name = "AndorTech Core Competencies" };
+            var competencyItems = new[]
+            {
+                ("Technical Depth", "Applies sound technical judgment to complex problems.", "1: Needs guidance; 3: Independently delivers; 5: Sets technical direction."),
+                ("System Ownership", "Owns reliability, quality, and operational outcomes.", "1: Reactive; 3: Reliable ownership; 5: Anticipates systemic risk."),
+                ("Cross-Team Collaboration", "Coordinates effectively across teams and stakeholders.", "1: Creates friction; 3: Communicates clearly; 5: Unblocks broad collaboration."),
+                ("Code Quality", "Produces maintainable, secure, well-tested changes.", "1: Frequent rework; 3: Consistent quality; 5: Establishes durable standards.")
+            };
+            for (var index = 0; index < competencyItems.Length; index++)
+            {
+                var (name, description, anchors) = competencyItems[index];
+                framework.Items.Add(new CompetencyItem
+                {
+                    Id = Guid.NewGuid(),
+                    Name = name,
+                    Description = description,
+                    BehavioralAnchors = anchors,
+                    SortOrder = index
+                });
+            }
+            db.CompetencyFrameworks.Add(framework);
             await db.SaveChangesAsync(ct);
         }
 

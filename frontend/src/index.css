@@ -5,8 +5,13 @@
 @layer base {
   body {
     font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background-color: #f8fafc;
-    color: #0f172a;
+    background-color: #F4F5F7;
+    color: #09090B;
+  }
+
+  h1, h2, h3 {
+    font-family: "Plus Jakarta Sans", Inter, system-ui, sans-serif;
+    letter-spacing: -0.025em;
   }
 
   .tabular-nums {

@@ -1,25 +1,20 @@
-# Next Phase Carryover Handoff (Phases 2–4)
+# Implementation Handoff — Phases 1–4
 
-## Phase 2: Self-Appraisal + L1/L2 Reviews + Competency Assessment
-1. **Database Additions (`appraisal_db`):**
-   - `competency_frameworks` & `competency_items` (role/department-mapped, 4–6 items, 1–5 behavioral anchors)
-   - `appraisal_reviews` (cycle + employee overall state: `NotStarted -> SelfDraft -> SelfSubmitted -> L1Submitted -> L2Submitted (auto-skip if L2ManagerId is null) -> Calibrated`)
-   - `goal_self_ratings` (achievement summary, evidence links, 1–5 self score per KRA)
-   - `manager_kra_ratings` & `competency_ratings` (L1 & L2 scores)
-   - `l2_private_notes` (strict ABAC: visible ONLY to L2 & HR, never returned on employee endpoints)
-2. **Backend Rules:**
-   - Auto-lock `GoalPlan` (`Approved -> Locked`) when cycle enters Self-Appraisal phase.
-   - Sequential routing check using `OrgService` `cycle_employee_snapshots`.
-   - Configurable composite formula (default `70% KRA + 30% Competency`, reversible).
-3. **Frontend Screens:**
-   - `SelfAppraisalPage`: Side-by-side locked KRA targets + self achievement & 1–5 ratings + competency form.
-   - `ManagerReviewPage`: Three-column view (`Employee Self` | `L1 Assessment` | `L2 Review & Private Note`).
+## Status
+- Phase 1 goal setting, org snapshots, gateway, and goals analytics are implemented.
+- Phase 2 self-appraisal, competency ratings, L1/L2 reviews, private L2 notes, scoring, and review state transitions are implemented.
+- Phase 3 360 nominations/approval/responses, threshold-gated anonymous aggregates, calibration sessions/adjustments/audit, and percentage-only compensation approvals are implemented.
+- Phase 4 confidential PIPs (30/60/90-day milestones, employee acknowledgement, separate HR/Admin co-sign, check-ins, audited transitions) and scoped SciPy people analytics are implemented.
+- Frontend live workflows are connected for self/manager reviews, 360 feedback, calibration, compensation, PIPs, and analytics. Preview data is isolated to preview mode.
 
-## Phase 3: 360° Feedback + Calibration + Increment % & Promotion
-- `Feedback360`: Peer nomination -> L1 approval -> anonymous responses with **hard `min_respondents >= 3` threshold** before rendering to reviewee.
-- `Calibration`: 9-Box & ECharts distribution overlay; every manual rating override writes `audit_logs`.
-- `Increment & Promotion`: Store `increment_percentage` and promotion target ONLY in `AppraisalService` (no raw CTC columns).
+## Verification
+- Frontend typecheck, 7 Vitest tests, and production build pass.
+- `dotnet build PerformanceAppraisal.sln --no-restore` passes with zero warnings/errors.
+- The .NET test assembly compiles, but test execution is blocked by Windows Application Control (`0x800711C7`).
+- Python analytics sources/tests compile. Pytest cannot import psycopg because Application Control blocks its binary extension. No Docker/container run was performed.
 
-## Phase 4: PIP + Statistical HR Analytics
-- `PIP`: 30/60/90-day milestones, HR co-sign before activation, employee digital sign-off, strict PII confidentiality.
-- `AnalyticsService`: SciPy z-scores for manager leniency/severity bias, distribution fit vs guideline curve, PIP & budget burn analytics.
+## Remaining Constraints
+- No approved demographic-data source exists, so promotion-equity analysis is intentionally not computed.
+- Compensation analytics are increment-percent-points, not salary-weighted, because raw salary/CTC data is not stored.
+- Confluence and Stitch write integrations are unavailable in this CLI session.
+- The user requested GitHub publishing on the feature branch, not `main`. Do not send email.

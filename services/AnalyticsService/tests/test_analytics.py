@@ -1,5 +1,5 @@
 from fastapi.testclient import TestClient
-from app.analytics import compute_goals_summary
+from app.analytics import compute_goals_summary, compute_people_analytics
 from app.main import app
 from app.config import settings
 
@@ -99,3 +99,83 @@ def test_admin_role_passes_auth_guard_with_mocked_fetch(monkeypatch):
     )
     assert resp.status_code == 200
     assert resp.json()["totalEmployees"] == 2
+
+
+def test_people_analytics_handles_low_samples_and_aggregates_without_identifiers():
+    snapshots = [{"employee_id": f"e{i}"} for i in range(15)]
+    manager_ratings = []
+    for manager, score in (("m1", 2), ("m2", 3), ("m3", 5)):
+        manager_ratings.extend(
+            {"employee_id": f"e{i}", "reviewer_id": manager, "score": score}
+            for i in range(5)
+        )
+    manager_ratings.append(
+        {"employee_id": "e1", "reviewer_id": "under-sampled", "score": 5}
+    )
+    result = compute_people_analytics(
+        snapshots,
+        [{"employee_id": "e1", "composite_score": 4.7},
+         {"employee_id": "e2", "composite_score": None}],
+        manager_ratings,
+        [{"status": "Completed"}, {"status": "Active"}],
+        [{"status": "Approved", "increment_percent": 4.0},
+         {"status": "PendingAdmin", "increment_percent": 2.0},
+         {"status": "Rejected", "increment_percent": 10.0}],
+        actor_id="m1",
+        is_admin=False,
+        budget_guideline_percent=8.0,
+    )
+
+    calibration = result["managerCalibration"]
+    assert calibration["managerCount"] == 4
+    assert calibration["eligibleManagerCount"] == 3
+    assert calibration["actorLeniencyZScore"] < 0
+    assert calibration["actorSeverityZScore"] > 0
+    assert calibration["actorSampleCount"] == 5
+    assert result["ratingDistribution"]["sampleSize"] == 1
+    assert result["ratingDistribution"]["bands"][4]["count"] == 1
+    assert result["pipCompletion"]["completionPct"] == 50.0
+    assert result["compensationBudget"]["reservedIncrementPercentPoints"] == 6.0
+    assert result["compensationBudget"]["utilizationPct"] == 5.0
+    serialized = str(result)
+    assert "m1" not in serialized
+    assert "under-sampled" not in serialized
+    assert "e1" not in serialized
+
+
+def test_people_analytics_returns_null_z_scores_when_comparison_is_not_possible():
+    result = compute_people_analytics(
+        [{"employee_id": "e1"}],
+        [{"composite_score": None}],
+        [{"employee_id": "e1", "reviewer_id": "manager", "score": 4}] * 5,
+        [],
+        [],
+        actor_id="manager",
+        is_admin=False,
+    )
+    assert result["managerCalibration"]["actorLeniencyZScore"] is None
+    assert result["managerCalibration"]["actorSeverityZScore"] is None
+    assert result["ratingDistribution"]["sampleSize"] == 0
+    assert result["compensationBudget"]["utilizationPct"] == 0.0
+
+
+def test_people_analytics_endpoint_requires_auth_and_returns_aggregates(monkeypatch):
+    def fake_fetch(cycle_id, actor_id, is_admin, org_dsn, appraisal_dsn, budget_guideline_percent):
+        return {"employeeCount": 0, "managerCalibration": {}, "ratingDistribution": {},
+                "pipCompletion": {}, "compensationBudget": {}}
+
+    monkeypatch.setattr("app.main.fetch_and_compute_people_analytics", fake_fetch)
+    unauthorized = client.get(
+        "/internal/analytics/people-summary?cycleId=cycle",
+        headers={"X-User-Id": "manager", "X-User-Roles": "Manager"},
+    )
+    assert unauthorized.status_code == 401
+    authorized = client.get(
+        "/internal/analytics/people-summary?cycleId=cycle",
+        headers={
+            "X-Internal-Gateway-Secret": settings.internal_gateway_secret,
+            "X-User-Id": "manager",
+            "X-User-Roles": "Manager",
+        },
+    )
+    assert authorized.status_code == 200

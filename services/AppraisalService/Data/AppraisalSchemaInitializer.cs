@@ -1,0 +1,268 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace AppraisalService.Data;
+
+public static class AppraisalSchemaInitializer
+{
+    private static readonly string[] Phase2Statements =
+    [
+        """
+        CREATE TABLE IF NOT EXISTS appraisal_reviews (
+            "Id" uuid PRIMARY KEY,
+            "CycleId" uuid NOT NULL,
+            "EmployeeId" uuid NOT NULL,
+            "GoalPlanId" uuid NOT NULL REFERENCES goal_plans ("Id") ON DELETE RESTRICT,
+            "Status" character varying(32) NOT NULL,
+            "CreatedAtUtc" timestamp with time zone NOT NULL,
+            "UpdatedAtUtc" timestamp with time zone NOT NULL,
+            "SelfSubmittedAtUtc" timestamp with time zone NULL,
+            "L1SubmittedAtUtc" timestamp with time zone NULL,
+            "L2SubmittedAtUtc" timestamp with time zone NULL,
+            "CalibratedAtUtc" timestamp with time zone NULL,
+            "KraCompositeScore" numeric(5,2) NULL,
+            "CompetencyCompositeScore" numeric(5,2) NULL,
+            "CompositeScore" numeric(5,2) NULL,
+            "L1Strengths" character varying(4000) NULL,
+            "L1GrowthAreas" character varying(4000) NULL,
+            "L2Strengths" character varying(4000) NULL,
+            "L2GrowthAreas" character varying(4000) NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS competency_frameworks (
+            "Id" uuid PRIMARY KEY,
+            "Name" character varying(160) NOT NULL,
+            "Role" character varying(64) NULL,
+            "DepartmentId" uuid NULL,
+            "IsActive" boolean NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS competency_items (
+            "Id" uuid PRIMARY KEY,
+            "CompetencyFrameworkId" uuid NOT NULL REFERENCES competency_frameworks ("Id") ON DELETE CASCADE,
+            "Name" character varying(160) NOT NULL,
+            "Description" character varying(2000) NOT NULL,
+            "BehavioralAnchors" character varying(4000) NOT NULL,
+            "SortOrder" integer NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS goal_self_ratings (
+            "Id" uuid PRIMARY KEY,
+            "AppraisalReviewId" uuid NOT NULL REFERENCES appraisal_reviews ("Id") ON DELETE CASCADE,
+            "KraId" uuid NOT NULL REFERENCES kras ("Id") ON DELETE RESTRICT,
+            "AchievementSummary" character varying(4000) NOT NULL,
+            "EvidenceLinks" character varying(4000) NULL,
+            "Score" integer NOT NULL,
+            "UpdatedAtUtc" timestamp with time zone NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS manager_kra_ratings (
+            "Id" uuid PRIMARY KEY,
+            "AppraisalReviewId" uuid NOT NULL REFERENCES appraisal_reviews ("Id") ON DELETE CASCADE,
+            "KraId" uuid NOT NULL REFERENCES kras ("Id") ON DELETE RESTRICT,
+            "ReviewerId" uuid NOT NULL,
+            "Level" character varying(8) NOT NULL,
+            "Score" integer NOT NULL,
+            "Comment" character varying(2000) NULL,
+            "UpdatedAtUtc" timestamp with time zone NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS competency_ratings (
+            "Id" uuid PRIMARY KEY,
+            "AppraisalReviewId" uuid NOT NULL REFERENCES appraisal_reviews ("Id") ON DELETE CASCADE,
+            "CompetencyItemId" uuid NOT NULL REFERENCES competency_items ("Id") ON DELETE RESTRICT,
+            "ReviewerId" uuid NOT NULL,
+            "Level" character varying(8) NOT NULL,
+            "Score" integer NOT NULL,
+            "Comment" character varying(2000) NULL,
+            "UpdatedAtUtc" timestamp with time zone NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS l2_private_notes (
+            "Id" uuid PRIMARY KEY,
+            "AppraisalReviewId" uuid NOT NULL REFERENCES appraisal_reviews ("Id") ON DELETE CASCADE,
+            "AuthorId" uuid NOT NULL,
+            "Note" character varying(4000) NOT NULL,
+            "CreatedAtUtc" timestamp with time zone NOT NULL
+        )
+        """,
+        """CREATE UNIQUE INDEX IF NOT EXISTS "IX_appraisal_reviews_CycleId_EmployeeId" ON appraisal_reviews ("CycleId", "EmployeeId")""",
+        """CREATE INDEX IF NOT EXISTS "IX_competency_frameworks_Role_DepartmentId_IsActive" ON competency_frameworks ("Role", "DepartmentId", "IsActive")""",
+        """CREATE UNIQUE INDEX IF NOT EXISTS "IX_goal_self_ratings_AppraisalReviewId_KraId" ON goal_self_ratings ("AppraisalReviewId", "KraId")""",
+        """CREATE UNIQUE INDEX IF NOT EXISTS "IX_manager_kra_ratings_AppraisalReviewId_KraId_Level" ON manager_kra_ratings ("AppraisalReviewId", "KraId", "Level")""",
+        """CREATE UNIQUE INDEX IF NOT EXISTS "IX_competency_ratings_AppraisalReviewId_CompetencyItemId_Level" ON competency_ratings ("AppraisalReviewId", "CompetencyItemId", "Level")"""
+    ];
+
+    private static readonly string[] Phase3Statements =
+    [
+        """
+        CREATE TABLE IF NOT EXISTS peer_nominations (
+            "Id" uuid PRIMARY KEY, "CycleId" uuid NOT NULL, "EmployeeId" uuid NOT NULL,
+            "NominatedById" uuid NOT NULL, "ReviewerId" uuid NOT NULL, "Status" character varying(32) NOT NULL,
+            "L1ApproverId" uuid NULL, "CreatedAtUtc" timestamp with time zone NOT NULL,
+            "DecidedAtUtc" timestamp with time zone NULL, "Version" integer NOT NULL DEFAULT 0
+        )
+        """,
+        """CREATE UNIQUE INDEX IF NOT EXISTS "IX_peer_nominations_CycleId_EmployeeId_ReviewerId" ON peer_nominations ("CycleId", "EmployeeId", "ReviewerId")""",
+        """
+        CREATE TABLE IF NOT EXISTS peer_feedback_responses (
+            "Id" uuid PRIMARY KEY, "PeerNominationId" uuid NOT NULL REFERENCES peer_nominations ("Id") ON DELETE CASCADE,
+            "Score" integer NOT NULL, "Quote" character varying(2000) NOT NULL, "SubmittedAtUtc" timestamp with time zone NOT NULL
+        )
+        """,
+        """CREATE UNIQUE INDEX IF NOT EXISTS "IX_peer_feedback_responses_PeerNominationId" ON peer_feedback_responses ("PeerNominationId")""",
+        """
+        CREATE TABLE IF NOT EXISTS calibration_sessions (
+            "Id" uuid PRIMARY KEY, "CycleId" uuid NOT NULL, "Name" character varying(160) NOT NULL,
+            "CreatedById" uuid NOT NULL, "CreatedAtUtc" timestamp with time zone NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS calibration_adjustments (
+            "Id" uuid PRIMARY KEY, "SessionId" uuid NOT NULL REFERENCES calibration_sessions ("Id") ON DELETE RESTRICT,
+            "CycleId" uuid NOT NULL, "EmployeeId" uuid NOT NULL, "Performance" integer NOT NULL,
+            "Potential" integer NOT NULL, "Reason" character varying(1000) NOT NULL,
+            "AdjustedById" uuid NOT NULL, "CreatedAtUtc" timestamp with time zone NOT NULL
+        )
+        """,
+        """CREATE INDEX IF NOT EXISTS "IX_calibration_adjustments_SessionId_EmployeeId" ON calibration_adjustments ("SessionId", "EmployeeId")""",
+        """
+        CREATE TABLE IF NOT EXISTS calibration_audit_entries (
+            "Id" uuid PRIMARY KEY, "SessionId" uuid NOT NULL, "CycleId" uuid NOT NULL, "EmployeeId" uuid NOT NULL,
+            "ActorId" uuid NOT NULL, "Action" character varying(64) NOT NULL,
+            "BeforeJson" character varying(2000) NOT NULL, "AfterJson" character varying(2000) NOT NULL,
+            "Reason" character varying(1000) NOT NULL, "CreatedAtUtc" timestamp with time zone NOT NULL
+        )
+        """,
+        """
+        CREATE OR REPLACE FUNCTION reject_calibration_audit_mutation() RETURNS trigger AS $$
+        BEGIN RAISE EXCEPTION 'calibration audit entries are append-only'; END;
+        $$ LANGUAGE plpgsql
+        """,
+        """
+        DO $$ BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'tr_calibration_audit_append_only') THEN
+                CREATE TRIGGER tr_calibration_audit_append_only BEFORE UPDATE OR DELETE ON calibration_audit_entries
+                FOR EACH ROW EXECUTE FUNCTION reject_calibration_audit_mutation();
+            END IF;
+        END $$
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS compensation_recommendations (
+            "Id" uuid PRIMARY KEY, "CycleId" uuid NOT NULL, "EmployeeId" uuid NOT NULL,
+            "RecommendedById" uuid NOT NULL, "IncrementPercent" numeric(5,2) NOT NULL,
+            "PromotionRecommended" boolean NOT NULL, "Reason" character varying(1000) NOT NULL,
+            "Status" character varying(32) NOT NULL, "ManagerApproverId" uuid NULL, "AdminApproverId" uuid NULL,
+            "CreatedAtUtc" timestamp with time zone NOT NULL, "UpdatedAtUtc" timestamp with time zone NOT NULL,
+            "Version" integer NOT NULL DEFAULT 0
+        )
+        """,
+        """CREATE UNIQUE INDEX IF NOT EXISTS "IX_compensation_recommendations_CycleId_EmployeeId" ON compensation_recommendations ("CycleId", "EmployeeId")"""
+    ];
+
+    private static readonly string[] Phase4Statements =
+    [
+        """
+        CREATE TABLE IF NOT EXISTS pip_plans (
+            "Id" uuid PRIMARY KEY,
+            "CycleId" uuid NOT NULL,
+            "EmployeeId" uuid NOT NULL,
+            "CreatedById" uuid NOT NULL,
+            "Goal" character varying(1000) NOT NULL,
+            "SuccessCriteria" character varying(4000) NOT NULL,
+            "Status" character varying(32) NOT NULL,
+            "StartedAtUtc" timestamp with time zone NOT NULL,
+            "ActivatedAtUtc" timestamp with time zone NULL,
+            "EmployeeAcknowledgedAtUtc" timestamp with time zone NULL,
+            "EmployeeAcknowledgement" character varying(2000) NULL,
+            "CosignedById" uuid NULL,
+            "CosignedAtUtc" timestamp with time zone NULL,
+            "Version" integer NOT NULL DEFAULT 0
+        )
+        """,
+        """CREATE INDEX IF NOT EXISTS "IX_pip_plans_CycleId_EmployeeId_Status" ON pip_plans ("CycleId", "EmployeeId", "Status")""",
+        """CREATE UNIQUE INDEX IF NOT EXISTS "IX_pip_plans_one_open_per_employee" ON pip_plans ("CycleId", "EmployeeId") WHERE "Status" IN ('PendingApprovals', 'Active')""",
+        """
+        CREATE TABLE IF NOT EXISTS pip_milestones (
+            "Id" uuid PRIMARY KEY,
+            "PipPlanId" uuid NOT NULL REFERENCES pip_plans ("Id") ON DELETE CASCADE,
+            "DayNumber" integer NOT NULL,
+            "DueAtUtc" timestamp with time zone NOT NULL,
+            "Objective" character varying(1000) NOT NULL,
+            "Status" character varying(32) NOT NULL,
+            "CompletedAtUtc" timestamp with time zone NULL,
+            "Version" integer NOT NULL DEFAULT 0,
+            CONSTRAINT "CK_pip_milestones_DayNumber" CHECK ("DayNumber" IN (30, 60, 90))
+        )
+        """,
+        """CREATE UNIQUE INDEX IF NOT EXISTS "IX_pip_milestones_PipPlanId_DayNumber" ON pip_milestones ("PipPlanId", "DayNumber")""",
+        """
+        CREATE TABLE IF NOT EXISTS pip_checkins (
+            "Id" uuid PRIMARY KEY,
+            "PipPlanId" uuid NOT NULL REFERENCES pip_plans ("Id") ON DELETE CASCADE,
+            "PipMilestoneId" uuid NULL REFERENCES pip_milestones ("Id") ON DELETE SET NULL,
+            "AuthorId" uuid NOT NULL,
+            "Note" character varying(4000) NOT NULL,
+            "CreatedAtUtc" timestamp with time zone NOT NULL
+        )
+        """,
+        """CREATE INDEX IF NOT EXISTS "IX_pip_checkins_PipPlanId_CreatedAtUtc" ON pip_checkins ("PipPlanId", "CreatedAtUtc")""",
+        """
+        CREATE TABLE IF NOT EXISTS pip_audit_entries (
+            "Id" uuid PRIMARY KEY,
+            "PipPlanId" uuid NOT NULL REFERENCES pip_plans ("Id") ON DELETE RESTRICT,
+            "CycleId" uuid NOT NULL,
+            "EmployeeId" uuid NOT NULL,
+            "ActorId" uuid NOT NULL,
+            "Action" character varying(64) NOT NULL,
+            "BeforeJson" text NOT NULL,
+            "AfterJson" text NOT NULL,
+            "CreatedAtUtc" timestamp with time zone NOT NULL
+        )
+        """,
+        """CREATE INDEX IF NOT EXISTS "IX_pip_audit_entries_PipPlanId_CreatedAtUtc" ON pip_audit_entries ("PipPlanId", "CreatedAtUtc")""",
+        """
+        CREATE OR REPLACE FUNCTION reject_pip_audit_mutation() RETURNS trigger AS $$
+        BEGIN RAISE EXCEPTION 'PIP audit entries are append-only'; END;
+        $$ LANGUAGE plpgsql
+        """,
+        """
+        DO $$ BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'tr_pip_audit_append_only') THEN
+                CREATE TRIGGER tr_pip_audit_append_only BEFORE UPDATE OR DELETE ON pip_audit_entries
+                FOR EACH ROW EXECUTE FUNCTION reject_pip_audit_mutation();
+            END IF;
+        END $$
+        """
+    ];
+
+    public static async Task EnsurePhase2Async(AppraisalDbContext db, CancellationToken ct = default)
+    {
+        if (!string.Equals(db.Database.ProviderName, "Npgsql.EntityFrameworkCore.PostgreSQL", StringComparison.Ordinal))
+            return;
+
+        foreach (var statement in Phase2Statements)
+            await db.Database.ExecuteSqlRawAsync(statement, ct);
+    }
+
+    public static async Task EnsurePhase3Async(AppraisalDbContext db, CancellationToken ct = default)
+    {
+        if (!string.Equals(db.Database.ProviderName, "Npgsql.EntityFrameworkCore.PostgreSQL", StringComparison.Ordinal))
+            return;
+        foreach (var statement in Phase3Statements)
+            await db.Database.ExecuteSqlRawAsync(statement, ct);
+    }
+
+    public static async Task EnsurePhase4Async(AppraisalDbContext db, CancellationToken ct = default)
+    {
+        if (!string.Equals(db.Database.ProviderName, "Npgsql.EntityFrameworkCore.PostgreSQL", StringComparison.Ordinal))
+            return;
+        foreach (var statement in Phase4Statements)
+            await db.Database.ExecuteSqlRawAsync(statement, ct);
+    }
+}

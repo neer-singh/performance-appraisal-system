@@ -10,6 +10,23 @@ public class AppraisalDbContext(DbContextOptions<AppraisalDbContext> options) : 
     public DbSet<Kpi> Kpis => Set<Kpi>();
     public DbSet<KraReview> KraReviews => Set<KraReview>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<AppraisalReview> AppraisalReviews => Set<AppraisalReview>();
+    public DbSet<GoalSelfRating> GoalSelfRatings => Set<GoalSelfRating>();
+    public DbSet<CompetencyFramework> CompetencyFrameworks => Set<CompetencyFramework>();
+    public DbSet<CompetencyItem> CompetencyItems => Set<CompetencyItem>();
+    public DbSet<ManagerKraRating> ManagerKraRatings => Set<ManagerKraRating>();
+    public DbSet<CompetencyRating> CompetencyRatings => Set<CompetencyRating>();
+    public DbSet<L2PrivateNote> L2PrivateNotes => Set<L2PrivateNote>();
+    public DbSet<PeerNomination> PeerNominations => Set<PeerNomination>();
+    public DbSet<PeerFeedbackResponse> PeerFeedbackResponses => Set<PeerFeedbackResponse>();
+    public DbSet<CalibrationSession> CalibrationSessions => Set<CalibrationSession>();
+    public DbSet<CalibrationAdjustment> CalibrationAdjustments => Set<CalibrationAdjustment>();
+    public DbSet<CalibrationAuditEntry> CalibrationAuditEntries => Set<CalibrationAuditEntry>();
+    public DbSet<CompensationRecommendation> CompensationRecommendations => Set<CompensationRecommendation>();
+    public DbSet<PipPlan> PipPlans => Set<PipPlan>();
+    public DbSet<PipMilestone> PipMilestones => Set<PipMilestone>();
+    public DbSet<PipCheckIn> PipCheckIns => Set<PipCheckIn>();
+    public DbSet<PipAuditEntry> PipAuditEntries => Set<PipAuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -68,6 +85,193 @@ public class AppraisalDbContext(DbContextOptions<AppraisalDbContext> options) : 
             e.Property(x => x.Reason).HasMaxLength(1000);
             e.Property(x => x.CorrelationId).HasMaxLength(128);
             e.HasIndex(x => new { x.CycleId, x.EmployeeId, x.CreatedAtUtc });
+        });
+
+        modelBuilder.Entity<AppraisalReview>(e =>
+        {
+            e.ToTable("appraisal_reviews");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+            e.Property(x => x.KraCompositeScore).HasPrecision(5, 2);
+            e.Property(x => x.CompetencyCompositeScore).HasPrecision(5, 2);
+            e.Property(x => x.CompositeScore).HasPrecision(5, 2);
+            e.Property(x => x.L1Strengths).HasMaxLength(4000);
+            e.Property(x => x.L1GrowthAreas).HasMaxLength(4000);
+            e.Property(x => x.L2Strengths).HasMaxLength(4000);
+            e.Property(x => x.L2GrowthAreas).HasMaxLength(4000);
+            e.HasIndex(x => new { x.CycleId, x.EmployeeId }).IsUnique();
+            e.HasOne<GoalPlan>().WithMany().HasForeignKey(x => x.GoalPlanId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.GoalSelfRatings).WithOne(x => x.AppraisalReview).HasForeignKey(x => x.AppraisalReviewId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.ManagerKraRatings).WithOne(x => x.AppraisalReview).HasForeignKey(x => x.AppraisalReviewId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.CompetencyRatings).WithOne(x => x.AppraisalReview).HasForeignKey(x => x.AppraisalReviewId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.L2PrivateNotes).WithOne(x => x.AppraisalReview).HasForeignKey(x => x.AppraisalReviewId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<GoalSelfRating>(e =>
+        {
+            e.ToTable("goal_self_ratings");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.AchievementSummary).HasMaxLength(4000).IsRequired();
+            e.Property(x => x.EvidenceLinks).HasMaxLength(4000);
+            e.HasIndex(x => new { x.AppraisalReviewId, x.KraId }).IsUnique();
+            e.HasOne(x => x.Kra).WithMany().HasForeignKey(x => x.KraId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<CompetencyFramework>(e =>
+        {
+            e.ToTable("competency_frameworks");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Name).HasMaxLength(160).IsRequired();
+            e.Property(x => x.Role).HasMaxLength(64);
+            e.HasIndex(x => new { x.Role, x.DepartmentId, x.IsActive });
+            e.HasMany(x => x.Items).WithOne(x => x.CompetencyFramework).HasForeignKey(x => x.CompetencyFrameworkId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CompetencyItem>(e =>
+        {
+            e.ToTable("competency_items");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Name).HasMaxLength(160).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(2000);
+            e.Property(x => x.BehavioralAnchors).HasMaxLength(4000);
+        });
+
+        modelBuilder.Entity<ManagerKraRating>(e =>
+        {
+            e.ToTable("manager_kra_ratings");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Level).HasConversion<string>().HasMaxLength(8);
+            e.Property(x => x.Comment).HasMaxLength(2000);
+            e.HasIndex(x => new { x.AppraisalReviewId, x.KraId, x.Level }).IsUnique();
+            e.HasOne(x => x.Kra).WithMany().HasForeignKey(x => x.KraId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<CompetencyRating>(e =>
+        {
+            e.ToTable("competency_ratings");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Level).HasConversion<string>().HasMaxLength(8);
+            e.Property(x => x.Comment).HasMaxLength(2000);
+            e.HasIndex(x => new { x.AppraisalReviewId, x.CompetencyItemId, x.Level }).IsUnique();
+            e.HasOne(x => x.CompetencyItem).WithMany().HasForeignKey(x => x.CompetencyItemId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<L2PrivateNote>(e =>
+        {
+            e.ToTable("l2_private_notes");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Note).HasMaxLength(4000).IsRequired();
+        });
+
+        modelBuilder.Entity<PeerNomination>(e =>
+        {
+            e.ToTable("peer_nominations");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasIndex(x => new { x.CycleId, x.EmployeeId, x.ReviewerId }).IsUnique();
+            e.HasMany<PeerFeedbackResponse>().WithOne(x => x.PeerNomination)
+                .HasForeignKey(x => x.PeerNominationId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<PeerFeedbackResponse>(e =>
+        {
+            e.ToTable("peer_feedback_responses");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Quote).HasMaxLength(2000).IsRequired();
+            e.HasIndex(x => x.PeerNominationId).IsUnique();
+        });
+        modelBuilder.Entity<CalibrationSession>(e =>
+        {
+            e.ToTable("calibration_sessions");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Name).HasMaxLength(160).IsRequired();
+        });
+        modelBuilder.Entity<CalibrationAdjustment>(e =>
+        {
+            e.ToTable("calibration_adjustments");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
+            e.HasIndex(x => new { x.SessionId, x.EmployeeId });
+        });
+        modelBuilder.Entity<CalibrationAuditEntry>(e =>
+        {
+            e.ToTable("calibration_audit_entries");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Action).HasMaxLength(64).IsRequired();
+            e.Property(x => x.BeforeJson).HasMaxLength(2000).IsRequired();
+            e.Property(x => x.AfterJson).HasMaxLength(2000).IsRequired();
+            e.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
+            e.HasIndex(x => new { x.SessionId, x.EmployeeId, x.CreatedAtUtc });
+        });
+        modelBuilder.Entity<CompensationRecommendation>(e =>
+        {
+            e.ToTable("compensation_recommendations");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.IncrementPercent).HasPrecision(5, 2);
+            e.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasIndex(x => new { x.CycleId, x.EmployeeId }).IsUnique();
+        });
+        modelBuilder.Entity<PipPlan>(e =>
+        {
+            e.ToTable("pip_plans");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Goal).HasMaxLength(1000).IsRequired();
+            e.Property(x => x.SuccessCriteria).HasMaxLength(4000).IsRequired();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+            e.Property(x => x.EmployeeAcknowledgement).HasMaxLength(2000);
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasIndex(x => new { x.CycleId, x.EmployeeId, x.Status });
+            e.HasMany(x => x.Milestones).WithOne(x => x.PipPlan)
+                .HasForeignKey(x => x.PipPlanId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.AuditEntries).WithOne().HasForeignKey(x => x.PipPlanId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<PipMilestone>(e =>
+        {
+            e.ToTable("pip_milestones", table =>
+                table.HasCheckConstraint("CK_pip_milestones_DayNumber", "\"DayNumber\" IN (30, 60, 90)"));
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Objective).HasMaxLength(1000).IsRequired();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasIndex(x => new { x.PipPlanId, x.DayNumber }).IsUnique();
+        });
+        modelBuilder.Entity<PipCheckIn>(e =>
+        {
+            e.ToTable("pip_checkins");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Note).HasMaxLength(4000).IsRequired();
+            e.HasOne<PipPlan>().WithMany().HasForeignKey(x => x.PipPlanId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<PipMilestone>().WithMany().HasForeignKey(x => x.PipMilestoneId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(x => new { x.PipPlanId, x.CreatedAtUtc });
+        });
+        modelBuilder.Entity<PipAuditEntry>(e =>
+        {
+            e.ToTable("pip_audit_entries");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Action).HasMaxLength(64).IsRequired();
+            e.Property(x => x.BeforeJson).HasColumnType("text").IsRequired();
+            e.Property(x => x.AfterJson).HasColumnType("text").IsRequired();
+            e.HasIndex(x => new { x.PipPlanId, x.CreatedAtUtc });
         });
     }
 }

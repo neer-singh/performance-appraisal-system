@@ -136,3 +136,222 @@ export interface GoalsAnalyticsSummary {
     completionPct: number;
   }>;
 }
+
+export type AppraisalReviewStatus =
+  | 'NotStarted'
+  | 'SelfDraft'
+  | 'SelfSubmitted'
+  | 'L1Submitted'
+  | 'L2Submitted'
+  | 'Calibrated';
+
+export interface GoalSelfRatingDto {
+  kraId: string;
+  achievementSummary: string;
+  evidenceLinks?: string | null;
+  score: number;
+}
+
+export interface ManagerKraRatingDto {
+  kraId: string;
+  reviewerId: string;
+  level: 'L1' | 'L2';
+  score: number;
+  comment?: string | null;
+}
+
+export interface CompetencyRatingDto {
+  competencyItemId: string;
+  reviewerId: string;
+  level: 'Self' | 'L1' | 'L2';
+  score: number;
+  comment?: string | null;
+}
+
+export interface CompetencyItemDto {
+  id: string;
+  name: string;
+  description: string;
+  behavioralAnchors: string;
+  sortOrder: number;
+}
+
+export interface CompetencyFrameworkDto {
+  id: string;
+  name: string;
+  role?: string | null;
+  departmentId?: string | null;
+  isActive: boolean;
+  items: CompetencyItemDto[];
+}
+
+export interface AppraisalReviewDto {
+  id: string;
+  cycleId: string;
+  employeeId: string;
+  goalPlanId: string;
+  status: AppraisalReviewStatus;
+  selfSubmittedAtUtc?: string | null;
+  l1SubmittedAtUtc?: string | null;
+  l2SubmittedAtUtc?: string | null;
+  calibratedAtUtc?: string | null;
+  kraCompositeScore?: number | null;
+  competencyCompositeScore?: number | null;
+  compositeScore?: number | null;
+  l1Strengths?: string | null;
+  l1GrowthAreas?: string | null;
+  l2Strengths?: string | null;
+  l2GrowthAreas?: string | null;
+  kraWeightPercent: number;
+  competencyWeightPercent: number;
+  selfRatings: GoalSelfRatingDto[];
+  managerKraRatings: ManagerKraRatingDto[];
+  competencyRatings: CompetencyRatingDto[];
+}
+
+export interface L2PrivateNoteDto {
+  id: string;
+  authorId: string;
+  note: string;
+  createdAtUtc: string;
+}
+
+export interface SaveSelfAppraisalRequest {
+  ratings: GoalSelfRatingDto[];
+  competencyRatings?: Array<{ competencyItemId: string; score: number; comment?: string | null }>;
+}
+
+export interface SubmitManagerReviewRequest {
+  kraRatings: Array<{ kraId: string; score: number; comment?: string | null }>;
+  competencyRatings: Array<{ competencyItemId: string; score: number; comment?: string | null }>;
+  strengths?: string | null;
+  growthAreas?: string | null;
+  privateNote?: string | null;
+}
+
+export interface PeerNominationStatusDto {
+  id: string;
+  status: string;
+}
+
+export interface PeerFeedbackAggregateDto {
+  available: boolean;
+  averageScore?: number | null;
+  responseCount: number;
+}
+
+export interface PeerNominationDto {
+  id: string;
+  reviewerId: string;
+  status: string;
+}
+
+export interface PeerFeedbackInvitationDto {
+  id: string;
+  employeeId: string;
+  status: string;
+  hasSubmitted: boolean;
+}
+
+export interface CalibrationAdjustmentDto {
+  employeeId: string;
+  performance: number;
+  potential: number;
+  reason: string;
+  createdAtUtc: string;
+}
+
+export interface CalibrationSessionDto {
+  id: string;
+  name: string;
+  createdAtUtc: string;
+}
+
+export interface CompensationRecommendationDto {
+  id: string;
+  cycleId: string;
+  employeeId: string;
+  incrementPercent: number;
+  promotionRecommended: boolean;
+  reason: string;
+  status: string;
+  recommendedById: string;
+  managerApproverId?: string | null;
+  adminApproverId?: string | null;
+  createdAtUtc: string;
+}
+
+export interface PipMilestoneDto {
+  id: string;
+  dayNumber: number;
+  dueAtUtc: string;
+  objective: string;
+  status: 'Pending' | 'InProgress' | 'Completed';
+  completedAtUtc?: string | null;
+}
+
+export interface PipCheckInDto {
+  id: string;
+  milestoneId?: string | null;
+  authorId: string;
+  note: string;
+  createdAtUtc: string;
+}
+
+export interface PipPlanDto {
+  id: string;
+  cycleId: string;
+  employeeId: string;
+  createdById: string;
+  goal: string;
+  successCriteria: string;
+  status: 'PendingApprovals' | 'Active' | 'Completed' | 'Cancelled';
+  startedAtUtc: string;
+  activatedAtUtc?: string | null;
+  employeeAcknowledgedAtUtc?: string | null;
+  employeeAcknowledgement?: string | null;
+  cosignedById?: string | null;
+  cosignedAtUtc?: string | null;
+  milestones: PipMilestoneDto[];
+  checkIns: PipCheckInDto[];
+}
+
+export interface PeopleAnalyticsSummary {
+  employeeCount: number;
+  managerCalibration: {
+    managerCount: number;
+    eligibleManagerCount: number;
+    minimumEmployeesPerManager: number;
+    meanLeniencyZScore?: number | null;
+    meanSeverityZScore?: number | null;
+    leniencyOutlierCount: number;
+    severityOutlierCount: number;
+    actorLeniencyZScore?: number | null;
+    actorSeverityZScore?: number | null;
+    actorSampleCount?: number | null;
+    anonymizedManagerZScores?: Array<{
+      leniencyZScore: number;
+      severityZScore: number;
+      employeeSampleCount: number;
+    }>;
+  };
+  ratingDistribution: {
+    sampleSize: number;
+    bands: Array<{ rating: number; count: number; actualPct: number; guidelinePct: number }>;
+  };
+  pipCompletion: {
+    planCount: number;
+    completedCount: number;
+    completionPct: number;
+    statusCounts: Record<string, number>;
+  };
+  compensationBudget: {
+    budgetGuidelinePercentPerEmployee: number;
+    budgetCapacityPercentPoints: number;
+    approvedIncrementPercentPoints: number;
+    pendingIncrementPercentPoints: number;
+    reservedIncrementPercentPoints: number;
+    utilizationPct?: number | null;
+    basis: string;
+  };
+}

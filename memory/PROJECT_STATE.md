@@ -1,8 +1,8 @@
 # Project State & Continuity Memory
 
-**Repository:** `C:\Users\pc\.copilot\repos\performance-appraisal-system`  
-**Active Branch:** `feat/phase1-foundation-and-goals` (do NOT push to `main` or remote without explicit user approval)  
-**Current Phase:** Phase 1 Complete (Foundation + Feature 1: Goal Setting KRA/KPI + Manager Review + HR Cycle/Unlock + Python Goal Analytics)
+**Repository:** `C:\Users\pc\.copilot_backup\repos\performance-appraisal-system`
+**Active Branch:** `feat/phase1-foundation-and-goals` (never push to `main`; the user explicitly requested publishing this feature work to GitHub)
+**Current Phase:** Phases 1–4 implemented locally. External Confluence/Stitch writes are unavailable in this CLI session; promotion-equity analytics need an approved demographic-data source.
 
 ---
 
@@ -24,18 +24,18 @@
 
 ---
 
-## 2. Verified Windows Host Constraints & Proven Workarounds
+## 2. Verified Windows Host Constraints
 1. **Windows Smart App Control / WDAC:** Blocks unsigned local `.dll`, `.pyd`, and `.node` binaries on the host (`0x800711C7`).
    - **Frontend solution:** Uses `@rollup/wasm-node` (`overrides.rollup` in `frontend/package.json`) and pure-JS `tailwindcss@^3.4.17` (`postcss` + `autoprefixer`) — runs `tsc`, `vitest`, and `vite build` natively on Windows with zero `.node` files.
-   - **.NET & Python test solution:** Run `dotnet test` in `mcr.microsoft.com/dotnet/sdk:10.0` Linux container and `pytest` in the `analytics-service` Linux container.
+   - **Verification status:** The full .NET solution builds, but `dotnet test` execution is blocked when xUnit loads the test assembly. Python sources compile, but pytest is blocked when psycopg's binary extension is loaded. Do not try to bypass host Application Control; no Docker/container tests were run in this session.
 2. **PowerShell on Windows:** Use `npm.cmd` (not `npm.ps1` due to script execution policy) and `-p:UseSharedCompilation=false --disable-build-servers -m:1` if building `.NET` on host inside sandbox.
 3. **EF Core <-> Python Column Names:** `OrgService` & `AppraisalService` use EF Core default PascalCase column names inside snake_case tables (`cycle_employee_snapshots`, `goal_plans`, `kras`) — `AnalyticsService` SQL queries must keep double-quoted `"CycleId"`, `"EmployeeId"`, `"DepartmentName"`, etc.
 
 ---
 
 ## 3. Execution & Testing Rule (User Preference)
-- **DO NOT** run tests (`dotnet test`, `pytest`, `vitest`) or Docker commands (`docker compose`, `docker run`, container rebuilds) automatically after every change.
-- **Wait for explicit user instruction** before running test suites or Docker builds/containers.
+- Run targeted tests/builds when the user requests completion/verification or when the task requires it; do not run Docker commands or start the runtime stack without explicit need/approval.
+- Never send email as part of this project work unless the user specifically asks.
 
 ## 4. Standard Verification Commands (Run Only When User Asks)
 ```powershell

@@ -589,15 +589,16 @@ export function MyGoalsEditor({
 }
 
 export function MyGoalsPage() {
-  const { currentUser, activeCycle } = useAuth();
+  const { currentUser, activeCycle, isPreviewMode } = useAuth();
   const queryClient = useQueryClient();
   const [actionError, setActionError] = useState<string | null>(null);
+  const [previewOverrides, setPreviewOverrides] = useState<Record<string, GoalPlanDto>>({});
 
   const cycleId = activeCycle?.id ?? '';
   const goalsQuery = useQuery({
     queryKey: ['my-goals', cycleId, currentUser?.id],
     queryFn: () => api.getMyGoals(cycleId),
-    enabled: Boolean(cycleId && currentUser?.id),
+    enabled: Boolean(cycleId && currentUser?.id) && !isPreviewMode,
   });
 
   const saveMutation = useMutation({
@@ -626,18 +627,62 @@ export function MyGoalsPage() {
     },
   });
 
-  if (!activeCycle || !currentUser || goalsQuery.isLoading) {
+  if (!activeCycle || !currentUser || (!isPreviewMode && goalsQuery.isLoading)) {
     return (
       <div className="space-y-4">
-        <div className="h-24 animate-pulse rounded-xl bg-slate-200/70" />
-        <div className="h-48 animate-pulse rounded-xl bg-slate-200/70" />
+        <div className="h-24 animate-pulse rounded-2xl bg-zinc-200/70" />
+        <div className="h-48 animate-pulse rounded-2xl bg-zinc-200/70" />
       </div>
     );
   }
 
-  if (goalsQuery.isError || !goalsQuery.data) {
+  const resolvedPlan: GoalPlanDto | undefined = isPreviewMode
+    ? previewOverrides[currentUser.id] ?? {
+        id: `preview-${currentUser.id}`,
+        cycleId,
+        employeeId: currentUser.id,
+        status: currentUser.employeeCode === 'EMP-005' ? 'Approved' : 'Draft',
+        totalWeightage: 100,
+        kras: [
+          {
+            id: 'kra-1',
+            title: 'Platform Reliability & API Latency',
+            description: 'Improve core gateway availability and reduce p99 tail latency under load.',
+            weightage: 40,
+            sortOrder: 1,
+            kpis: [
+              { id: 'kpi-1', metricName: 'p99 Gateway Latency', targetValue: '< 185', unit: 'ms', measurementMethod: 'Datadog APM', sortOrder: 1 },
+              { id: 'kpi-2', metricName: 'Service Availability SLO', targetValue: '99.98', unit: '%', measurementMethod: 'Prometheus probe', sortOrder: 2 },
+            ],
+          },
+          {
+            id: 'kra-2',
+            title: 'Microservices Architecture & Eventing',
+            description: 'Decouple notification retries via idempotent RabbitMQ workers.',
+            weightage: 35,
+            sortOrder: 2,
+            kpis: [
+              { id: 'kpi-3', metricName: 'Webhook Retry Failures', targetValue: '-60', unit: '%', measurementMethod: 'RabbitMQ DLQ', sortOrder: 1 },
+            ],
+          },
+          {
+            id: 'kra-3',
+            title: 'Engineering Mentorship & Code Reviews',
+            description: 'Maintain < 24h PR review SLA and author core platform RFCs.',
+            weightage: 25,
+            sortOrder: 3,
+            kpis: [
+              { id: 'kpi-4', metricName: 'PR Review Turnaround SLA', targetValue: '< 24', unit: 'hours', measurementMethod: 'GitHub Insights', sortOrder: 1 },
+            ],
+          },
+        ],
+        reviews: [],
+      }
+    : goalsQuery.data;
+
+  if (!isPreviewMode && (goalsQuery.isError || !resolvedPlan)) {
     return (
-      <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+      <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
         Unable to load your goal plan right now. Please verify the API Gateway is running.
       </div>
     );
@@ -648,11 +693,27 @@ export function MyGoalsPage() {
       cycleId={activeCycle.id}
       cycleName={activeCycle.name}
       employeeId={currentUser.id}
-      initialPlan={goalsQuery.data}
+      initialPlan={resolvedPlan!}
       onSaveDraft={async (kras) => {
+        if (isPreviewMode) {
+          const total = kras.reduce((a, b) => a + Number(b.weightage || 0), 0);
+          setPreviewOverrides((prev) => ({
+            ...prev,
+            [currentUser.id]: { ...resolvedPlan!, status: 'Draft', totalWeightage: total, kras },
+          }));
+          return;
+        }
         await saveMutation.mutateAsync(kras);
       }}
       onSubmitPlan={async (kras) => {
+        if (isPreviewMode) {
+          const total = kras.reduce((a, b) => a + Number(b.weightage || 0), 0);
+          setPreviewOverrides((prev) => ({
+            ...prev,
+            [currentUser.id]: { ...resolvedPlan!, status: 'Submitted', totalWeightage: total, kras },
+          }));
+          return;
+        }
         await submitMutation.mutateAsync(kras);
       }}
       isSaving={saveMutation.isPending}

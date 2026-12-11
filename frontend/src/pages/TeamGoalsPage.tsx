@@ -13,12 +13,13 @@ import { useAuth } from '../context/AuthContext';
 import { StatusPill } from '../components/ui/StatusPill';
 import { Drawer } from '../components/ui/Drawer';
 import { Modal } from '../components/ui/Modal';
+import { getPreviewGoalPlan, getPreviewTeamRows } from '../lib/previewData';
 import type { TeamGoalRowDto } from '../types/api';
 
 const columnHelper = createColumnHelper<TeamGoalRowDto>();
 
 export function TeamGoalsPage() {
-  const { activeCycle } = useAuth();
+  const { activeCycle, currentUser, isPreviewMode } = useAuth();
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
 
@@ -27,17 +28,18 @@ export function TeamGoalsPage() {
   const [changesModalOpen, setChangesModalOpen] = useState(false);
   const [comment, setComment] = useState('');
   const [reviewError, setReviewError] = useState<string | null>(null);
+  const [previewDecisionMap, setPreviewDecisionMap] = useState<Record<string, 'Approved' | 'ChangesRequested'>>({});
 
   const teamQuery = useQuery({
-    queryKey: ['team-goals', cycleId],
+    queryKey: ['team-goals', cycleId, currentUser?.id],
     queryFn: () => api.getTeamGoals(cycleId),
-    enabled: Boolean(cycleId),
+    enabled: Boolean(cycleId) && !isPreviewMode,
   });
 
   const detailQuery = useQuery({
     queryKey: ['emp-goals', cycleId, selectedEmp?.employeeId],
     queryFn: () => api.getEmployeeGoals(cycleId, selectedEmp!.employeeId),
-    enabled: Boolean(cycleId && selectedEmp?.employeeId),
+    enabled: Boolean(cycleId && selectedEmp?.employeeId) && !isPreviewMode,
   });
 
   const reviewMutation = useMutation({
@@ -49,7 +51,13 @@ export function TeamGoalsPage() {
       empId: string;
       decision: 'Approved' | 'ChangesRequested';
       note?: string;
-    }) => api.reviewEmployeeGoals(cycleId, empId, decision, note),
+    }) => {
+      if (isPreviewMode) {
+        setPreviewDecisionMap((prev) => ({ ...prev, [empId]: decision }));
+        return Promise.resolve({} as never);
+      }
+      return api.reviewEmployeeGoals(cycleId, empId, decision, note);
+    },
     onSuccess: () => {
       setReviewError(null);
       setChangesModalOpen(false);
@@ -63,7 +71,13 @@ export function TeamGoalsPage() {
     },
   });
 
-  const rows = teamQuery.data ?? [];
+  const rows = useMemo(() => {
+    if (!isPreviewMode) return teamQuery.data ?? [];
+    return getPreviewTeamRows(currentUser?.id ?? 'emp-kavita').map((row) => ({
+      ...row,
+      status: previewDecisionMap[row.employeeId] ?? row.status,
+    }));
+  }, [isPreviewMode, teamQuery.data, currentUser?.id, previewDecisionMap]);
 
   const summary = useMemo(() => {
     return {
@@ -159,8 +173,8 @@ export function TeamGoalsPage() {
     getFilteredRowModel: getFilteredRowModel(),
   });
 
-  if (teamQuery.isLoading) {
-    return <div className="h-64 animate-pulse rounded-xl bg-slate-200/70" />;
+  if (!isPreviewMode && teamQuery.isLoading) {
+    return <div className="h-64 animate-pulse rounded-2xl bg-zinc-200/70" />;
   }
 
   return (
@@ -285,87 +299,95 @@ export function TeamGoalsPage() {
         title={selectedEmp ? `${selectedEmp.fullName} — Goal Plan` : ''}
         subtitle={selectedEmp ? `${selectedEmp.designation} • ${selectedEmp.departmentName}` : ''}
       >
-        {detailQuery.isLoading ? (
-          <div className="h-40 animate-pulse rounded-lg bg-slate-100" />
-        ) : detailQuery.data ? (
-          <div className="space-y-5">
-            <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 p-3.5">
-              <div className="flex items-center gap-2">
-                <StatusPill status={detailQuery.data.status} />
-                <span className="text-xs font-medium text-slate-600 tabular-nums">
-                  Total Weightage: {detailQuery.data.totalWeightage.toFixed(2)}%
-                </span>
+        {(() => {
+          const resolvedDetail =
+            isPreviewMode && selectedEmp
+              ? { ...getPreviewGoalPlan(cycleId, selectedEmp.employeeId), status: selectedEmp.status }
+              : detailQuery.data;
+          if (!isPreviewMode && detailQuery.isLoading) {
+            return <div className="h-40 animate-pulse rounded-lg bg-slate-100" />;
+          }
+          if (!resolvedDetail) return null;
+          return (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E4E7] bg-[#F4F5F7] p-3.5">
+                <div className="flex items-center gap-2">
+                  <StatusPill status={resolvedDetail.status} />
+                  <span className="font-mono text-xs font-medium text-[#52525B] tabular-nums">
+                    Total Weightage: {resolvedDetail.totalWeightage.toFixed(2)}%
+                  </span>
+                </div>
+
+                {resolvedDetail.status === 'Submitted' && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReviewError(null);
+                        setChangesModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                    >
+                      <MessageSquareWarning className="h-3.5 w-3.5" /> Request Changes
+                    </button>
+                    <button
+                      type="button"
+                      disabled={reviewMutation.isPending}
+                      onClick={() =>
+                        reviewMutation.mutate({
+                          empId: selectedEmp!.employeeId,
+                          decision: 'Approved',
+                          note: 'Approved after review.',
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded-xl bg-[#E9292D] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#DC2626] disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Approve All
+                    </button>
+                  </div>
+                )}
               </div>
 
-              {detailQuery.data.status === 'Submitted' && (
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setReviewError(null);
-                      setChangesModalOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
-                  >
-                    <MessageSquareWarning className="h-3.5 w-3.5" /> Request Changes
-                  </button>
-                  <button
-                    type="button"
-                    disabled={reviewMutation.isPending}
-                    onClick={() =>
-                      reviewMutation.mutate({
-                        empId: selectedEmp!.employeeId,
-                        decision: 'Approved',
-                        note: 'Approved after review.',
-                      })
-                    }
-                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Approve All
-                  </button>
+              {reviewError && (
+                <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                  {reviewError}
+                </div>
+              )}
+
+              {resolvedDetail.kras.length === 0 ? (
+                <p className="text-sm text-slate-500">Employee has not saved any KRAs yet.</p>
+              ) : (
+                <div className="space-y-3">
+                  {resolvedDetail.kras.map((kra, idx) => (
+                    <div key={kra.id ?? idx} className="rounded-xl border border-[#E4E4E7] bg-white p-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="text-sm font-semibold text-[#09090B]">
+                            {idx + 1}. {kra.title}
+                          </div>
+                          {kra.description && <p className="mt-1 text-xs text-[#52525B]">{kra.description}</p>}
+                        </div>
+                        <span className="shrink-0 rounded-md bg-[#F4F5F7] px-2 py-0.5 font-mono text-xs font-semibold tabular-nums">
+                          {kra.weightage.toFixed(2)}%
+                        </span>
+                      </div>
+                      <div className="mt-3 space-y-1.5 border-t border-zinc-100 pt-2.5">
+                        {kra.kpis.map((kpi, kIdx) => (
+                          <div key={kpi.id ?? kIdx} className="flex items-center justify-between text-xs">
+                            <span className="text-[#52525B]">{kpi.metricName}</span>
+                            <span className="font-mono font-medium text-[#09090B]">
+                              {kpi.targetValue} {kpi.unit}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
-
-            {reviewError && (
-              <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
-                {reviewError}
-              </div>
-            )}
-
-            {detailQuery.data.kras.length === 0 ? (
-              <p className="text-sm text-slate-500">Employee has not saved any KRAs yet.</p>
-            ) : (
-              <div className="space-y-3">
-                {detailQuery.data.kras.map((kra, idx) => (
-                  <div key={kra.id ?? idx} className="rounded-xl border border-slate-200 p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="text-sm font-semibold text-slate-900">
-                          {idx + 1}. {kra.title}
-                        </div>
-                        {kra.description && <p className="mt-1 text-xs text-slate-600">{kra.description}</p>}
-                      </div>
-                      <span className="shrink-0 rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold tabular-nums">
-                        {kra.weightage.toFixed(2)}%
-                      </span>
-                    </div>
-                    <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-2.5">
-                      {kra.kpis.map((kpi, kIdx) => (
-                        <div key={kpi.id ?? kIdx} className="flex items-center justify-between text-xs">
-                          <span className="text-slate-700">{kpi.metricName}</span>
-                          <span className="font-medium text-slate-900">
-                            {kpi.targetValue} {kpi.unit}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        ) : null}
+          );
+        })()}
       </Drawer>
 
       {/* Mandatory Comment Modal for Request Changes */}
