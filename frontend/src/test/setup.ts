@@ -1,4 +1,4 @@
-import '@testing-library/jest-dom/vitest';
+import '@testing-library/jest-dom/jest-globals';
 
 const storage = new Map<string, string>();
 const localStorageMock = {

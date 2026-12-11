@@ -26,8 +26,8 @@
 
 ## 2. Verified Windows Host Constraints & Container Verification Status
 1. **Windows Smart App Control / WDAC:** Blocks unsigned local `.dll`, `.pyd`, and `.node` binaries on the host (`0x800711C7`).
-   - **Frontend solution:** Uses `@rollup/wasm-node` (`overrides.rollup` in `frontend/package.json`) and pure-JS `tailwindcss@^3.4.17` (`postcss` + `autoprefixer`) — runs `tsc`, `vitest`, and `vite build` natively on Windows with zero `.node` files.
-   - **Docker container verification (Latest):** Full 9-container stack running cleanly (`infra/docker-compose.yml`); `.NET 10` xUnit (`22/22` passed in `mcr.microsoft.com/dotnet/sdk:10.0`), Python `AnalyticsService` (`8/8` passed in `analytics-service` container), and Frontend (`typecheck` `0` errors, `vitest` `7/7`, `vite build` succeeded) all verified green. `NotificationService` upgraded to ASP.NET Core SignalR Hub (`/api/notifications/hub`, port `5003`) + MailKit SMTP (`Mailpit`). Legacy unused Docker images (`keycloak:26.0`, `pgadmin4:snapshot`) and orphaned volumes/cache cleaned.
+   - **Frontend solution:** Uses `@rollup/wasm-node` (`overrides.rollup` in `frontend/package.json`) and pure-JS `tailwindcss@^3.4.17` (`postcss` + `autoprefixer`) — runs `tsc`, `eslint`, `prettier`, `jest` (`ts-jest`), and `vite build` natively on Windows with zero `.node` files.
+   - **Docker container verification (Latest):** Full 9-container stack running cleanly (`infra/docker-compose.yml`); `.NET 10` xUnit (`22/22` passed in `mcr.microsoft.com/dotnet/sdk:10.0`, `0` NuGet vulnerabilities), Python `AnalyticsService` (`8/8` passed in `analytics-service` container), and Frontend (Axios + React Query + React Hook Form + Zod v4, ESLint `@typescript-eslint/no-explicit-any: error` `0` errors/warnings, Prettier `0` diffs, `tsc --noEmit` `0` errors, Jest `10/10` passed, `vite build` succeeded, `npm audit` `0 vulnerabilities`) all verified green with Husky + `lint-staged` pre-commit hook enabled.
 2. **PowerShell on Windows:** Use `npm.cmd` (not `npm.ps1` due to script execution policy) and `-p:UseSharedCompilation=false --disable-build-servers -m:1` if building `.NET` on host inside sandbox.
 3. **EF Core <-> Python Column Names:** `OrgService` & `AppraisalService` use EF Core default PascalCase column names inside snake_case tables (`cycle_employee_snapshots`, `goal_plans`, `kras`) — `AnalyticsService` SQL queries must keep double-quoted `"CycleId"`, `"EmployeeId"`, `"DepartmentName"`, etc.
 
@@ -46,7 +46,7 @@ docker run --rm -v "${PWD}:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 bash 
 docker compose -f infra/docker-compose.yml run --rm --no-deps -v "${PWD}/services/AnalyticsService/tests:/app/tests:ro" analytics-service python -m pytest tests -v
 
 # Frontend checks
-Set-Location frontend; npm.cmd run typecheck; npm.cmd run test -- --run; npm.cmd run build
+Set-Location frontend; npm.cmd run lint; npm.cmd run format:check; npm.cmd run typecheck; npm.cmd test; npm.cmd run build; npm.cmd audit
 
 # Full Runtime Stack
 docker compose -f infra/docker-compose.yml up --build -d

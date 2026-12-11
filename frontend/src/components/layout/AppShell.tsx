@@ -73,16 +73,76 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
   const canLead = isManager || isAdmin;
 
   const navItems: NavItemConfig[] = [
-    { id: 'okrs-goals', label: 'OKRs & Goals', section: 'goals', icon: <Target className="h-4 w-4 shrink-0" />, visible: true },
-    { id: 'team-alignment', label: 'Team Alignment', section: 'goals', icon: <Users className="h-4 w-4 shrink-0" />, visible: canLead },
-    { id: 'people-cycles', label: 'People & Cycles', section: 'goals', icon: <ShieldCheck className="h-4 w-4 shrink-0" />, visible: isAdmin },
-    { id: 'self-review', label: 'Self-Review', section: 'reviews', icon: <ClipboardCheck className="h-4 w-4 shrink-0" />, visible: true },
-    { id: 'manager-reviews', label: 'Manager Reviews', section: 'reviews', icon: <CheckCircle2 className="h-4 w-4 shrink-0" />, visible: canLead },
-    { id: 'feedback-360', label: '360° Feedback', section: 'reviews', icon: <HeartHandshake className="h-4 w-4 shrink-0" />, visible: true },
-    { id: 'calibration', label: 'Calibration & 9-Box', section: 'reviews', icon: <Grid2X2 className="h-4 w-4 shrink-0" />, visible: canLead },
-    { id: 'compensation', label: 'Compensation & Promos', section: 'reviews', icon: <Award className="h-4 w-4 shrink-0" />, visible: canLead },
-    { id: 'growth-pip', label: 'Growth Plans (PIP)', section: 'reviews', icon: <TrendingUp className="h-4 w-4 shrink-0" />, visible: true },
-    { id: 'people-analytics', label: 'People Analytics', section: 'reviews', icon: <BarChart3 className="h-4 w-4 shrink-0" />, visible: canLead },
+    {
+      id: 'okrs-goals',
+      label: 'OKRs & Goals',
+      section: 'goals',
+      icon: <Target className="h-4 w-4 shrink-0" />,
+      visible: true,
+    },
+    {
+      id: 'team-alignment',
+      label: 'Team Alignment',
+      section: 'goals',
+      icon: <Users className="h-4 w-4 shrink-0" />,
+      visible: canLead,
+    },
+    {
+      id: 'people-cycles',
+      label: 'People & Cycles',
+      section: 'goals',
+      icon: <ShieldCheck className="h-4 w-4 shrink-0" />,
+      visible: isAdmin,
+    },
+    {
+      id: 'self-review',
+      label: 'Self-Review',
+      section: 'reviews',
+      icon: <ClipboardCheck className="h-4 w-4 shrink-0" />,
+      visible: true,
+    },
+    {
+      id: 'manager-reviews',
+      label: 'Manager Reviews',
+      section: 'reviews',
+      icon: <CheckCircle2 className="h-4 w-4 shrink-0" />,
+      visible: canLead,
+    },
+    {
+      id: 'feedback-360',
+      label: '360° Feedback',
+      section: 'reviews',
+      icon: <HeartHandshake className="h-4 w-4 shrink-0" />,
+      visible: true,
+    },
+    {
+      id: 'calibration',
+      label: 'Calibration & 9-Box',
+      section: 'reviews',
+      icon: <Grid2X2 className="h-4 w-4 shrink-0" />,
+      visible: canLead,
+    },
+    {
+      id: 'compensation',
+      label: 'Compensation & Promos',
+      section: 'reviews',
+      icon: <Award className="h-4 w-4 shrink-0" />,
+      visible: canLead,
+    },
+    {
+      id: 'growth-pip',
+      label: 'Growth Plans (PIP)',
+      section: 'reviews',
+      icon: <TrendingUp className="h-4 w-4 shrink-0" />,
+      visible: true,
+    },
+    {
+      id: 'people-analytics',
+      label: 'People Analytics',
+      section: 'reviews',
+      icon: <BarChart3 className="h-4 w-4 shrink-0" />,
+      visible: canLead,
+    },
   ];
 
   const visibleItems = navItems.filter((i) => i.visible);
@@ -110,9 +170,7 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
                 type="button"
                 onClick={() => handleSelectNav(item.id)}
                 className={`relative flex min-h-[38px] w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition-colors ${
-                  active
-                    ? 'bg-[#27272A] text-white'
-                    : 'text-zinc-300 hover:bg-[#27272A]/60 hover:text-white'
+                  active ? 'bg-[#27272A] text-white' : 'text-zinc-300 hover:bg-[#27272A]/60 hover:text-white'
                 }`}
               >
                 {active && (
@@ -172,7 +230,12 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
 
       {/* Mobile Slide-Over Obsidian Drawer */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+        >
           <div className="fixed inset-0 bg-black/60" onClick={() => setMobileMenuOpen(false)} />
           <aside className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col justify-between bg-[#18181B] text-white shadow-2xl">
             <div className="overflow-y-auto">
@@ -260,7 +323,9 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
             <NotificationCenter />
             {devUsers.length > 0 && (
               <div className="flex items-center gap-2 rounded-xl border border-[#E4E4E7] bg-[#F4F5F7] px-3 py-1.5">
-                <span className="whitespace-nowrap text-[11px] font-semibold text-[#52525B]">Switch User:</span>
+                <span className="whitespace-nowrap text-[11px] font-semibold text-[#52525B]">
+                  Switch User:
+                </span>
                 <select
                   aria-label="Active user switcher"
                   value={selectedUserId ?? ''}

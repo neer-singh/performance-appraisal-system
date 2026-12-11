@@ -6,7 +6,7 @@ export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElemen
     <div
       className={cn(
         'rounded-2xl border border-[#E4E4E7] bg-white shadow-[0_1px_3px_rgba(16,24,40,0.04),0_8px_24px_-6px_rgba(16,24,40,0.05)]',
-        className
+        className,
       )}
       {...props}
     />
@@ -14,7 +14,9 @@ export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElemen
 }
 
 export function CardHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('flex flex-col gap-1 border-b border-[#F4F4F5] px-5 py-4', className)} {...props} />;
+  return (
+    <div className={cn('flex flex-col gap-1 border-b border-[#F4F4F5] px-5 py-4', className)} {...props} />
+  );
 }
 
 export function CardTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
@@ -44,10 +46,10 @@ export function BentoStatCard({
     accent === 'crimson'
       ? 'text-[#E9292D]'
       : accent === 'emerald'
-      ? 'text-emerald-600'
-      : accent === 'cobalt'
-      ? 'text-[#4338CA]'
-      : 'text-[#09090B]';
+        ? 'text-emerald-600'
+        : accent === 'cobalt'
+          ? 'text-[#4338CA]'
+          : 'text-[#09090B]';
 
   return (
     <Card className="p-4 sm:p-5">

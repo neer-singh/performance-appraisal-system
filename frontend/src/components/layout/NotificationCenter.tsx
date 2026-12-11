@@ -21,9 +21,11 @@ export function NotificationCenter() {
     retry: false,
   });
 
+  const canConnect = !isPreviewMode && Boolean(selectedUserId);
+  const effectiveConnected = canConnect && connected;
+
   useEffect(() => {
-    if (isPreviewMode || !selectedUserId) {
-      setConnected(false);
+    if (!canConnect || !selectedUserId) {
       return;
     }
 
@@ -74,7 +76,7 @@ export function NotificationCenter() {
       setConnected(false);
       void connection.stop();
     };
-  }, [isPreviewMode, queryClient, selectedUserId]);
+  }, [canConnect, queryClient, selectedUserId]);
 
   useEffect(() => {
     if (!toast) return;
@@ -111,8 +113,12 @@ export function NotificationCenter() {
       >
         <Bell className="h-4 w-4 text-[#52525B]" />
         <span
-          title={connected ? 'SignalR live notifications connected' : 'Connecting real-time notifications...'}
-          className={`h-2 w-2 rounded-full ${connected ? 'bg-emerald-500' : 'bg-zinc-300'}`}
+          title={
+            effectiveConnected
+              ? 'SignalR live notifications connected'
+              : 'Connecting real-time notifications...'
+          }
+          className={`h-2 w-2 rounded-full ${effectiveConnected ? 'bg-emerald-500' : 'bg-zinc-300'}`}
         />
         {unreadCount > 0 && (
           <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-[#E9292D] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">

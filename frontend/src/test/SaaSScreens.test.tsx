@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from '@jest/globals';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SelfReviewPage } from '../pages/SelfReviewPage';
@@ -14,7 +14,7 @@ function renderWithProviders(ui: React.ReactElement) {
   return render(
     <QueryClientProvider client={qc}>
       <AuthProvider>{ui}</AuthProvider>
-    </QueryClientProvider>
+    </QueryClientProvider>,
   );
 }
 

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Award,
@@ -12,6 +13,8 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
+import { useFieldArray, useForm, useWatch } from 'react-hook-form';
+import { z } from 'zod';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { StatusPill } from '../components/ui/StatusPill';
@@ -20,6 +23,81 @@ import { getPreviewTeamRows, PREVIEW_DEPARTMENTS, PREVIEW_USERS } from '../lib/p
 import type { EmployeeProfile, TeamGoalRowDto, UserRole } from '../types/api';
 
 type AdminSection = 'users' | 'cycles' | 'governance' | 'competencies';
+
+const DEFAULT_ANCHOR = '1: Needs guidance; 3: Consistently meets bar; 5: Sets org standard.';
+
+const makeInitialFwItems = () => [
+  { name: '', description: '', behavioralAnchors: DEFAULT_ANCHOR },
+  { name: '', description: '', behavioralAnchors: DEFAULT_ANCHOR },
+  { name: '', description: '', behavioralAnchors: DEFAULT_ANCHOR },
+  { name: '', description: '', behavioralAnchors: DEFAULT_ANCHOR },
+];
+
+const competencyFrameworkSchema = z.object({
+  name: z.string().trim().min(2, 'Framework name is required'),
+  role: z.enum(['', 'Employee', 'Manager']),
+  departmentId: z.string(),
+  items: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1, 'Criterion name is required'),
+        description: z.string(),
+        behavioralAnchors: z.string().trim().min(1, 'Behavioral anchors are required'),
+      }),
+    )
+    .min(4, 'At least 4 criteria are required')
+    .max(6, 'At most 6 criteria allowed'),
+});
+type CompetencyFrameworkFormValues = z.infer<typeof competencyFrameworkSchema>;
+
+const createCycleSchema = z
+  .object({
+    name: z.string().trim().min(3, 'Cycle name is required'),
+    fiscalYear: z.string().trim().min(4, 'Fiscal year is required'),
+    goalSettingStart: z.string().min(1, 'Start date is required'),
+    goalSettingEnd: z.string().min(1, 'End date is required'),
+  })
+  .refine((values) => values.goalSettingEnd >= values.goalSettingStart, {
+    message: 'End date must be on or after start date',
+    path: ['goalSettingEnd'],
+  });
+type CreateCycleFormValues = z.infer<typeof createCycleSchema>;
+
+const unlockGoalsSchema = z.object({
+  reason: z.string().trim().min(5, 'Audit reason must be at least 5 characters'),
+});
+type UnlockGoalsFormValues = z.infer<typeof unlockGoalsSchema>;
+
+const addUserSchema = z
+  .object({
+    employeeCode: z.string().trim().min(2, 'Employee code is required'),
+    fullName: z.string().trim().min(2, 'Full name is required'),
+    email: z.string().trim().email('Valid work email is required'),
+    designation: z.string().trim().min(2, 'Designation is required'),
+    role: z.enum(['Employee', 'Manager', 'Admin']),
+    departmentId: z.string().min(1, 'Department is required'),
+    l1ManagerId: z.string(),
+  })
+  .refine((values) => values.role !== 'Employee' || values.l1ManagerId.trim().length > 0, {
+    message: 'Every Employee must be assigned to a Manager',
+    path: ['l1ManagerId'],
+  });
+type AddUserFormValues = z.infer<typeof addUserSchema>;
+
+const editUserSchema = z
+  .object({
+    fullName: z.string().trim().min(2, 'Full name is required'),
+    designation: z.string().trim().min(2, 'Designation is required'),
+    role: z.enum(['Employee', 'Manager', 'Admin']),
+    departmentId: z.string().min(1, 'Department is required'),
+    l1ManagerId: z.string(),
+    isActive: z.boolean(),
+  })
+  .refine((values) => values.role !== 'Employee' || values.l1ManagerId.trim().length > 0, {
+    message: 'Every Employee must have a Manager',
+    path: ['l1ManagerId'],
+  });
+type EditUserFormValues = z.infer<typeof editUserSchema>;
 
 const ROLE_BADGES: Record<UserRole, string> = {
   Admin: 'bg-red-50 text-red-700 border-red-200',
@@ -33,45 +111,78 @@ export function AdminPortalPage() {
   const cycleId = activeCycle?.id ?? '';
 
   const [section, setSection] = useState<AdminSection>('users');
-
-  // Competency framework modal state
   const [fwOpen, setFwOpen] = useState(false);
-  const [fwName, setFwName] = useState('');
-  const [fwRole, setFwRole] = useState<string>('');
-  const [fwDeptId, setFwDeptId] = useState<string>('');
-  const defaultAnchor = '1: Needs guidance; 3: Consistently meets bar; 5: Sets org standard.';
-  const makeInitialFwItems = () => [
-    { name: '', description: '', behavioralAnchors: defaultAnchor },
-    { name: '', description: '', behavioralAnchors: defaultAnchor },
-    { name: '', description: '', behavioralAnchors: defaultAnchor },
-    { name: '', description: '', behavioralAnchors: defaultAnchor },
-  ];
-  const [fwItems, setFwItems] = useState<Array<{ name: string; description: string; behavioralAnchors: string }>>(makeInitialFwItems);
-
-  // Cycle modal state
   const [createCycleOpen, setCreateCycleOpen] = useState(false);
-  const [cycleName, setCycleName] = useState('');
-  const [fiscalYear, setFiscalYear] = useState('FY 2026-27');
-  const [start, setStart] = useState('2026-07-01');
-  const [end, setEnd] = useState('2026-07-31');
-
-  // Unlock modal state
   const [unlockTarget, setUnlockTarget] = useState<TeamGoalRowDto | null>(null);
-  const [unlockReason, setUnlockReason] = useState('');
-
-  // Add / Edit User modal state
   const [addUserOpen, setAddUserOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<EmployeeProfile | null>(null);
-  const [employeeCode, setEmployeeCode] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [designation, setDesignation] = useState('');
-  const [departmentId, setDepartmentId] = useState('');
-  const [l1ManagerId, setL1ManagerId] = useState<string>('');
-  const [role, setRole] = useState<UserRole>('Employee');
-  const [isActive, setIsActive] = useState(true);
-
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const fwForm = useForm<CompetencyFrameworkFormValues>({
+    resolver: zodResolver(competencyFrameworkSchema),
+    mode: 'onChange',
+    defaultValues: {
+      name: '',
+      role: '',
+      departmentId: '',
+      items: makeInitialFwItems(),
+    },
+  });
+  const {
+    fields: fwFields,
+    append: appendFwItem,
+    remove: removeFwItem,
+  } = useFieldArray({
+    control: fwForm.control,
+    name: 'items',
+  });
+
+  const cycleForm = useForm<CreateCycleFormValues>({
+    resolver: zodResolver(createCycleSchema),
+    mode: 'onChange',
+    defaultValues: {
+      name: '',
+      fiscalYear: 'FY 2026-27',
+      goalSettingStart: '2026-07-01',
+      goalSettingEnd: '2026-07-31',
+    },
+  });
+
+  const unlockForm = useForm<UnlockGoalsFormValues>({
+    resolver: zodResolver(unlockGoalsSchema),
+    mode: 'onChange',
+    defaultValues: { reason: '' },
+  });
+
+  const addUserForm = useForm<AddUserFormValues>({
+    resolver: zodResolver(addUserSchema),
+    mode: 'onChange',
+    defaultValues: {
+      employeeCode: '',
+      fullName: '',
+      email: '',
+      designation: '',
+      role: 'Employee',
+      departmentId: '',
+      l1ManagerId: '',
+    },
+  });
+
+  const editUserForm = useForm<EditUserFormValues>({
+    resolver: zodResolver(editUserSchema),
+    mode: 'onChange',
+    defaultValues: {
+      fullName: '',
+      designation: '',
+      role: 'Employee',
+      departmentId: '',
+      l1ManagerId: '',
+      isActive: true,
+    },
+  });
+
+  const watchedAddRole = useWatch({ control: addUserForm.control, name: 'role' });
+  const watchedEditRole = useWatch({ control: editUserForm.control, name: 'role' });
 
   const adminUsersQuery = useQuery({
     queryKey: ['admin-users'],
@@ -98,13 +209,13 @@ export function AdminPortalPage() {
   });
 
   const saveFrameworkMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (values: CompetencyFrameworkFormValues) =>
       api.saveCompetencyFramework({
-        name: fwName.trim(),
-        role: fwRole || null,
-        departmentId: fwDeptId || null,
+        name: values.name.trim(),
+        role: values.role || null,
+        departmentId: values.departmentId || null,
         isActive: true,
-        items: fwItems.map((item, idx) => ({
+        items: values.items.map((item, idx) => ({
           name: item.name.trim(),
           description: item.description.trim() || item.name.trim(),
           behavioralAnchors: item.behavioralAnchors.trim(),
@@ -113,42 +224,55 @@ export function AdminPortalPage() {
       }),
     onSuccess: async () => {
       setFwOpen(false);
-      setFwName('');
-      setFwRole('');
-      setFwDeptId('');
-      setFwItems(makeInitialFwItems());
+      fwForm.reset({ name: '', role: '', departmentId: '', items: makeInitialFwItems() });
       setErrorMsg(null);
       await queryClient.invalidateQueries({ queryKey: ['competency-frameworks-admin'] });
       await queryClient.invalidateQueries({ queryKey: ['competency-frameworks'] });
     },
-    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : 'Failed to save competency framework'),
+    onError: (err) =>
+      setErrorMsg(err instanceof ApiError ? err.message : 'Failed to save competency framework'),
   });
 
-  const users = isPreviewMode ? PREVIEW_USERS : adminUsersQuery.data ?? [];
-  const departments = isPreviewMode ? PREVIEW_DEPARTMENTS : departmentsQuery.data ?? [];
-  const previewTeamRows = useMemo(() => (isPreviewMode ? getPreviewTeamRows('emp-prangya') : []), [isPreviewMode]);
+  const users = useMemo(
+    () => (isPreviewMode ? PREVIEW_USERS : (adminUsersQuery.data ?? [])),
+    [adminUsersQuery.data, isPreviewMode],
+  );
+  const departments = useMemo(
+    () => (isPreviewMode ? PREVIEW_DEPARTMENTS : (departmentsQuery.data ?? [])),
+    [departmentsQuery.data, isPreviewMode],
+  );
+  const previewTeamRows = useMemo(
+    () => (isPreviewMode ? getPreviewTeamRows('emp-prangya') : []),
+    [isPreviewMode],
+  );
 
   const managerCandidates = useMemo(
     () =>
       users.filter(
-        (u) => u.isActive !== false && (u.role === 'Manager' || u.role === 'Admin') && u.id !== editTarget?.id
+        (u) =>
+          u.isActive !== false && (u.role === 'Manager' || u.role === 'Admin') && u.id !== editTarget?.id,
       ),
-    [users, editTarget?.id]
+    [users, editTarget?.id],
   );
 
   const createCycleMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (values: CreateCycleFormValues) =>
       api.createCycle({
-        name: cycleName,
-        fiscalYear,
-        goalSettingStart: start,
-        goalSettingEnd: end,
+        name: values.name.trim(),
+        fiscalYear: values.fiscalYear.trim(),
+        goalSettingStart: values.goalSettingStart,
+        goalSettingEnd: values.goalSettingEnd,
         minKras: 1,
         maxKras: 8,
       }),
     onSuccess: () => {
       setCreateCycleOpen(false);
-      setCycleName('');
+      cycleForm.reset({
+        name: '',
+        fiscalYear: 'FY 2026-27',
+        goalSettingStart: '2026-07-01',
+        goalSettingEnd: '2026-07-31',
+      });
       setErrorMsg(null);
       queryClient.invalidateQueries({ queryKey: ['cycles'] });
     },
@@ -165,7 +289,7 @@ export function AdminPortalPage() {
       api.unlockEmployeeGoals(cycleId, empId, reason),
     onSuccess: () => {
       setUnlockTarget(null);
-      setUnlockReason('');
+      unlockForm.reset({ reason: '' });
       setErrorMsg(null);
       queryClient.invalidateQueries({ queryKey: ['team-goals', cycleId] });
       queryClient.invalidateQueries({ queryKey: ['analytics-goals', cycleId] });
@@ -174,18 +298,19 @@ export function AdminPortalPage() {
   });
 
   const createUserMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (values: AddUserFormValues) =>
       api.createUser({
-        employeeCode: employeeCode.trim(),
-        fullName: fullName.trim(),
-        email: email.trim(),
-        designation: designation.trim(),
-        departmentId,
-        l1ManagerId: l1ManagerId || null,
-        role,
+        employeeCode: values.employeeCode.trim(),
+        fullName: values.fullName.trim(),
+        email: values.email.trim(),
+        designation: values.designation.trim(),
+        departmentId: values.departmentId,
+        l1ManagerId: values.l1ManagerId || null,
+        role: values.role,
       }),
     onSuccess: () => {
       setAddUserOpen(false);
+      addUserForm.reset();
       setErrorMsg(null);
       queryClient.invalidateQueries({ queryKey: ['admin-users'] });
       queryClient.invalidateQueries({ queryKey: ['users-switcher'] });
@@ -196,14 +321,14 @@ export function AdminPortalPage() {
   });
 
   const updateUserMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (values: EditUserFormValues) =>
       api.updateUser(editTarget!.id, {
-        fullName: fullName.trim(),
-        designation: designation.trim(),
-        departmentId,
-        l1ManagerId: l1ManagerId || null,
-        role,
-        isActive,
+        fullName: values.fullName.trim(),
+        designation: values.designation.trim(),
+        departmentId: values.departmentId,
+        l1ManagerId: values.l1ManagerId || null,
+        role: values.role,
+        isActive: values.isActive,
       }),
     onSuccess: () => {
       setEditTarget(null);
@@ -218,26 +343,32 @@ export function AdminPortalPage() {
 
   const openAddUserModal = () => {
     setErrorMsg(null);
-    setEmployeeCode(`EMP-00${users.length + 1}`);
-    setFullName('');
-    setEmail('');
-    setDesignation('');
-    setDepartmentId(departments[0]?.id ?? '');
-    const defaultMgr = users.find((u) => u.isActive !== false && u.role === 'Manager') ?? users.find((u) => u.role === 'Admin');
-    setL1ManagerId(defaultMgr?.id ?? '');
-    setRole('Employee');
+    const defaultMgr =
+      users.find((u) => u.isActive !== false && u.role === 'Manager') ??
+      users.find((u) => u.role === 'Admin');
+    addUserForm.reset({
+      employeeCode: `EMP-00${users.length + 1}`,
+      fullName: '',
+      email: '',
+      designation: '',
+      departmentId: departments[0]?.id ?? '',
+      l1ManagerId: defaultMgr?.id ?? '',
+      role: 'Employee',
+    });
     setAddUserOpen(true);
   };
 
   const openEditUserModal = (user: EmployeeProfile) => {
     setErrorMsg(null);
     setEditTarget(user);
-    setFullName(user.fullName);
-    setDesignation(user.designation);
-    setDepartmentId(user.departmentId);
-    setL1ManagerId(user.l1ManagerId ?? '');
-    setRole(user.role);
-    setIsActive(user.isActive !== false);
+    editUserForm.reset({
+      fullName: user.fullName,
+      designation: user.designation,
+      departmentId: user.departmentId,
+      l1ManagerId: user.l1ManagerId ?? '',
+      role: user.role,
+      isActive: user.isActive !== false,
+    });
   };
 
   const orgCounts = useMemo(
@@ -247,7 +378,7 @@ export function AdminPortalPage() {
       managers: users.filter((u) => u.role === 'Manager').length,
       employees: users.filter((u) => u.role === 'Employee').length,
     }),
-    [users]
+    [users],
   );
 
   return (
@@ -256,7 +387,8 @@ export function AdminPortalPage() {
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">Admin Portal</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Manage users, 3-role access, manager-under-manager reporting hierarchy, appraisal cycles, and audit unlocks.
+            Manage users, 3-role access, manager-under-manager reporting hierarchy, appraisal cycles, and
+            audit unlocks.
           </p>
         </div>
 
@@ -272,6 +404,12 @@ export function AdminPortalPage() {
             type="button"
             onClick={() => {
               setErrorMsg(null);
+              cycleForm.reset({
+                name: '',
+                fiscalYear: 'FY 2026-27',
+                goalSettingStart: '2026-07-01',
+                goalSettingEnd: '2026-07-31',
+              });
               setCreateCycleOpen(true);
             }}
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700"
@@ -286,7 +424,8 @@ export function AdminPortalPage() {
         <div className="flex items-center gap-2.5">
           <ShieldCheck className="h-4 w-4 shrink-0 text-red-600" />
           <span>
-            <strong>Auth Mode:</strong> Hardcoded {users.length}-User Switcher (No SSO / No Password). Gateway uses a single{' '}
+            <strong>Auth Mode:</strong> Hardcoded {users.length}-User Switcher (No SSO / No Password). Gateway
+            uses a single{' '}
             <code className="rounded bg-slate-100 px-1 py-0.5 text-[11px] text-slate-800">
               IUserIdentityResolver
             </code>{' '}
@@ -363,9 +502,12 @@ export function AdminPortalPage() {
         <div className="rounded-xl border border-slate-200 bg-white shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">Directory &amp; Multi-Level Manager Hierarchy</h2>
+              <h2 className="text-sm font-semibold text-slate-900">
+                Directory &amp; Multi-Level Manager Hierarchy
+              </h2>
               <p className="text-xs text-slate-500">
-                Managers can report to another Manager (e.g., Kavita Rao &rarr; Niraj Singh), enabling multi-level goal visibility.
+                Managers can report to another Manager (e.g., Kavita Rao &rarr; Niraj Singh), enabling
+                multi-level goal visibility.
               </p>
             </div>
           </div>
@@ -382,7 +524,9 @@ export function AdminPortalPage() {
                     </div>
                     <div className="text-[11px] text-slate-400">{u.email}</div>
                   </div>
-                  <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${ROLE_BADGES[u.role]}`}>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${ROLE_BADGES[u.role]}`}
+                  >
                     {u.role}
                   </span>
                 </div>
@@ -468,168 +612,6 @@ export function AdminPortalPage() {
         </div>
       )}
 
-      {/* Section 4: Competency Frameworks */}
-      {section === 'competencies' && (
-        <div className="rounded-xl border border-slate-200 bg-white shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">Competency &amp; Behavioral Rubrics</h2>
-              <p className="text-xs text-slate-500">
-                Configure 30%-weighted competency criteria scoped globally or by role/department.
-              </p>
-            </div>
-            {!isPreviewMode && (
-              <button
-                type="button"
-                onClick={() => {
-                  setErrorMsg(null);
-                  setFwOpen(true);
-                }}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700"
-              >
-                <Plus className="h-3.5 w-3.5" /> Add Competency Framework
-              </button>
-            )}
-          </div>
-          <div className="divide-y divide-slate-200">
-            {(frameworksQuery.data ?? []).map((fw) => (
-              <div key={fw.id} className="space-y-2 p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="font-semibold text-slate-900">{fw.name}</div>
-                    <div className="text-xs text-slate-500">
-                      Role: {fw.role ?? 'All Roles'} &bull; Department: {fw.departmentId ? (departments.find((d) => d.id === fw.departmentId)?.name ?? fw.departmentId) : 'All Departments'}
-                    </div>
-                  </div>
-                  <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
-                    {fw.items.length} criteria
-                  </span>
-                </div>
-                <div className="grid gap-2 md:grid-cols-2">
-                  {fw.items.map((item) => (
-                    <div key={item.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
-                      <div className="font-semibold text-slate-800">{item.name}</div>
-                      <div className="mt-1 text-slate-600">{item.behavioralAnchors}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-            {(frameworksQuery.data ?? []).length === 0 && (
-              <div className="p-5 text-sm text-slate-500">No competency frameworks found.</div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Competency Framework Modal */}
-      <Modal
-        open={fwOpen}
-        onClose={() => setFwOpen(false)}
-        title="Create Competency Framework"
-        description="Define measurable behavioral competencies scored 1–5 alongside cycle KRAs."
-      >
-        <div className="space-y-3">
-          <div>
-            <label className="text-xs font-medium text-slate-700">Framework Name *</label>
-            <input
-              value={fwName}
-              onChange={(e) => setFwName(e.target.value)}
-              placeholder="e.g., Engineering Leadership Rubric"
-              className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-            />
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="text-xs font-medium text-slate-700">Role Scope</label>
-              <select
-                value={fwRole}
-                onChange={(e) => setFwRole(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              >
-                <option value="">All Roles</option>
-                <option value="Employee">Employee</option>
-                <option value="Manager">Manager</option>
-              </select>
-            </div>
-            <div>
-              <label className="text-xs font-medium text-slate-700">Department Scope</label>
-              <select
-                value={fwDeptId}
-                onChange={(e) => setFwDeptId(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-              >
-                <option value="">All Departments</option>
-                {departments.map((d) => (
-                  <option key={d.id} value={d.id}>{d.name}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-700">Competency Criteria * (4 to 6 items required, currently {fwItems.length})</span>
-              {fwItems.length < 6 && (
-                <button
-                  type="button"
-                  onClick={() => setFwItems((prev) => [...prev, { name: '', description: '', behavioralAnchors: defaultAnchor }])}
-                  className="text-xs font-semibold text-red-600 hover:underline"
-                >
-                  + Add Criterion
-                </button>
-              )}
-            </div>
-            <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
-              {fwItems.map((item, idx) => (
-                <div key={idx} className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
-                  <div className="flex items-center gap-2">
-                    <input
-                      value={item.name}
-                      onChange={(e) => setFwItems((prev) => prev.map((it, i) => (i === idx ? { ...it, name: e.target.value } : it)))}
-                      placeholder={`Criterion ${idx + 1} name *`}
-                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
-                    />
-                    {fwItems.length > 4 && (
-                      <button
-                        type="button"
-                        onClick={() => setFwItems((prev) => prev.filter((_, i) => i !== idx))}
-                        className="text-xs font-medium text-slate-500 hover:text-red-600"
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </div>
-                  <input
-                    value={item.behavioralAnchors}
-                    onChange={(e) => setFwItems((prev) => prev.map((it, i) => (i === idx ? { ...it, behavioralAnchors: e.target.value } : it)))}
-                    placeholder="Behavioral anchors (1–5 scale)"
-                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-          {errorMsg && <div role="alert" className="text-xs text-red-700">{errorMsg}</div>}
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setFwOpen(false)}
-              className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={!fwName.trim() || fwItems.length < 4 || fwItems.length > 6 || fwItems.some((i) => !i.name.trim() || !i.behavioralAnchors.trim()) || saveFrameworkMutation.isPending}
-              onClick={() => saveFrameworkMutation.mutate()}
-              className="rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
-            >
-              {saveFrameworkMutation.isPending ? 'Saving…' : 'Save Framework'}
-            </button>
-          </div>
-        </div>
-      </Modal>
-
       {/* Section 2: Cycles */}
       {section === 'cycles' && (
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
@@ -645,7 +627,9 @@ export function AdminPortalPage() {
                     <span className="text-sm font-medium text-slate-900">{c.name}</span>
                     <span
                       className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                        c.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'
+                        c.status === 'Active'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : 'bg-slate-100 text-slate-600'
                       }`}
                     >
                       {c.status}
@@ -683,7 +667,7 @@ export function AdminPortalPage() {
           </div>
 
           <div className="divide-y divide-slate-200 md:hidden">
-            {(isPreviewMode ? previewTeamRows : teamQuery.data ?? []).map((row) => {
+            {(isPreviewMode ? previewTeamRows : (teamQuery.data ?? [])).map((row) => {
               const canUnlock = row.status === 'Approved' || row.status === 'Locked';
               return (
                 <div key={row.employeeId} className="space-y-2 p-4">
@@ -703,6 +687,7 @@ export function AdminPortalPage() {
                         type="button"
                         onClick={() => {
                           setErrorMsg(null);
+                          unlockForm.reset({ reason: '' });
                           setUnlockTarget(row);
                         }}
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
@@ -731,7 +716,7 @@ export function AdminPortalPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {(isPreviewMode ? previewTeamRows : teamQuery.data ?? []).map((row) => {
+                {(isPreviewMode ? previewTeamRows : (teamQuery.data ?? [])).map((row) => {
                   const canUnlock = row.status === 'Approved' || row.status === 'Locked';
                   return (
                     <tr key={row.employeeId} className="hover:bg-slate-50/60">
@@ -753,6 +738,7 @@ export function AdminPortalPage() {
                             type="button"
                             onClick={() => {
                               setErrorMsg(null);
+                              unlockForm.reset({ reason: '' });
                               setUnlockTarget(row);
                             }}
                             className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
@@ -802,7 +788,10 @@ export function AdminPortalPage() {
                   <div>
                     <div className="font-semibold text-slate-900">{fw.name}</div>
                     <div className="text-xs text-slate-500">
-                      Role: {fw.role ?? 'All Roles'} &bull; Department: {fw.departmentId ? (departments.find((d) => d.id === fw.departmentId)?.name ?? fw.departmentId) : 'All Departments'}
+                      Role: {fw.role ?? 'All Roles'} &bull; Department:{' '}
+                      {fw.departmentId
+                        ? (departments.find((d) => d.id === fw.departmentId)?.name ?? fw.departmentId)
+                        : 'All Departments'}
                     </div>
                   </div>
                   <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
@@ -833,22 +822,26 @@ export function AdminPortalPage() {
         title="Create Competency Framework"
         description="Define measurable behavioral competencies scored 1–5 alongside cycle KRAs."
       >
-        <div className="space-y-3">
+        <form
+          onSubmit={fwForm.handleSubmit((values) => saveFrameworkMutation.mutate(values))}
+          className="space-y-3"
+        >
           <div>
             <label className="text-xs font-medium text-slate-700">Framework Name *</label>
             <input
-              value={fwName}
-              onChange={(e) => setFwName(e.target.value)}
+              {...fwForm.register('name')}
               placeholder="e.g., Engineering Leadership Rubric"
               className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
             />
+            {fwForm.formState.errors.name && (
+              <p className="mt-1 text-[11px] text-red-600">{fwForm.formState.errors.name.message}</p>
+            )}
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="text-xs font-medium text-slate-700">Role Scope</label>
               <select
-                value={fwRole}
-                onChange={(e) => setFwRole(e.target.value)}
+                {...fwForm.register('role')}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
                 <option value="">All Roles</option>
@@ -859,24 +852,29 @@ export function AdminPortalPage() {
             <div>
               <label className="text-xs font-medium text-slate-700">Department Scope</label>
               <select
-                value={fwDeptId}
-                onChange={(e) => setFwDeptId(e.target.value)}
+                {...fwForm.register('departmentId')}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
                 <option value="">All Departments</option>
                 {departments.map((d) => (
-                  <option key={d.id} value={d.id}>{d.name}</option>
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
                 ))}
               </select>
             </div>
           </div>
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-700">Competency Criteria * (4 to 6 items required, currently {fwItems.length})</span>
-              {fwItems.length < 6 && (
+              <span className="text-xs font-medium text-slate-700">
+                Competency Criteria * (4 to 6 items required, currently {fwFields.length})
+              </span>
+              {fwFields.length < 6 && (
                 <button
                   type="button"
-                  onClick={() => setFwItems((prev) => [...prev, { name: '', description: '', behavioralAnchors: defaultAnchor }])}
+                  onClick={() =>
+                    appendFwItem({ name: '', description: '', behavioralAnchors: DEFAULT_ANCHOR })
+                  }
                   className="text-xs font-semibold text-red-600 hover:underline"
                 >
                   + Add Criterion
@@ -884,36 +882,48 @@ export function AdminPortalPage() {
               )}
             </div>
             <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
-              {fwItems.map((item, idx) => (
-                <div key={idx} className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
-                  <div className="flex items-center gap-2">
+              {fwFields.map((field, idx) => {
+                const itemError = fwForm.formState.errors.items?.[idx];
+                return (
+                  <div
+                    key={field.id}
+                    className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3"
+                  >
+                    <div className="flex items-center gap-2">
+                      <input
+                        {...fwForm.register(`items.${idx}.name`)}
+                        placeholder={`Criterion ${idx + 1} name *`}
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                      />
+                      {fwFields.length > 4 && (
+                        <button
+                          type="button"
+                          onClick={() => removeFwItem(idx)}
+                          className="text-xs font-medium text-slate-500 hover:text-red-600"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                    {itemError?.name && <p className="text-[11px] text-red-600">{itemError.name.message}</p>}
                     <input
-                      value={item.name}
-                      onChange={(e) => setFwItems((prev) => prev.map((it, i) => (i === idx ? { ...it, name: e.target.value } : it)))}
-                      placeholder={`Criterion ${idx + 1} name *`}
+                      {...fwForm.register(`items.${idx}.behavioralAnchors`)}
+                      placeholder="Behavioral anchors (1–5 scale)"
                       className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
                     />
-                    {fwItems.length > 4 && (
-                      <button
-                        type="button"
-                        onClick={() => setFwItems((prev) => prev.filter((_, i) => i !== idx))}
-                        className="text-xs font-medium text-slate-500 hover:text-red-600"
-                      >
-                        Remove
-                      </button>
+                    {itemError?.behavioralAnchors && (
+                      <p className="text-[11px] text-red-600">{itemError.behavioralAnchors.message}</p>
                     )}
                   </div>
-                  <input
-                    value={item.behavioralAnchors}
-                    onChange={(e) => setFwItems((prev) => prev.map((it, i) => (i === idx ? { ...it, behavioralAnchors: e.target.value } : it)))}
-                    placeholder="Behavioral anchors (1–5 scale)"
-                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
-                  />
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
-          {errorMsg && <div role="alert" className="text-xs text-red-700">{errorMsg}</div>}
+          {errorMsg && (
+            <div role="alert" className="text-xs text-red-700">
+              {errorMsg}
+            </div>
+          )}
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
@@ -923,15 +933,14 @@ export function AdminPortalPage() {
               Cancel
             </button>
             <button
-              type="button"
-              disabled={!fwName.trim() || fwItems.length < 4 || fwItems.length > 6 || fwItems.some((i) => !i.name.trim() || !i.behavioralAnchors.trim()) || saveFrameworkMutation.isPending}
-              onClick={() => saveFrameworkMutation.mutate()}
+              type="submit"
+              disabled={!fwForm.formState.isValid || saveFrameworkMutation.isPending}
               className="rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
             >
               {saveFrameworkMutation.isPending ? 'Saving…' : 'Save Framework'}
             </button>
           </div>
-        </div>
+        </form>
       </Modal>
 
       {/* Add User Modal */}
@@ -941,25 +950,36 @@ export function AdminPortalPage() {
         title="Add User to Organization"
         description="Creates an employee/manager/admin record and automatically adds them to any Active cycle snapshot."
       >
-        <div className="space-y-3">
+        <form
+          onSubmit={addUserForm.handleSubmit((values) => createUserMutation.mutate(values))}
+          className="space-y-3"
+        >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="text-xs font-medium text-slate-700">Employee Code</label>
               <input
-                value={employeeCode}
-                onChange={(e) => setEmployeeCode(e.target.value)}
+                {...addUserForm.register('employeeCode')}
                 placeholder="EMP-006"
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
+              {addUserForm.formState.errors.employeeCode && (
+                <p className="mt-1 text-[11px] text-red-600">
+                  {addUserForm.formState.errors.employeeCode.message}
+                </p>
+              )}
             </div>
             <div>
               <label className="text-xs font-medium text-slate-700">Full Name</label>
               <input
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
+                {...addUserForm.register('fullName')}
                 placeholder="e.g., Rohan Verma"
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
+              {addUserForm.formState.errors.fullName && (
+                <p className="mt-1 text-[11px] text-red-600">
+                  {addUserForm.formState.errors.fullName.message}
+                </p>
+              )}
             </div>
           </div>
 
@@ -968,20 +988,26 @@ export function AdminPortalPage() {
               <label className="text-xs font-medium text-slate-700">Work Email</label>
               <input
                 type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                {...addUserForm.register('email')}
                 placeholder="rohan@andortech.com"
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
+              {addUserForm.formState.errors.email && (
+                <p className="mt-1 text-[11px] text-red-600">{addUserForm.formState.errors.email.message}</p>
+              )}
             </div>
             <div>
               <label className="text-xs font-medium text-slate-700">Designation</label>
               <input
-                value={designation}
-                onChange={(e) => setDesignation(e.target.value)}
+                {...addUserForm.register('designation')}
                 placeholder="QA Engineer"
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
+              {addUserForm.formState.errors.designation && (
+                <p className="mt-1 text-[11px] text-red-600">
+                  {addUserForm.formState.errors.designation.message}
+                </p>
+              )}
             </div>
           </div>
 
@@ -989,15 +1015,17 @@ export function AdminPortalPage() {
             <div>
               <label className="text-xs font-medium text-slate-700">Role</label>
               <select
-                value={role}
-                onChange={(e) => {
-                  const nextRole = e.target.value as UserRole;
-                  setRole(nextRole);
-                  if (nextRole === 'Employee' && !l1ManagerId) {
-                    const fallbackMgr = managerCandidates.find((m) => m.role === 'Manager') ?? managerCandidates[0];
-                    if (fallbackMgr) setL1ManagerId(fallbackMgr.id);
-                  }
-                }}
+                {...addUserForm.register('role', {
+                  onChange: (event) => {
+                    const nextRole = event.target.value as UserRole;
+                    if (nextRole === 'Employee' && !addUserForm.getValues('l1ManagerId')) {
+                      const fallbackMgr =
+                        managerCandidates.find((m) => m.role === 'Manager') ?? managerCandidates[0];
+                      if (fallbackMgr)
+                        addUserForm.setValue('l1ManagerId', fallbackMgr.id, { shouldValidate: true });
+                    }
+                  },
+                })}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
                 <option value="Employee">Employee</option>
@@ -1008,8 +1036,7 @@ export function AdminPortalPage() {
             <div>
               <label className="text-xs font-medium text-slate-700">Department</label>
               <select
-                value={departmentId}
-                onChange={(e) => setDepartmentId(e.target.value)}
+                {...addUserForm.register('departmentId')}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
                 {departments.map((d) => (
@@ -1018,17 +1045,21 @@ export function AdminPortalPage() {
                   </option>
                 ))}
               </select>
+              {addUserForm.formState.errors.departmentId && (
+                <p className="mt-1 text-[11px] text-red-600">
+                  {addUserForm.formState.errors.departmentId.message}
+                </p>
+              )}
             </div>
             <div>
               <label className="text-xs font-medium text-slate-700">
-                Reports To (Manager){role === 'Employee' ? ' *' : ''}
+                Reports To (Manager){watchedAddRole === 'Employee' ? ' *' : ''}
               </label>
               <select
-                value={l1ManagerId}
-                onChange={(e) => setL1ManagerId(e.target.value)}
+                {...addUserForm.register('l1ManagerId')}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
-                {role !== 'Employee' ? (
+                {watchedAddRole !== 'Employee' ? (
                   <option value="">None (Top Level)</option>
                 ) : (
                   <option value="" disabled>
@@ -1041,11 +1072,16 @@ export function AdminPortalPage() {
                   </option>
                 ))}
               </select>
+              {addUserForm.formState.errors.l1ManagerId && (
+                <p className="mt-1 text-[11px] text-red-600">
+                  {addUserForm.formState.errors.l1ManagerId.message}
+                </p>
+              )}
             </div>
           </div>
 
           <p className="text-[11px] text-slate-500">
-            {role === 'Employee'
+            {watchedAddRole === 'Employee'
               ? 'Required: Every Employee must be assigned to a Manager. Employees cannot view Manager or peer data.'
               : 'Optional: A Manager can report to another Manager (superior sees subtree only; peer managers stay isolated).'}
           </p>
@@ -1061,23 +1097,14 @@ export function AdminPortalPage() {
               Cancel
             </button>
             <button
-              type="button"
-              disabled={
-                !employeeCode.trim() ||
-                !fullName.trim() ||
-                !email.trim() ||
-                !designation.trim() ||
-                !departmentId ||
-                (role === 'Employee' && !l1ManagerId) ||
-                createUserMutation.isPending
-              }
-              onClick={() => createUserMutation.mutate()}
+              type="submit"
+              disabled={!addUserForm.formState.isValid || createUserMutation.isPending}
               className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:bg-slate-300"
             >
               Create User
             </button>
           </div>
-        </div>
+        </form>
       </Modal>
 
       {/* Edit User Role / Manager Modal */}
@@ -1087,23 +1114,34 @@ export function AdminPortalPage() {
         title={`Edit User — ${editTarget?.fullName ?? ''}`}
         description="Assign role (Admin / Manager / Employee) and reporting manager (supports manager-under-manager chains)."
       >
-        <div className="space-y-3">
+        <form
+          onSubmit={editUserForm.handleSubmit((values) => updateUserMutation.mutate(values))}
+          className="space-y-3"
+        >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="text-xs font-medium text-slate-700">Full Name</label>
               <input
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
+                {...editUserForm.register('fullName')}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
+              {editUserForm.formState.errors.fullName && (
+                <p className="mt-1 text-[11px] text-red-600">
+                  {editUserForm.formState.errors.fullName.message}
+                </p>
+              )}
             </div>
             <div>
               <label className="text-xs font-medium text-slate-700">Designation</label>
               <input
-                value={designation}
-                onChange={(e) => setDesignation(e.target.value)}
+                {...editUserForm.register('designation')}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
+              {editUserForm.formState.errors.designation && (
+                <p className="mt-1 text-[11px] text-red-600">
+                  {editUserForm.formState.errors.designation.message}
+                </p>
+              )}
             </div>
           </div>
 
@@ -1111,15 +1149,17 @@ export function AdminPortalPage() {
             <div>
               <label className="text-xs font-medium text-slate-700">Role</label>
               <select
-                value={role}
-                onChange={(e) => {
-                  const nextRole = e.target.value as UserRole;
-                  setRole(nextRole);
-                  if (nextRole === 'Employee' && !l1ManagerId) {
-                    const fallbackMgr = managerCandidates.find((m) => m.role === 'Manager') ?? managerCandidates[0];
-                    if (fallbackMgr) setL1ManagerId(fallbackMgr.id);
-                  }
-                }}
+                {...editUserForm.register('role', {
+                  onChange: (event) => {
+                    const nextRole = event.target.value as UserRole;
+                    if (nextRole === 'Employee' && !editUserForm.getValues('l1ManagerId')) {
+                      const fallbackMgr =
+                        managerCandidates.find((m) => m.role === 'Manager') ?? managerCandidates[0];
+                      if (fallbackMgr)
+                        editUserForm.setValue('l1ManagerId', fallbackMgr.id, { shouldValidate: true });
+                    }
+                  },
+                })}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
                 <option value="Employee">Employee</option>
@@ -1130,8 +1170,7 @@ export function AdminPortalPage() {
             <div>
               <label className="text-xs font-medium text-slate-700">Department</label>
               <select
-                value={departmentId}
-                onChange={(e) => setDepartmentId(e.target.value)}
+                {...editUserForm.register('departmentId')}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
                 {departments.map((d) => (
@@ -1143,14 +1182,13 @@ export function AdminPortalPage() {
             </div>
             <div>
               <label className="text-xs font-medium text-slate-700">
-                Reports To (L1 Manager){role === 'Employee' ? ' *' : ''}
+                Reports To (L1 Manager){watchedEditRole === 'Employee' ? ' *' : ''}
               </label>
               <select
-                value={l1ManagerId}
-                onChange={(e) => setL1ManagerId(e.target.value)}
+                {...editUserForm.register('l1ManagerId')}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
-                {role !== 'Employee' ? (
+                {watchedEditRole !== 'Employee' ? (
                   <option value="">None (Top Level)</option>
                 ) : (
                   <option value="" disabled>
@@ -1163,11 +1201,16 @@ export function AdminPortalPage() {
                   </option>
                 ))}
               </select>
+              {editUserForm.formState.errors.l1ManagerId && (
+                <p className="mt-1 text-[11px] text-red-600">
+                  {editUserForm.formState.errors.l1ManagerId.message}
+                </p>
+              )}
             </div>
           </div>
 
           <p className="text-[11px] text-slate-500">
-            {role === 'Employee'
+            {watchedEditRole === 'Employee'
               ? 'Required: Every Employee must have a Manager.'
               : 'Optional: Superior Managers see their reporting chain; peer Managers cannot view each other.'}
           </p>
@@ -1175,8 +1218,7 @@ export function AdminPortalPage() {
           <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
             <input
               type="checkbox"
-              checked={isActive}
-              onChange={(e) => setIsActive(e.target.checked)}
+              {...editUserForm.register('isActive')}
               className="rounded border-slate-300"
             />
             Active in directory &amp; user switcher
@@ -1193,20 +1235,14 @@ export function AdminPortalPage() {
               Cancel
             </button>
             <button
-              type="button"
-              disabled={
-                !fullName.trim() ||
-                !designation.trim() ||
-                (role === 'Employee' && !l1ManagerId) ||
-                updateUserMutation.isPending
-              }
-              onClick={() => updateUserMutation.mutate()}
+              type="submit"
+              disabled={!editUserForm.formState.isValid || updateUserMutation.isPending}
               className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:bg-slate-300"
             >
               Save Changes
             </button>
           </div>
-        </div>
+        </form>
       </Modal>
 
       {/* Create Cycle Modal */}
@@ -1216,42 +1252,59 @@ export function AdminPortalPage() {
         title="Create Appraisal Cycle"
         description="Creates a Draft cycle. Activate it when ready to freeze reporting snapshots."
       >
-        <div className="space-y-3">
+        <form
+          onSubmit={cycleForm.handleSubmit((values) => createCycleMutation.mutate(values))}
+          className="space-y-3"
+        >
           <div>
             <label className="text-xs font-medium text-slate-700">Cycle Name</label>
             <input
-              value={cycleName}
-              onChange={(e) => setCycleName(e.target.value)}
+              {...cycleForm.register('name')}
               placeholder="e.g., FY 2026-27 Mid-Year Review"
               className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
             />
+            {cycleForm.formState.errors.name && (
+              <p className="mt-1 text-[11px] text-red-600">{cycleForm.formState.errors.name.message}</p>
+            )}
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label className="text-xs font-medium text-slate-700">Fiscal Year</label>
               <input
-                value={fiscalYear}
-                onChange={(e) => setFiscalYear(e.target.value)}
+                {...cycleForm.register('fiscalYear')}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
+              {cycleForm.formState.errors.fiscalYear && (
+                <p className="mt-1 text-[11px] text-red-600">
+                  {cycleForm.formState.errors.fiscalYear.message}
+                </p>
+              )}
             </div>
             <div>
               <label className="text-xs font-medium text-slate-700">Start Date</label>
               <input
                 type="date"
-                value={start}
-                onChange={(e) => setStart(e.target.value)}
+                {...cycleForm.register('goalSettingStart')}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
+              {cycleForm.formState.errors.goalSettingStart && (
+                <p className="mt-1 text-[11px] text-red-600">
+                  {cycleForm.formState.errors.goalSettingStart.message}
+                </p>
+              )}
             </div>
             <div>
               <label className="text-xs font-medium text-slate-700">End Date</label>
               <input
                 type="date"
-                value={end}
-                onChange={(e) => setEnd(e.target.value)}
+                {...cycleForm.register('goalSettingEnd')}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
+              {cycleForm.formState.errors.goalSettingEnd && (
+                <p className="mt-1 text-[11px] text-red-600">
+                  {cycleForm.formState.errors.goalSettingEnd.message}
+                </p>
+              )}
             </div>
           </div>
           {errorMsg && <p className="text-xs text-red-600">{errorMsg}</p>}
@@ -1264,15 +1317,14 @@ export function AdminPortalPage() {
               Cancel
             </button>
             <button
-              type="button"
-              disabled={!cycleName.trim() || createCycleMutation.isPending}
-              onClick={() => createCycleMutation.mutate()}
+              type="submit"
+              disabled={!cycleForm.formState.isValid || createCycleMutation.isPending}
               className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:bg-slate-300"
             >
               Create Draft Cycle
             </button>
           </div>
-        </div>
+        </form>
       </Modal>
 
       {/* Unlock Goals Audit Modal */}
@@ -1282,14 +1334,25 @@ export function AdminPortalPage() {
         title={`Unlock Goals for ${unlockTarget?.fullName ?? ''}`}
         description="Unlocking an Approved/Locked plan requires an audit reason (minimum 5 characters)."
       >
-        <div className="space-y-3">
-          <textarea
-            rows={3}
-            value={unlockReason}
-            onChange={(e) => setUnlockReason(e.target.value)}
-            placeholder="e.g., Role transition / Q2 OKR realignment approved by Director"
-            className="w-full rounded-lg border border-slate-200 p-3 text-sm"
-          />
+        <form
+          onSubmit={unlockForm.handleSubmit((values) => {
+            if (unlockTarget) {
+              unlockMutation.mutate({ empId: unlockTarget.employeeId, reason: values.reason.trim() });
+            }
+          })}
+          className="space-y-3"
+        >
+          <div>
+            <textarea
+              rows={3}
+              {...unlockForm.register('reason')}
+              placeholder="e.g., Role transition / Q2 OKR realignment approved by Director"
+              className="w-full rounded-lg border border-slate-200 p-3 text-sm"
+            />
+            {unlockForm.formState.errors.reason && (
+              <p className="mt-1 text-[11px] text-red-600">{unlockForm.formState.errors.reason.message}</p>
+            )}
+          </div>
           {errorMsg && <p className="text-xs text-red-600">{errorMsg}</p>}
           <div className="flex justify-end gap-2">
             <button
@@ -1300,15 +1363,14 @@ export function AdminPortalPage() {
               Cancel
             </button>
             <button
-              type="button"
-              disabled={unlockReason.trim().length < 5 || unlockMutation.isPending}
-              onClick={() => unlockMutation.mutate({ empId: unlockTarget!.employeeId, reason: unlockReason.trim() })}
+              type="submit"
+              disabled={!unlockForm.formState.isValid || unlockMutation.isPending}
               className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:bg-slate-300"
             >
               Confirm Unlock &amp; Log Audit
             </button>
           </div>
-        </div>
+        </form>
       </Modal>
     </div>
   );

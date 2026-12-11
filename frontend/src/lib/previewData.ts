@@ -263,9 +263,33 @@ export const PREVIEW_ANALYTICS: GoalsAnalyticsSummary = {
     { status: 'Locked', count: 48 },
   ],
   departmentProgress: [
-    { departmentName: 'Engineering', total: 96, submittedOrApproved: 94, approvedOrLocked: 92, completionPct: 95.8 },
-    { departmentName: 'Product', total: 30, submittedOrApproved: 28, approvedOrLocked: 27, completionPct: 90.0 },
-    { departmentName: 'QA & DevOps', total: 42, submittedOrApproved: 39, approvedOrLocked: 37, completionPct: 88.1 },
-    { departmentName: 'People Ops', total: 32, submittedOrApproved: 31, approvedOrLocked: 30, completionPct: 93.8 },
+    {
+      departmentName: 'Engineering',
+      total: 96,
+      submittedOrApproved: 94,
+      approvedOrLocked: 92,
+      completionPct: 95.8,
+    },
+    {
+      departmentName: 'Product',
+      total: 30,
+      submittedOrApproved: 28,
+      approvedOrLocked: 27,
+      completionPct: 90.0,
+    },
+    {
+      departmentName: 'QA & DevOps',
+      total: 42,
+      submittedOrApproved: 39,
+      approvedOrLocked: 37,
+      completionPct: 88.1,
+    },
+    {
+      departmentName: 'People Ops',
+      total: 32,
+      submittedOrApproved: 31,
+      approvedOrLocked: 30,
+      completionPct: 93.8,
+    },
   ],
 };

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, FileText, Link2, Save, Send } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -83,16 +83,18 @@ export function SelfReviewPage() {
     queryFn: () => api.getCompetencyFrameworks(currentUser?.departmentId, currentUser?.role),
     enabled: Boolean(currentUser && !isPreviewMode),
   });
-  const [kras, setKras] = useState<KraDraft[]>(INITIAL_KRAS);
-  const [comps, setComps] = useState<CompDraft[]>(INITIAL_COMPS);
+  const [previewKras, setPreviewKras] = useState<KraDraft[]>(INITIAL_KRAS);
+  const [previewComps, setPreviewComps] = useState<CompDraft[]>(INITIAL_COMPS);
+  const [kraEdits, setKraEdits] = useState<Record<string, KraDraft[]>>({});
+  const [compEdits, setCompEdits] = useState<Record<string, CompDraft[]>>({});
   const [submitted, setSubmitted] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (isPreviewMode || !goalsQuery.data || !reviewQuery.data || !frameworksQuery.data) return;
+  const serverKras = useMemo<KraDraft[]>(() => {
+    if (isPreviewMode || !goalsQuery.data || !reviewQuery.data) return [];
     const selfRatings = new Map(reviewQuery.data.selfRatings.map((rating) => [rating.kraId, rating]));
-    setKras(goalsQuery.data.kras.map((kra, index) => {
+    return goalsQuery.data.kras.map((kra, index) => {
       const saved = selfRatings.get(kra.id ?? '');
       return {
         id: kra.id ?? `kra-${index}`,
@@ -103,30 +105,40 @@ export function SelfReviewPage() {
         summary: saved?.achievementSummary ?? '',
         evidence: saved?.evidenceLinks ? saved.evidenceLinks.split('\n').filter(Boolean) : [],
       };
-    }));
+    });
+  }, [goalsQuery.data, isPreviewMode, reviewQuery.data]);
+
+  const serverComps = useMemo<CompDraft[]>(() => {
+    if (isPreviewMode || !reviewQuery.data || !frameworksQuery.data) return [];
     const selfCompetencies = new Map(
       reviewQuery.data.competencyRatings
         .filter((rating) => rating.level === 'Self')
-        .map((rating) => [rating.competencyItemId, rating.score])
+        .map((rating) => [rating.competencyItemId, rating.score]),
     );
-    setComps(frameworksQuery.data.flatMap((framework) => framework.items).map((item) => ({
-      id: item.id,
-      name: item.name,
-      rating: selfCompetencies.get(item.id) ?? 3,
-    })));
-    setSubmitted(reviewQuery.data.status !== 'NotStarted' && reviewQuery.data.status !== 'SelfDraft');
-  }, [frameworksQuery.data, goalsQuery.data, isPreviewMode, reviewQuery.data]);
+    return frameworksQuery.data
+      .flatMap((framework) => framework.items)
+      .map((item) => ({
+        id: item.id,
+        name: item.name,
+        rating: selfCompetencies.get(item.id) ?? 3,
+      }));
+  }, [frameworksQuery.data, isPreviewMode, reviewQuery.data]);
+
+  const draftContextKey = `${cycleId}:${currentUser?.id ?? 'preview'}:${reviewQuery.dataUpdatedAt}`;
+  const kras = isPreviewMode ? previewKras : (kraEdits[draftContextKey] ?? serverKras);
+  const comps = isPreviewMode ? previewComps : (compEdits[draftContextKey] ?? serverComps);
 
   const saveMutation = useMutation({
-    mutationFn: () => api.saveMySelfAppraisal(cycleId, {
-      ratings: kras.map((kra) => ({
-        kraId: kra.id,
-        achievementSummary: kra.summary,
-        evidenceLinks: kra.evidence.join('\n'),
-        score: kra.rating,
-      })),
-      competencyRatings: comps.map((comp) => ({ competencyItemId: comp.id, score: comp.rating })),
-    }),
+    mutationFn: () =>
+      api.saveMySelfAppraisal(cycleId, {
+        ratings: kras.map((kra) => ({
+          kraId: kra.id,
+          achievementSummary: kra.summary,
+          evidenceLinks: kra.evidence.join('\n'),
+          score: kra.rating,
+        })),
+        competencyRatings: comps.map((comp) => ({ competencyItemId: comp.id, score: comp.rating })),
+      }),
     onSuccess: async () => {
       setSaveError(null);
       await queryClient.invalidateQueries({ queryKey: ['my-appraisal-review', cycleId] });
@@ -140,10 +152,14 @@ export function SelfReviewPage() {
       setConfirmOpen(false);
       await queryClient.invalidateQueries({ queryKey: ['my-appraisal-review', cycleId] });
     },
-    onError: (error) => setSaveError(error instanceof Error ? error.message : 'Unable to submit self-review.'),
+    onError: (error) =>
+      setSaveError(error instanceof Error ? error.message : 'Unable to submit self-review.'),
   });
-  const isSubmitted = isPreviewMode ? submitted : reviewQuery.data?.status !== 'NotStarted' &&
-    reviewQuery.data?.status !== 'SelfDraft' && Boolean(reviewQuery.data);
+  const isSubmitted = isPreviewMode
+    ? submitted
+    : reviewQuery.data?.status !== 'NotStarted' &&
+      reviewQuery.data?.status !== 'SelfDraft' &&
+      Boolean(reviewQuery.data);
 
   const weightedScore = useMemo(() => {
     const kraAvg = kras.reduce((acc, k) => acc + k.rating * (k.weightage / 100), 0);
@@ -156,17 +172,35 @@ export function SelfReviewPage() {
 
   const compAvg = useMemo(
     () => (comps.length ? comps.reduce((acc, c) => acc + c.rating, 0) / comps.length : 0).toFixed(2),
-    [comps]
+    [comps],
   );
 
   const updateKra = (id: string, patch: Partial<KraDraft>) => {
     if (isSubmitted) return;
-    setKras((prev) => prev.map((k) => (k.id === id ? { ...k, ...patch } : k)));
+    if (isPreviewMode) {
+      setPreviewKras((prev) => prev.map((k) => (k.id === id ? { ...k, ...patch } : k)));
+      return;
+    }
+    setKraEdits((prev) => ({
+      ...prev,
+      [draftContextKey]: (prev[draftContextKey] ?? serverKras).map((k) =>
+        k.id === id ? { ...k, ...patch } : k,
+      ),
+    }));
   };
 
   const updateComp = (id: string, rating: number) => {
     if (isSubmitted) return;
-    setComps((prev) => prev.map((c) => (c.id === id ? { ...c, rating } : c)));
+    if (isPreviewMode) {
+      setPreviewComps((prev) => prev.map((c) => (c.id === id ? { ...c, rating } : c)));
+      return;
+    }
+    setCompEdits((prev) => ({
+      ...prev,
+      [draftContextKey]: (prev[draftContextKey] ?? serverComps).map((c) =>
+        c.id === id ? { ...c, rating } : c,
+      ),
+    }));
   };
 
   if (!isPreviewMode && (goalsQuery.isLoading || reviewQuery.isLoading || frameworksQuery.isLoading)) {
@@ -183,8 +217,12 @@ export function SelfReviewPage() {
 
   if (!isPreviewMode && (!goalsQuery.data?.id || !['Approved', 'Locked'].includes(goalsQuery.data.status))) {
     return (
-      <div role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-        Self-review opens after your goal plan is approved. Contact your manager if you believe this is incorrect.
+      <div
+        role="status"
+        className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+      >
+        Self-review opens after your goal plan is approved. Contact your manager if you believe this is
+        incorrect.
       </div>
     );
   }
@@ -195,7 +233,8 @@ export function SelfReviewPage() {
         <div>
           <h1 className="font-display text-2xl font-bold text-[#09090B]">Self-Review</h1>
           <p className="text-sm text-[#52525B]">
-            {currentUser?.fullName ?? 'Aarav Mehta'} · {activeCycle?.fiscalYear ?? 'FY 2026-27'} · Approved KRAs locked as baseline targets
+            {currentUser?.fullName ?? 'Aarav Mehta'} · {activeCycle?.fiscalYear ?? 'FY 2026-27'} · Approved
+            KRAs locked as baseline targets
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -227,21 +266,34 @@ export function SelfReviewPage() {
           <CardContent className="grid gap-3 md:grid-cols-2 text-xs">
             <div className="rounded-xl border border-emerald-200 bg-white p-3">
               <div className="font-semibold text-zinc-900">Strengths Highlighted</div>
-              <p className="mt-1 text-zinc-700">{reviewQuery.data.l2Strengths || reviewQuery.data.l1Strengths || 'Confirmed during cycle calibration.'}</p>
+              <p className="mt-1 text-zinc-700">
+                {reviewQuery.data.l2Strengths ||
+                  reviewQuery.data.l1Strengths ||
+                  'Confirmed during cycle calibration.'}
+              </p>
             </div>
             <div className="rounded-xl border border-emerald-200 bg-white p-3">
               <div className="font-semibold text-zinc-900">Growth Focus Areas</div>
-              <p className="mt-1 text-zinc-700">{reviewQuery.data.l2GrowthAreas || reviewQuery.data.l1GrowthAreas || 'Discussed in manager review.'}</p>
+              <p className="mt-1 text-zinc-700">
+                {reviewQuery.data.l2GrowthAreas ||
+                  reviewQuery.data.l1GrowthAreas ||
+                  'Discussed in manager review.'}
+              </p>
             </div>
           </CardContent>
         </Card>
       )}
 
-      {!isPreviewMode && (reviewQuery.data?.status === 'L1Submitted' || reviewQuery.data?.status === 'L2Submitted') && (
-        <div role="status" className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-medium text-indigo-900">
-          Manager evaluations are underway. Uncalibrated L1/L2 scores and feedback stay sealed until HR finalizes cycle calibration.
-        </div>
-      )}
+      {!isPreviewMode &&
+        (reviewQuery.data?.status === 'L1Submitted' || reviewQuery.data?.status === 'L2Submitted') && (
+          <div
+            role="status"
+            className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-medium text-indigo-900"
+          >
+            Manager evaluations are underway. Uncalibrated L1/L2 scores and feedback stay sealed until HR
+            finalizes cycle calibration.
+          </div>
+        )}
 
       {/* Top Weighted Score Summary Card */}
       <Card>
@@ -271,7 +323,11 @@ export function SelfReviewPage() {
               <span>{saveMutation.isPending ? 'Saving…' : 'Save Draft'}</span>
             </Button>
           )}
-          <Button disabled={isSubmitted || submitMutation.isPending} onClick={() => setConfirmOpen(true)} className="w-full sm:w-auto">
+          <Button
+            disabled={isSubmitted || submitMutation.isPending}
+            onClick={() => setConfirmOpen(true)}
+            className="w-full sm:w-auto"
+          >
             {isSubmitted ? <CheckCircle2 className="h-4 w-4" /> : <Send className="h-4 w-4" />}
             <span>{isSubmitted ? 'Self-Review Submitted' : 'Submit Self-Review'}</span>
           </Button>
@@ -279,7 +335,10 @@ export function SelfReviewPage() {
       </Card>
 
       {saveError && (
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800"
+        >
           {saveError}
         </div>
       )}
@@ -300,7 +359,9 @@ export function SelfReviewPage() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <div>
-                  <div className="mb-2 text-xs font-semibold text-[#52525B]">Self-Rating (1 = Developing, 5 = Role Model)</div>
+                  <div className="mb-2 text-xs font-semibold text-[#52525B]">
+                    Self-Rating (1 = Developing, 5 = Role Model)
+                  </div>
                   <div className="grid grid-cols-5 gap-2">
                     {[1, 2, 3, 4, 5].map((score) => (
                       <button
@@ -321,7 +382,10 @@ export function SelfReviewPage() {
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-[#52525B]" htmlFor={`summary-${kra.id}`}>
+                  <label
+                    className="mb-1.5 block text-xs font-semibold text-[#52525B]"
+                    htmlFor={`summary-${kra.id}`}
+                  >
                     Achievement Summary &amp; Measurable Impact
                   </label>
                   <textarea
@@ -347,9 +411,14 @@ export function SelfReviewPage() {
                       <textarea
                         rows={2}
                         value={kra.evidence.join('\n')}
-                        onChange={(event) => updateKra(kra.id, {
-                          evidence: event.target.value.split('\n').map((value) => value.trim()).filter(Boolean),
-                        })}
+                        onChange={(event) =>
+                          updateKra(kra.id, {
+                            evidence: event.target.value
+                              .split('\n')
+                              .map((value) => value.trim())
+                              .filter(Boolean),
+                          })
+                        }
                         className="mt-1 w-full rounded-xl border border-[#E4E4E7] bg-white p-2.5 text-xs font-normal text-[#09090B]"
                       />
                     </label>
@@ -373,7 +442,9 @@ export function SelfReviewPage() {
                 <CardTitle>Competency Summary</CardTitle>
                 <Badge tone="cobalt">{compAvg} / 5.00 avg</Badge>
               </div>
-              <CardDescription>{comps.length} of {comps.length} Core Competencies Assessed</CardDescription>
+              <CardDescription>
+                {comps.length} of {comps.length} Core Competencies Assessed
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {comps.map((comp) => (

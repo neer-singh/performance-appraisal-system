@@ -28,7 +28,9 @@ export function TeamGoalsPage() {
   const [changesModalOpen, setChangesModalOpen] = useState(false);
   const [comment, setComment] = useState('');
   const [reviewError, setReviewError] = useState<string | null>(null);
-  const [previewDecisionMap, setPreviewDecisionMap] = useState<Record<string, 'Approved' | 'ChangesRequested'>>({});
+  const [previewDecisionMap, setPreviewDecisionMap] = useState<
+    Record<string, 'Approved' | 'ChangesRequested'>
+  >({});
 
   const teamQuery = useQuery({
     queryKey: ['team-goals', cycleId, currentUser?.id],
@@ -124,9 +126,7 @@ export function TeamGoalsPage() {
               {info.getValue()}
             </span>
             {info.row.original.l1ManagerName && (
-              <div className="mt-0.5 text-[11px] text-slate-400">
-                L1: {info.row.original.l1ManagerName}
-              </div>
+              <div className="mt-0.5 text-[11px] text-slate-400">L1: {info.row.original.l1ManagerName}</div>
             )}
           </div>
         ),
@@ -161,7 +161,7 @@ export function TeamGoalsPage() {
         ),
       }),
     ],
-    []
+    [],
   );
 
   const table = useReactTable({
@@ -194,11 +194,15 @@ export function TeamGoalsPage() {
         </div>
         <div className="rounded-xl border border-blue-200 bg-blue-50/40 p-4">
           <div className="text-xs font-medium text-blue-700">Pending Review</div>
-          <div className="mt-1 text-2xl font-semibold text-blue-700 tabular-nums">{summary.pendingReview}</div>
+          <div className="mt-1 text-2xl font-semibold text-blue-700 tabular-nums">
+            {summary.pendingReview}
+          </div>
         </div>
         <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-4">
           <div className="text-xs font-medium text-amber-700">Changes Requested</div>
-          <div className="mt-1 text-2xl font-semibold text-amber-700 tabular-nums">{summary.changesRequested}</div>
+          <div className="mt-1 text-2xl font-semibold text-amber-700 tabular-nums">
+            {summary.changesRequested}
+          </div>
         </div>
         <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
           <div className="text-xs font-medium text-emerald-700">Approved / Locked</div>
@@ -349,7 +353,10 @@ export function TeamGoalsPage() {
               </div>
 
               {reviewError && (
-                <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                <div
+                  role="alert"
+                  className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700"
+                >
                   {reviewError}
                 </div>
               )}
@@ -365,7 +372,9 @@ export function TeamGoalsPage() {
                           <div className="text-sm font-semibold text-[#09090B]">
                             {idx + 1}. {kra.title}
                           </div>
-                          {kra.description && <p className="mt-1 text-xs text-[#52525B]">{kra.description}</p>}
+                          {kra.description && (
+                            <p className="mt-1 text-xs text-[#52525B]">{kra.description}</p>
+                          )}
                         </div>
                         <span className="shrink-0 rounded-md bg-[#F4F5F7] px-2 py-0.5 font-mono text-xs font-semibold tabular-nums">
                           {kra.weightage.toFixed(2)}%

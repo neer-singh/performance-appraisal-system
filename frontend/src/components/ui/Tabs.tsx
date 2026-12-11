@@ -21,7 +21,7 @@ export function SegmentedTabs<T extends string>({
       role="tablist"
       className={cn(
         'inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-[#E4E4E7] bg-[#ECEEF2] p-1',
-        className
+        className,
       )}
     >
       {options.map((opt) => {
@@ -37,7 +37,7 @@ export function SegmentedTabs<T extends string>({
               'min-h-[34px] whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-all',
               active
                 ? 'bg-white text-[#09090B] shadow-[0_2px_6px_rgba(15,23,42,0.08)]'
-                : 'text-[#52525B] hover:text-[#09090B]'
+                : 'text-[#52525B] hover:text-[#09090B]',
             )}
           >
             {opt.label}

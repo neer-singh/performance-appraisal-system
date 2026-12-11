@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, setApiDevUserId } from '../lib/api';
 import { PREVIEW_CYCLES, PREVIEW_USERS } from '../lib/previewData';
@@ -35,38 +35,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   });
 
   const isPreviewMode = usersQuery.isError;
-  const effectiveUsers = isPreviewMode ? PREVIEW_USERS : usersQuery.data ?? [];
+  const effectiveUsers = useMemo(
+    () => (isPreviewMode ? PREVIEW_USERS : (usersQuery.data ?? [])),
+    [isPreviewMode, usersQuery.data],
+  );
 
-  useEffect(() => {
-    if (!effectiveUsers || effectiveUsers.length === 0) return;
-
-    const currentStillExists = selectedUserId && effectiveUsers.some((u) => u.id === selectedUserId);
-    if (!currentStillExists) {
-      const preferred =
-        effectiveUsers.find((u) => u.employeeCode === 'EMP-004') ??
-        effectiveUsers.find((u) => u.role === 'Employee') ??
-        effectiveUsers[0];
-      setApiDevUserId(preferred.id);
-      localStorage.setItem(USER_STORAGE_KEY, preferred.id);
-      setSelectedUserId(preferred.id);
+  const activeUserId = useMemo(() => {
+    if (selectedUserId && effectiveUsers.some((u) => u.id === selectedUserId)) {
+      return selectedUserId;
     }
+    if (effectiveUsers.length === 0) return selectedUserId;
+    const preferred =
+      effectiveUsers.find((u) => u.employeeCode === 'EMP-004') ??
+      effectiveUsers.find((u) => u.role === 'Employee') ??
+      effectiveUsers[0];
+    return preferred.id;
   }, [effectiveUsers, selectedUserId]);
 
+  useEffect(() => {
+    if (!activeUserId) return;
+    setApiDevUserId(activeUserId);
+    localStorage.setItem(USER_STORAGE_KEY, activeUserId);
+  }, [activeUserId]);
+
   const meQuery = useQuery({
-    queryKey: ['me', selectedUserId],
+    queryKey: ['me', activeUserId],
     queryFn: api.getMe,
-    enabled: Boolean(selectedUserId) && !isPreviewMode,
+    enabled: Boolean(activeUserId) && !isPreviewMode,
     retry: false,
   });
 
   const cyclesQuery = useQuery({
-    queryKey: ['cycles', selectedUserId],
+    queryKey: ['cycles', activeUserId],
     queryFn: api.getCycles,
-    enabled: Boolean(selectedUserId) && !isPreviewMode && !meQuery.isError,
+    enabled: Boolean(activeUserId) && !isPreviewMode && !meQuery.isError,
     retry: false,
   });
 
-  const cycles = isPreviewMode ? PREVIEW_CYCLES : cyclesQuery.data ?? [];
+  const cycles = isPreviewMode ? PREVIEW_CYCLES : (cyclesQuery.data ?? []);
   const activeCycle =
     cycles.find((c) => c.id === selectedCycleId) ??
     cycles.find((c) => c.status === 'Active') ??
@@ -74,8 +80,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     null;
 
   const currentUser = isPreviewMode
-    ? effectiveUsers.find((u) => u.id === selectedUserId) ?? effectiveUsers[0] ?? null
-    : meQuery.data ?? null;
+    ? (effectiveUsers.find((u) => u.id === activeUserId) ?? effectiveUsers[0] ?? null)
+    : (meQuery.data ?? null);
 
   const switchDevUser = (userId: string) => {
     setApiDevUserId(userId);
@@ -88,11 +94,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider
       value={{
         devUsers: effectiveUsers,
-        selectedUserId,
+        selectedUserId: activeUserId,
         currentUser,
         cycles,
         activeCycle,
-        isLoading: usersQuery.isLoading || (!isPreviewMode && Boolean(selectedUserId) && (meQuery.isLoading || cyclesQuery.isLoading)),
+        isLoading:
+          usersQuery.isLoading ||
+          (!isPreviewMode && Boolean(activeUserId) && (meQuery.isLoading || cyclesQuery.isLoading)),
         isPreviewMode,
         switchDevUser,
         selectCycleId: setSelectedCycleId,

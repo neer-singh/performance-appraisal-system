@@ -1,5 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import type { EChartsOption } from 'echarts';
 import { History, Lock, Plus, Unlock } from 'lucide-react';
 import { EChartBox } from '../components/charts/EChartBox';
@@ -118,7 +121,7 @@ function PreviewCalibrationPage() {
         },
       ],
     }),
-    [actualDistribution]
+    [actualDistribution],
   );
 
   const handleBandChange = (id: string, nextBand: number) => {
@@ -133,8 +136,8 @@ function PreviewCalibrationPage() {
               bandLabel: found?.label ?? r.bandLabel,
               status: 'Calibrated',
             }
-          : r
-      )
+          : r,
+      ),
     );
   };
 
@@ -217,10 +220,10 @@ function PreviewCalibrationPage() {
                       cell === 'Star'
                         ? 'border-red-200 bg-red-50/40'
                         : cell === 'High Impact'
-                        ? 'border-sky-200 bg-sky-50/40'
-                        : cell === 'Core'
-                        ? 'border-indigo-200 bg-indigo-50/40'
-                        : 'border-[#E4E4E7] bg-[#F4F5F7]/50'
+                          ? 'border-sky-200 bg-sky-50/40'
+                          : cell === 'Core'
+                            ? 'border-indigo-200 bg-indigo-50/40'
+                            : 'border-[#E4E4E7] bg-[#F4F5F7]/50'
                     }`}
                   >
                     <div className="text-[10px] font-semibold text-[#52525B]">{cell}</div>
@@ -229,7 +232,11 @@ function PreviewCalibrationPage() {
                         <span
                           key={m.id}
                           className={`inline-block rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-white ${
-                            cell === 'Star' ? 'bg-[#E9292D]' : cell === 'High Impact' ? 'bg-sky-700' : 'bg-[#4338CA]'
+                            cell === 'Star'
+                              ? 'bg-[#E9292D]'
+                              : cell === 'High Impact'
+                                ? 'bg-sky-700'
+                                : 'bg-[#4338CA]'
                           }`}
                         >
                           {m.name}
@@ -250,7 +257,9 @@ function PreviewCalibrationPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <CardTitle>Roster Calibration &amp; Moderation</CardTitle>
-              <CardDescription>Manual overrides record audit reason on final calibration lock.</CardDescription>
+              <CardDescription>
+                Manual overrides record audit reason on final calibration lock.
+              </CardDescription>
             </div>
             <Badge tone={locked ? 'emerald' : 'amber'}>{locked ? 'Locked' : 'Moderation Open'}</Badge>
           </div>
@@ -265,7 +274,11 @@ function PreviewCalibrationPage() {
                   <div className="text-sm font-bold text-[#09090B]">{r.name}</div>
                   <div className="text-xs text-[#52525B]">{r.title}</div>
                 </div>
-                <Badge tone={r.status === 'Lock Ready' ? 'emerald' : r.status === 'Calibrated' ? 'cobalt' : 'amber'}>
+                <Badge
+                  tone={
+                    r.status === 'Lock Ready' ? 'emerald' : r.status === 'Calibrated' ? 'cobalt' : 'amber'
+                  }
+                >
                   {r.status}
                 </Badge>
               </div>
@@ -308,7 +321,9 @@ function PreviewCalibrationPage() {
                     <div className="font-semibold text-[#09090B]">{r.name}</div>
                     <div className="text-xs text-[#52525B]">{r.title}</div>
                   </td>
-                  <td className="px-5 py-3.5 font-mono text-sm font-semibold tabular-nums">{r.l1Score.toFixed(1)}</td>
+                  <td className="px-5 py-3.5 font-mono text-sm font-semibold tabular-nums">
+                    {r.l1Score.toFixed(1)}
+                  </td>
                   <td className="px-5 py-3.5">
                     <select
                       aria-label={`Calibrated rating for ${r.name}`}
@@ -326,7 +341,11 @@ function PreviewCalibrationPage() {
                   </td>
                   <td className="px-5 py-3.5 text-xs font-semibold text-[#52525B]">{r.nineBox}</td>
                   <td className="px-5 py-3.5 text-right">
-                    <Badge tone={r.status === 'Lock Ready' ? 'emerald' : r.status === 'Calibrated' ? 'cobalt' : 'amber'}>
+                    <Badge
+                      tone={
+                        r.status === 'Lock Ready' ? 'emerald' : r.status === 'Calibrated' ? 'cobalt' : 'amber'
+                      }
+                    >
                       {r.status}
                     </Badge>
                   </td>
@@ -340,22 +359,33 @@ function PreviewCalibrationPage() {
   );
 }
 
+const sessionFormSchema = z.object({
+  name: z.string().trim().min(2, 'Session name must be at least 2 characters').max(160),
+});
+type SessionFormValues = z.infer<typeof sessionFormSchema>;
+
 function LiveCalibrationPage() {
   const { currentUser, activeCycle, selectedUserId } = useAuth();
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
   const canAccessCalibration = currentUser?.role === 'Manager' || currentUser?.role === 'Admin';
   const storageKey = `pas_calibration_session_${cycleId}`;
-  const [sessionId, setSessionId] = useState(() => localStorage.getItem(storageKey) ?? '');
+  const [selectedSessionByCycle, setSelectedSessionByCycle] = useState<Record<string, string>>({});
   const [newSessionOpen, setNewSessionOpen] = useState(false);
-  const [newSessionName, setNewSessionName] = useState('');
+  const {
+    register: registerSession,
+    handleSubmit: handleSessionSubmit,
+    reset: resetSessionForm,
+    formState: { errors: sessionErrors, isValid: isSessionValid },
+  } = useForm<SessionFormValues>({
+    resolver: zodResolver(sessionFormSchema),
+    mode: 'onChange',
+    defaultValues: { name: '' },
+  });
   const [auditTarget, setAuditTarget] = useState<{ employeeId: string; name: string } | null>(null);
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [performances, setPerformances] = useState<Record<string, number>>({});
   const [potentials, setPotentials] = useState<Record<string, number>>({});
-  useEffect(() => {
-    setSessionId(localStorage.getItem(storageKey) ?? '');
-  }, [storageKey]);
   const teamQuery = useQuery({
     queryKey: ['team-goals', cycleId, selectedUserId],
     queryFn: () => api.getTeamGoals(cycleId),
@@ -366,14 +396,12 @@ function LiveCalibrationPage() {
     queryFn: () => api.getCalibrationSessions(cycleId),
     enabled: Boolean(cycleId && canAccessCalibration),
   });
-  useEffect(() => {
-    if (!sessionsQuery.data) return;
-    if (sessionsQuery.data.some((session) => session.id === sessionId)) return;
-    const availableSessionId = sessionsQuery.data[0]?.id ?? '';
-    setSessionId(availableSessionId);
-    if (availableSessionId) localStorage.setItem(storageKey, availableSessionId);
-    else localStorage.removeItem(storageKey);
-  }, [sessionsQuery.data, sessionId, storageKey]);
+  const candidateSessionId = selectedSessionByCycle[cycleId] ?? localStorage.getItem(storageKey) ?? '';
+  const sessionId = sessionsQuery.data
+    ? sessionsQuery.data.some((session) => session.id === candidateSessionId)
+      ? candidateSessionId
+      : (sessionsQuery.data[0]?.id ?? '')
+    : candidateSessionId;
   const reviewQueries = useQueries({
     queries: (teamQuery.data ?? []).map((person) => ({
       queryKey: ['appraisal-review', cycleId, person.employeeId, selectedUserId],
@@ -394,12 +422,15 @@ function LiveCalibrationPage() {
   });
   const createSessionMutation = useMutation({
     mutationFn: (sessionName?: string) =>
-      api.createCalibrationSession(cycleId, sessionName?.trim() || `${activeCycle?.fiscalYear ?? 'Appraisal'} Calibration`),
+      api.createCalibrationSession(
+        cycleId,
+        sessionName?.trim() || `${activeCycle?.fiscalYear ?? 'Appraisal'} Calibration`,
+      ),
     onSuccess: async (createdSessionId) => {
       localStorage.setItem(storageKey, createdSessionId);
-      setSessionId(createdSessionId);
+      setSelectedSessionByCycle((prev) => ({ ...prev, [cycleId]: createdSessionId }));
       setNewSessionOpen(false);
-      setNewSessionName('');
+      resetSessionForm({ name: '' });
       await queryClient.invalidateQueries({ queryKey: ['calibration-adjustments', cycleId] });
       await queryClient.invalidateQueries({ queryKey: ['calibration-sessions', cycleId] });
     },
@@ -418,9 +449,19 @@ function LiveCalibrationPage() {
     },
   });
 
-  if (!canAccessCalibration) return <div className="rounded-xl border border-zinc-200 bg-white p-5 text-sm text-zinc-600">Calibration is available to managers and HR only.</div>;
+  if (!canAccessCalibration)
+    return (
+      <div className="rounded-xl border border-zinc-200 bg-white p-5 text-sm text-zinc-600">
+        Calibration is available to managers and HR only.
+      </div>
+    );
   if (teamQuery.isLoading) return <div className="h-80 animate-pulse rounded-2xl bg-zinc-200/70" />;
-  if (teamQuery.isError) return <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Unable to load calibration roster.</div>;
+  if (teamQuery.isError)
+    return (
+      <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        Unable to load calibration roster.
+      </div>
+    );
   const people = teamQuery.data ?? [];
   const reviews = new Map(people.map((person, index) => [person.employeeId, reviewQueries[index]?.data]));
   const latest = new Map<string, NonNullable<typeof adjustmentsQuery.data>[number]>();
@@ -429,7 +470,9 @@ function LiveCalibrationPage() {
     const review = reviews.get(person.employeeId);
     const adjustment = latest.get(person.employeeId);
     const score = review?.compositeScore ?? 0;
-    const band = adjustment ? Math.max(1, Math.min(5, 2 * adjustment.performance - 1)) : Math.max(1, Math.min(5, Math.round(score) || 3));
+    const band = adjustment
+      ? Math.max(1, Math.min(5, 2 * adjustment.performance - 1))
+      : Math.max(1, Math.min(5, Math.round(score) || 3));
     const bandLabel = BAND_OPTIONS.find((option) => option.band === band)?.label ?? '3 · Proficient';
     const nineBox = adjustment
       ? `${['Low', 'Moderate', 'High'][adjustment.potential - 1]} Potential · ${['Low', 'Medium', 'High'][adjustment.performance - 1]} Performance`
@@ -442,19 +485,33 @@ function LiveCalibrationPage() {
       band,
       bandLabel,
       nineBox,
-      status: adjustment ? 'Calibrated' as const : 'Pending' as const,
+      status: adjustment ? ('Calibrated' as const) : ('Pending' as const),
       performance: adjustment?.performance ?? Math.max(1, Math.min(3, Math.round(score) - 2 || 2)),
       potential: adjustment?.potential ?? 2,
     };
   });
   const distributions = Array.from({ length: 5 }, (_, i) => {
     const scored = roster.filter((row) => row.l1Score > 0);
-    return scored.length ? Math.round((scored.filter((row) => row.band === i + 1).length / scored.length) * 100) : 0;
+    return scored.length
+      ? Math.round((scored.filter((row) => row.band === i + 1).length / scored.length) * 100)
+      : 0;
   });
   const nineBoxCells = [
-    ['Low Potential · High Performance', 'Moderate Potential · High Performance', 'High Potential · High Performance'],
-    ['Low Potential · Medium Performance', 'Moderate Potential · Medium Performance', 'High Potential · Medium Performance'],
-    ['Low Potential · Low Performance', 'Moderate Potential · Low Performance', 'High Potential · Low Performance'],
+    [
+      'Low Potential · High Performance',
+      'Moderate Potential · High Performance',
+      'High Potential · High Performance',
+    ],
+    [
+      'Low Potential · Medium Performance',
+      'Moderate Potential · Medium Performance',
+      'High Potential · Medium Performance',
+    ],
+    [
+      'Low Potential · Low Performance',
+      'Moderate Potential · Low Performance',
+      'High Potential · Low Performance',
+    ],
   ];
   const chartOption: EChartsOption = {
     tooltip: { trigger: 'axis' },
@@ -473,69 +530,166 @@ function LiveCalibrationPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-[#09090B]">Calibration &amp; 9-Box</h1>
-          <p className="text-sm text-[#52525B]">Cycle-scoped adjustments are audited with required reasons.</p>
+          <p className="text-sm text-[#52525B]">
+            Cycle-scoped adjustments are audited with required reasons.
+          </p>
         </div>
         {currentUser?.role === 'Admin' && (
           <Button disabled={createSessionMutation.isPending} onClick={() => setNewSessionOpen(true)}>
-            <Plus className="h-4 w-4" /><span>New Calibration Session</span>
+            <Plus className="h-4 w-4" />
+            <span>New Calibration Session</span>
           </Button>
         )}
       </div>
       {sessionsQuery.isLoading && <div className="h-10 animate-pulse rounded-xl bg-zinc-100" />}
-      {sessionsQuery.isError && <div role="alert" className="text-sm text-red-700">Unable to load calibration sessions.</div>}
+      {sessionsQuery.isError && (
+        <div role="alert" className="text-sm text-red-700">
+          Unable to load calibration sessions.
+        </div>
+      )}
       {!!sessionsQuery.data?.length && (
-        <label className="block max-w-lg text-xs font-semibold text-zinc-600">Calibration session
-          <select aria-label="Calibration session" value={sessionId} onChange={(event) => {
-            setSessionId(event.target.value);
-            localStorage.setItem(storageKey, event.target.value);
-          }} className="mt-1 min-h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm">
-            {sessionsQuery.data.map((session) => <option key={session.id} value={session.id}>{session.name} · {new Date(session.createdAtUtc).toLocaleDateString()}</option>)}
+        <label className="block max-w-lg text-xs font-semibold text-zinc-600">
+          Calibration session
+          <select
+            aria-label="Calibration session"
+            value={sessionId}
+            onChange={(event) => {
+              setSelectedSessionByCycle((prev) => ({ ...prev, [cycleId]: event.target.value }));
+              localStorage.setItem(storageKey, event.target.value);
+            }}
+            className="mt-1 min-h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm"
+          >
+            {sessionsQuery.data.map((session) => (
+              <option key={session.id} value={session.id}>
+                {session.name} · {new Date(session.createdAtUtc).toLocaleDateString()}
+              </option>
+            ))}
           </select>
         </label>
       )}
       {!sessionId && !sessionsQuery.isLoading && !sessionsQuery.isError && (
-        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+        <div
+          role="status"
+          className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+        >
           An Admin must create a calibration session before adjustments can be saved.
         </div>
       )}
-      {adjustmentsQuery.isError && <div role="alert" className="text-sm text-red-700">{adjustmentsQuery.error instanceof Error ? adjustmentsQuery.error.message : 'Unable to load calibration adjustments.'}</div>}
-      {createSessionMutation.isError && <div role="alert" className="text-sm text-red-700">Unable to create calibration session.</div>}
-      {adjustmentMutation.isError && <div role="alert" className="text-sm text-red-700">{adjustmentMutation.error instanceof Error ? adjustmentMutation.error.message : 'Unable to save adjustment.'}</div>}
-      {finalizeMutation.isError && <div role="alert" className="text-sm text-red-700">{finalizeMutation.error instanceof Error ? finalizeMutation.error.message : 'Unable to finalize appraisal calibration.'}</div>}
+      {adjustmentsQuery.isError && (
+        <div role="alert" className="text-sm text-red-700">
+          {adjustmentsQuery.error instanceof Error
+            ? adjustmentsQuery.error.message
+            : 'Unable to load calibration adjustments.'}
+        </div>
+      )}
+      {createSessionMutation.isError && (
+        <div role="alert" className="text-sm text-red-700">
+          Unable to create calibration session.
+        </div>
+      )}
+      {adjustmentMutation.isError && (
+        <div role="alert" className="text-sm text-red-700">
+          {adjustmentMutation.error instanceof Error
+            ? adjustmentMutation.error.message
+            : 'Unable to save adjustment.'}
+        </div>
+      )}
+      {finalizeMutation.isError && (
+        <div role="alert" className="text-sm text-red-700">
+          {finalizeMutation.error instanceof Error
+            ? finalizeMutation.error.message
+            : 'Unable to finalize appraisal calibration.'}
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader><CardTitle>Rating Distribution</CardTitle><CardDescription>Actual calibrated review scores vs. guideline.</CardDescription></CardHeader>
-          <CardContent><EChartBox option={chartOption} height={260} /></CardContent>
+          <CardHeader>
+            <CardTitle>Rating Distribution</CardTitle>
+            <CardDescription>Actual calibrated review scores vs. guideline.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <EChartBox option={chartOption} height={260} />
+          </CardContent>
         </Card>
         <Card>
-          <CardHeader><CardTitle>3×3 9-Box Talent Matrix</CardTitle><CardDescription>Potential vs. performance from persisted adjustments.</CardDescription></CardHeader>
+          <CardHeader>
+            <CardTitle>3×3 9-Box Talent Matrix</CardTitle>
+            <CardDescription>Potential vs. performance from persisted adjustments.</CardDescription>
+          </CardHeader>
           <CardContent className="grid grid-cols-3 gap-2">
             {nineBoxCells.flat().map((cell) => {
               const members = roster.filter((row) => row.nineBox === cell);
-              return <div key={cell} className="min-h-24 rounded-xl border border-zinc-200 bg-zinc-50 p-2 text-xs">
-                <div className="font-semibold">{cell}</div>
-                <div className="mt-2 space-y-1">{members.map((member) => <div key={member.id}>{member.name}</div>)}</div>
-              </div>;
+              return (
+                <div key={cell} className="min-h-24 rounded-xl border border-zinc-200 bg-zinc-50 p-2 text-xs">
+                  <div className="font-semibold">{cell}</div>
+                  <div className="mt-2 space-y-1">
+                    {members.map((member) => (
+                      <div key={member.id}>{member.name}</div>
+                    ))}
+                  </div>
+                </div>
+              );
             })}
           </CardContent>
         </Card>
       </div>
 
       <Card>
-        <CardHeader><CardTitle>Review Calibration Roster</CardTitle><CardDescription>Use a 1–3 scale for performance and potential. Every override requires a reason.</CardDescription></CardHeader>
+        <CardHeader>
+          <CardTitle>Review Calibration Roster</CardTitle>
+          <CardDescription>
+            Use a 1–3 scale for performance and potential. Every override requires a reason.
+          </CardDescription>
+        </CardHeader>
         <CardContent className="space-y-3">
           {roster.map((person) => (
-            <div key={person.id} className="grid gap-3 rounded-xl border border-zinc-200 p-3 md:grid-cols-[1.4fr_1fr_1fr_1fr_2fr_auto] md:items-center">
-              <div><div className="font-semibold">{person.name}</div><div className="text-xs text-zinc-500">{person.title} · {reviews.get(person.id)?.status ?? 'Review unavailable'}</div></div>
+            <div
+              key={person.id}
+              className="grid gap-3 rounded-xl border border-zinc-200 p-3 md:grid-cols-[1.4fr_1fr_1fr_1fr_2fr_auto] md:items-center"
+            >
+              <div>
+                <div className="font-semibold">{person.name}</div>
+                <div className="text-xs text-zinc-500">
+                  {person.title} · {reviews.get(person.id)?.status ?? 'Review unavailable'}
+                </div>
+              </div>
               <Badge tone="slate">Composite {person.l1Score ? person.l1Score.toFixed(2) : '—'}</Badge>
-              <select aria-label={`Performance for ${person.name}`} value={performances[person.id] ?? person.performance} disabled={!sessionId || adjustmentMutation.isPending} onChange={(event) => setPerformances((previous) => ({ ...previous, [person.id]: Number(event.target.value) }))} className="min-h-9 rounded-lg border border-zinc-200 bg-white px-2 text-xs">
-                <option value={1}>Performance 1 · Low</option><option value={2}>Performance 2 · Medium</option><option value={3}>Performance 3 · High</option>
+              <select
+                aria-label={`Performance for ${person.name}`}
+                value={performances[person.id] ?? person.performance}
+                disabled={!sessionId || adjustmentMutation.isPending}
+                onChange={(event) =>
+                  setPerformances((previous) => ({ ...previous, [person.id]: Number(event.target.value) }))
+                }
+                className="min-h-9 rounded-lg border border-zinc-200 bg-white px-2 text-xs"
+              >
+                <option value={1}>Performance 1 · Low</option>
+                <option value={2}>Performance 2 · Medium</option>
+                <option value={3}>Performance 3 · High</option>
               </select>
-              <select aria-label={`Potential for ${person.name}`} value={potentials[person.id] ?? person.potential} disabled={!sessionId || adjustmentMutation.isPending} onChange={(event) => setPotentials((previous) => ({ ...previous, [person.id]: Number(event.target.value) }))} className="min-h-9 rounded-lg border border-zinc-200 bg-white px-2 text-xs">
-                <option value={1}>Potential 1 · Low</option><option value={2}>Potential 2 · Medium</option><option value={3}>Potential 3 · High</option>
+              <select
+                aria-label={`Potential for ${person.name}`}
+                value={potentials[person.id] ?? person.potential}
+                disabled={!sessionId || adjustmentMutation.isPending}
+                onChange={(event) =>
+                  setPotentials((previous) => ({ ...previous, [person.id]: Number(event.target.value) }))
+                }
+                className="min-h-9 rounded-lg border border-zinc-200 bg-white px-2 text-xs"
+              >
+                <option value={1}>Potential 1 · Low</option>
+                <option value={2}>Potential 2 · Medium</option>
+                <option value={3}>Potential 3 · High</option>
               </select>
-              <input aria-label={`Calibration reason for ${person.name}`} value={reasons[person.id] ?? ''} onChange={(event) => setReasons((previous) => ({ ...previous, [person.id]: event.target.value }))} placeholder="Reason for override *" className="min-h-9 rounded-lg border border-zinc-200 px-2 text-xs" />
+              <input
+                aria-label={`Calibration reason for ${person.name}`}
+                value={reasons[person.id] ?? ''}
+                onChange={(event) =>
+                  setReasons((previous) => ({ ...previous, [person.id]: event.target.value }))
+                }
+                placeholder="Reason for override *"
+                className="min-h-9 rounded-lg border border-zinc-200 px-2 text-xs"
+              />
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   size="sm"
@@ -552,33 +706,73 @@ function LiveCalibrationPage() {
                   Save
                 </Button>
                 {sessionId && (
-                  <Button size="sm" variant="secondary" onClick={() => setAuditTarget({ employeeId: person.id, name: person.name })}>
-                    <History className="h-3.5 w-3.5" /><span>Audit</span>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setAuditTarget({ employeeId: person.id, name: person.name })}
+                  >
+                    <History className="h-3.5 w-3.5" />
+                    <span>Audit</span>
                   </Button>
                 )}
                 {currentUser?.role === 'Admin' && reviews.get(person.id)?.status === 'L2Submitted' && (
-                  <Button size="sm" disabled={finalizeMutation.isPending} onClick={() => finalizeMutation.mutate(person.id)}>Finalize Review</Button>
+                  <Button
+                    size="sm"
+                    disabled={finalizeMutation.isPending}
+                    onClick={() => finalizeMutation.mutate(person.id)}
+                  >
+                    Finalize Review
+                  </Button>
                 )}
               </div>
             </div>
           ))}
-          {!roster.length && <div className="text-sm text-zinc-500">No employees in your calibration scope.</div>}
+          {!roster.length && (
+            <div className="text-sm text-zinc-500">No employees in your calibration scope.</div>
+          )}
         </CardContent>
       </Card>
 
-      <Modal open={newSessionOpen} onClose={() => setNewSessionOpen(false)} title="Create Calibration Session" description="Start a new committee calibration session for the active cycle.">
-        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); createSessionMutation.mutate(newSessionName); }}>
-          <label className="block text-xs font-semibold">Session Name
-            <input required value={newSessionName} onChange={(e) => setNewSessionName(e.target.value)} placeholder="e.g., Engineering Q4 Calibration" className="mt-1 min-h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm" />
+      <Modal
+        open={newSessionOpen}
+        onClose={() => setNewSessionOpen(false)}
+        title="Create Calibration Session"
+        description="Start a new committee calibration session for the active cycle."
+      >
+        <form
+          className="space-y-3"
+          onSubmit={handleSessionSubmit((data) => {
+            createSessionMutation.mutate(data.name);
+          })}
+        >
+          <label className="block text-xs font-semibold">
+            Session Name *
+            <input
+              {...registerSession('name')}
+              placeholder="e.g., Engineering Q4 Calibration"
+              className="mt-1 min-h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm"
+            />
+            {sessionErrors.name && (
+              <span className="mt-1 block text-xs text-red-600">{sessionErrors.name.message}</span>
+            )}
           </label>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setNewSessionOpen(false)}>Cancel</Button>
-            <Button type="submit" disabled={!newSessionName.trim() || createSessionMutation.isPending}>Create Session</Button>
+            <Button type="button" variant="secondary" onClick={() => setNewSessionOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!isSessionValid || createSessionMutation.isPending}>
+              Create Session
+            </Button>
           </div>
         </form>
       </Modal>
 
-      <Modal open={Boolean(auditTarget)} onClose={() => setAuditTarget(null)} title={`Calibration Audit — ${auditTarget?.name ?? ''}`} description="Immutable append-only log of 9-box placement changes and justifications.">
+      <Modal
+        open={Boolean(auditTarget)}
+        onClose={() => setAuditTarget(null)}
+        title={`Calibration Audit — ${auditTarget?.name ?? ''}`}
+        description="Immutable append-only log of 9-box placement changes and justifications."
+      >
         <div className="max-h-80 space-y-2 overflow-y-auto">
           {auditQuery.isLoading && <div className="h-16 animate-pulse rounded-lg bg-zinc-100" />}
           {auditQuery.data?.map((entry, idx) => (

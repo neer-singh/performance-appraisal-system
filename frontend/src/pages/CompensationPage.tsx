@@ -79,9 +79,7 @@ function PreviewCompensationPage() {
   };
 
   const approveSelected = () => {
-    setRows((prev) =>
-      prev.map((r) => (selectedIds.includes(r.id) ? { ...r, status: 'Admin Approved' } : r))
-    );
+    setRows((prev) => prev.map((r) => (selectedIds.includes(r.id) ? { ...r, status: 'Admin Approved' } : r)));
     setSelectedIds([]);
   };
 
@@ -121,13 +119,17 @@ function PreviewCompensationPage() {
                   active
                     ? 'border-[#E9292D] bg-red-50 text-[#B91C1C]'
                     : done
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                    : 'border-[#E4E4E7] bg-[#F4F5F7] text-[#71717A]'
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                      : 'border-[#E4E4E7] bg-[#F4F5F7] text-[#71717A]'
                 }`}
               >
                 <span
                   className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-bold ${
-                    active ? 'bg-[#E9292D] text-white' : done ? 'bg-emerald-600 text-white' : 'bg-zinc-300 text-white'
+                    active
+                      ? 'bg-[#E9292D] text-white'
+                      : done
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-zinc-300 text-white'
                   }`}
                 >
                   {i + 1}
@@ -141,9 +143,23 @@ function PreviewCompensationPage() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <BentoStatCard label="Engineering Pool" value="11.0%" subtext="Max cycle guideline cap" />
-        <BentoStatCard label="Recommended Avg" value={`${avgIncrement}%`} subtext="Within 11.0% cap" accent="emerald" />
-        <BentoStatCard label="Promotion Quota" value={`${promoCount} / 2`} subtext="Slots utilized" accent="cobalt" />
-        <BentoStatCard label="Remaining Headroom" value={`+${(11.0 - Number(avgIncrement)).toFixed(1)}%`} subtext="Available buffer" />
+        <BentoStatCard
+          label="Recommended Avg"
+          value={`${avgIncrement}%`}
+          subtext="Within 11.0% cap"
+          accent="emerald"
+        />
+        <BentoStatCard
+          label="Promotion Quota"
+          value={`${promoCount} / 2`}
+          subtext="Slots utilized"
+          accent="cobalt"
+        />
+        <BentoStatCard
+          label="Remaining Headroom"
+          value={`+${(11.0 - Number(avgIncrement)).toFixed(1)}%`}
+          subtext="Available buffer"
+        />
       </div>
 
       <Card>
@@ -180,12 +196,16 @@ function PreviewCompensationPage() {
                 <Badge tone={r.status === 'Admin Approved' ? 'emerald' : 'cobalt'}>{r.status}</Badge>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-mono text-[#52525B]">Rating: {r.rating.toFixed(1)} · Guide: {r.guide}</span>
+                <span className="font-mono text-[#52525B]">
+                  Rating: {r.rating.toFixed(1)} · Guide: {r.guide}
+                </span>
                 {r.promotion && <Badge tone="emerald">Promo → {r.promotion}</Badge>}
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs text-[#52525B]">{r.rationale}</span>
-                <span className="font-mono text-sm font-bold text-[#09090B]">{r.incrementPct.toFixed(1)}%</span>
+                <span className="font-mono text-sm font-bold text-[#09090B]">
+                  {r.incrementPct.toFixed(1)}%
+                </span>
               </div>
             </div>
           ))}
@@ -239,7 +259,11 @@ function PreviewCompensationPage() {
                     />
                   </td>
                   <td className="px-4 py-3.5">
-                    {r.promotion ? <Badge tone="emerald">{r.promotion}</Badge> : <span className="text-xs text-[#71717A]">None</span>}
+                    {r.promotion ? (
+                      <Badge tone="emerald">{r.promotion}</Badge>
+                    ) : (
+                      <span className="text-xs text-[#71717A]">None</span>
+                    )}
                   </td>
                   <td className="px-4 py-3.5 text-xs text-[#52525B]">{r.rationale}</td>
                   <td className="px-4 py-3.5 text-right">
@@ -260,7 +284,9 @@ function LiveCompensationPage() {
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
   const canAccessCompensation = currentUser?.role === 'Manager' || currentUser?.role === 'Admin';
-  const [values, setValues] = useState<Record<string, { increment: string; promotion: boolean; reason: string }>>({});
+  const [values, setValues] = useState<
+    Record<string, { increment: string; promotion: boolean; reason: string }>
+  >({});
   const [decisionReasons, setDecisionReasons] = useState<Record<string, string>>({});
   const teamQuery = useQuery({
     queryKey: ['team-goals', cycleId, selectedUserId],
@@ -284,13 +310,25 @@ function LiveCompensationPage() {
     await queryClient.invalidateQueries({ queryKey: ['cycle-compensation', cycleId] });
   };
   const recommendMutation = useMutation({
-    mutationFn: (input: { employeeId: string; incrementPercent: number; promotionRecommended: boolean; reason: string }) =>
-      api.recommendCompensation(cycleId, input.employeeId, input),
+    mutationFn: (input: {
+      employeeId: string;
+      incrementPercent: number;
+      promotionRecommended: boolean;
+      reason: string;
+    }) => api.recommendCompensation(cycleId, input.employeeId, input),
     onSuccess: invalidate,
   });
   const decisionMutation = useMutation({
-    mutationFn: (input: { recommendationId: string; stage: 'manager' | 'admin'; decision: 'Approve' | 'Reject'; reason: string }) =>
-      api.decideCompensation(cycleId, input.recommendationId, input.stage, { decision: input.decision, reason: input.reason }),
+    mutationFn: (input: {
+      recommendationId: string;
+      stage: 'manager' | 'admin';
+      decision: 'Approve' | 'Reject';
+      reason: string;
+    }) =>
+      api.decideCompensation(cycleId, input.recommendationId, input.stage, {
+        decision: input.decision,
+        reason: input.reason,
+      }),
     onSuccess: invalidate,
   });
   const reviewById = new Map(people.map((person, index) => [person.employeeId, reviewQueries[index]?.data]));
@@ -303,17 +341,33 @@ function LiveCompensationPage() {
     review: reviewById.get(person.employeeId),
     recommendation: recommendationById.get(person.employeeId),
   }));
-  const allRecommendations = rows.flatMap((row) => row.recommendation ? [row.recommendation] : []);
+  const allRecommendations = rows.flatMap((row) => (row.recommendation ? [row.recommendation] : []));
   const avgIncrement = allRecommendations.length
-    ? (allRecommendations.reduce((sum, item) => sum + item.incrementPercent, 0) / allRecommendations.length).toFixed(1)
+    ? (
+        allRecommendations.reduce((sum, item) => sum + item.incrementPercent, 0) / allRecommendations.length
+      ).toFixed(1)
     : '0.0';
   const promoCount = allRecommendations.filter((item) => item.promotionRecommended).length;
 
-  if (!cycleId) return <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">No active appraisal cycle is available.</div>;
+  if (!cycleId)
+    return (
+      <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
+        No active appraisal cycle is available.
+      </div>
+    );
   if (teamQuery.isLoading) return <div className="h-80 animate-pulse rounded-2xl bg-zinc-200/70" />;
-  if (teamQuery.isError) return <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Unable to load compensation review scope.</div>;
+  if (teamQuery.isError)
+    return (
+      <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        Unable to load compensation review scope.
+      </div>
+    );
   if (!canAccessCompensation) {
-    return <div className="rounded-xl border border-zinc-200 bg-white p-5 text-sm text-zinc-600">Compensation recommendations are available to managers and HR.</div>;
+    return (
+      <div className="rounded-xl border border-zinc-200 bg-white p-5 text-sm text-zinc-600">
+        Compensation recommendations are available to managers and HR.
+      </div>
+    );
   }
 
   return (
@@ -321,38 +375,89 @@ function LiveCompensationPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-[#09090B]">Compensation &amp; Promos</h1>
-          <p className="text-sm text-[#52525B]">Persisted, role-gated approvals; compensation is stored as percentages only.</p>
+          <p className="text-sm text-[#52525B]">
+            Persisted, role-gated approvals; compensation is stored as percentages only.
+          </p>
         </div>
-        <Badge tone="emerald"><Shield className="h-3 w-3" /><span>% Only · Zero Raw CTC</span></Badge>
+        <Badge tone="emerald">
+          <Shield className="h-3 w-3" />
+          <span>% Only · Zero Raw CTC</span>
+        </Badge>
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <BentoStatCard label="Increment Cap" value="11.0%" subtext="Maximum allowed recommendation" />
-        <BentoStatCard label="Recommended Avg" value={`${avgIncrement}%`} subtext={`${allRecommendations.length} persisted recommendations`} accent="emerald" />
-        <BentoStatCard label="Promotions" value={String(promoCount)} subtext="Persisted promotion recommendations" accent="cobalt" />
-        <BentoStatCard label="Remaining Headroom" value={`+${Math.max(0, 11 - Number(avgIncrement)).toFixed(1)}%`} subtext="Based on current average" />
+        <BentoStatCard
+          label="Recommended Avg"
+          value={`${avgIncrement}%`}
+          subtext={`${allRecommendations.length} persisted recommendations`}
+          accent="emerald"
+        />
+        <BentoStatCard
+          label="Promotions"
+          value={String(promoCount)}
+          subtext="Persisted promotion recommendations"
+          accent="cobalt"
+        />
+        <BentoStatCard
+          label="Remaining Headroom"
+          value={`+${Math.max(0, 11 - Number(avgIncrement)).toFixed(1)}%`}
+          subtext="Based on current average"
+        />
       </div>
 
-      {recommendMutation.isError && <div role="alert" className="text-sm text-red-700">{recommendMutation.error instanceof Error ? recommendMutation.error.message : 'Unable to save recommendation.'}</div>}
-      {decisionMutation.isError && <div role="alert" className="text-sm text-red-700">{decisionMutation.error instanceof Error ? decisionMutation.error.message : 'Unable to save approval.'}</div>}
+      {recommendMutation.isError && (
+        <div role="alert" className="text-sm text-red-700">
+          {recommendMutation.error instanceof Error
+            ? recommendMutation.error.message
+            : 'Unable to save recommendation.'}
+        </div>
+      )}
+      {decisionMutation.isError && (
+        <div role="alert" className="text-sm text-red-700">
+          {decisionMutation.error instanceof Error
+            ? decisionMutation.error.message
+            : 'Unable to save approval.'}
+        </div>
+      )}
 
       <Card>
-        <CardHeader><CardTitle>Merit &amp; Promotion Recommendations</CardTitle><CardDescription>Recommendations require a calibrated appraisal; approval stages are handled by assigned L2 and Admin reviewers.</CardDescription></CardHeader>
+        <CardHeader>
+          <CardTitle>Merit &amp; Promotion Recommendations</CardTitle>
+          <CardDescription>
+            Recommendations require a calibrated appraisal; approval stages are handled by assigned L2 and
+            Admin reviewers.
+          </CardDescription>
+        </CardHeader>
         <div className="divide-y divide-zinc-100">
           {rows.map(({ person, review, recommendation }) => {
             const form = values[person.employeeId] ?? { increment: '0', promotion: false, reason: '' };
             const isL1 = currentUser.role === 'Manager' && person.l1ManagerId === currentUser.id;
-            const canManagerApprove = currentUser.role === 'Manager' && recommendation?.status === 'PendingManager' && recommendation.recommendedById !== currentUser.id;
+            const canManagerApprove =
+              currentUser.role === 'Manager' &&
+              recommendation?.status === 'PendingManager' &&
+              recommendation.recommendedById !== currentUser.id;
             const canAdminApprove = currentUser.role === 'Admin' && recommendation?.status === 'PendingAdmin';
             return (
               <div key={person.employeeId} className="space-y-3 p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="font-semibold text-zinc-900">{person.fullName}</div>
-                    <div className="text-xs text-zinc-500">{person.designation} · {person.departmentName}</div>
+                    <div className="text-xs text-zinc-500">
+                      {person.designation} · {person.departmentName}
+                    </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Badge tone={recommendation?.status === 'Approved' ? 'emerald' : recommendation ? 'cobalt' : 'slate'}>
-                      {recommendation?.status ?? (compensationQuery.isLoading ? 'Loading' : 'No Recommendation')}
+                    <Badge
+                      tone={
+                        recommendation?.status === 'Approved'
+                          ? 'emerald'
+                          : recommendation
+                            ? 'cobalt'
+                            : 'slate'
+                      }
+                    >
+                      {recommendation?.status ??
+                        (compensationQuery.isLoading ? 'Loading' : 'No Recommendation')}
                     </Badge>
                     <Badge tone="slate">Review: {review?.status ?? 'Unavailable'}</Badge>
                   </div>
@@ -360,32 +465,130 @@ function LiveCompensationPage() {
 
                 {recommendation ? (
                   <div className="grid gap-3 rounded-lg bg-zinc-50 p-3 text-sm md:grid-cols-[1fr_1fr_2fr_auto] md:items-center">
-                    <span>Increment: <strong>{recommendation.incrementPercent.toFixed(2)}%</strong></span>
-                    <span>Promotion: <strong>{recommendation.promotionRecommended ? 'Recommended' : 'No'}</strong></span>
+                    <span>
+                      Increment: <strong>{recommendation.incrementPercent.toFixed(2)}%</strong>
+                    </span>
+                    <span>
+                      Promotion: <strong>{recommendation.promotionRecommended ? 'Recommended' : 'No'}</strong>
+                    </span>
                     <span className="text-xs text-zinc-600">{recommendation.reason}</span>
                     {(canManagerApprove || canAdminApprove) && (
                       <div className="flex flex-wrap items-center gap-2">
-                        <input aria-label={`Approval reason for ${person.fullName}`} value={decisionReasons[recommendation.id] ?? ''} onChange={(event) => setDecisionReasons((previous) => ({ ...previous, [recommendation.id]: event.target.value }))} placeholder="Approval reason *" className="min-h-9 min-w-36 rounded-lg border border-zinc-200 px-2 text-xs" />
-                        <Button size="sm" disabled={!decisionReasons[recommendation.id]?.trim() || decisionMutation.isPending} onClick={() => decisionMutation.mutate({ recommendationId: recommendation.id, stage: canAdminApprove ? 'admin' : 'manager', decision: 'Approve', reason: decisionReasons[recommendation.id] })}>Approve</Button>
-                        <Button size="sm" variant="secondary" disabled={!decisionReasons[recommendation.id]?.trim() || decisionMutation.isPending} onClick={() => decisionMutation.mutate({ recommendationId: recommendation.id, stage: canAdminApprove ? 'admin' : 'manager', decision: 'Reject', reason: decisionReasons[recommendation.id] })}>Reject</Button>
+                        <input
+                          aria-label={`Approval reason for ${person.fullName}`}
+                          value={decisionReasons[recommendation.id] ?? ''}
+                          onChange={(event) =>
+                            setDecisionReasons((previous) => ({
+                              ...previous,
+                              [recommendation.id]: event.target.value,
+                            }))
+                          }
+                          placeholder="Approval reason *"
+                          className="min-h-9 min-w-36 rounded-lg border border-zinc-200 px-2 text-xs"
+                        />
+                        <Button
+                          size="sm"
+                          disabled={!decisionReasons[recommendation.id]?.trim() || decisionMutation.isPending}
+                          onClick={() =>
+                            decisionMutation.mutate({
+                              recommendationId: recommendation.id,
+                              stage: canAdminApprove ? 'admin' : 'manager',
+                              decision: 'Approve',
+                              reason: decisionReasons[recommendation.id],
+                            })
+                          }
+                        >
+                          Approve
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={!decisionReasons[recommendation.id]?.trim() || decisionMutation.isPending}
+                          onClick={() =>
+                            decisionMutation.mutate({
+                              recommendationId: recommendation.id,
+                              stage: canAdminApprove ? 'admin' : 'manager',
+                              decision: 'Reject',
+                              reason: decisionReasons[recommendation.id],
+                            })
+                          }
+                        >
+                          Reject
+                        </Button>
                       </div>
                     )}
                   </div>
                 ) : isL1 && !compensationQuery.isLoading ? (
                   <div className="grid gap-2 rounded-lg border border-zinc-200 p-3 md:grid-cols-[0.7fr_auto_2fr_auto] md:items-center">
-                    <label className="text-xs">Increment % (max 11)
-                      <input type="number" min="0" max="11" step="0.01" value={form.increment} onChange={(event) => setValues((previous) => ({ ...previous, [person.employeeId]: { ...form, increment: event.target.value } }))} className="mt-1 min-h-9 w-full rounded-lg border border-zinc-200 px-2" />
+                    <label className="text-xs">
+                      Increment % (max 11)
+                      <input
+                        type="number"
+                        min="0"
+                        max="11"
+                        step="0.01"
+                        value={form.increment}
+                        onChange={(event) =>
+                          setValues((previous) => ({
+                            ...previous,
+                            [person.employeeId]: { ...form, increment: event.target.value },
+                          }))
+                        }
+                        className="mt-1 min-h-9 w-full rounded-lg border border-zinc-200 px-2"
+                      />
                     </label>
-                    <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={form.promotion} onChange={(event) => setValues((previous) => ({ ...previous, [person.employeeId]: { ...form, promotion: event.target.checked } }))} />Promotion</label>
-                    <input aria-label={`Recommendation reason for ${person.fullName}`} value={form.reason} onChange={(event) => setValues((previous) => ({ ...previous, [person.employeeId]: { ...form, reason: event.target.value } }))} placeholder="Recommendation rationale *" className="min-h-9 rounded-lg border border-zinc-200 px-2 text-xs" />
-                    <Button size="sm" disabled={review?.status !== 'Calibrated' || !form.reason.trim() || recommendMutation.isPending} onClick={() => recommendMutation.mutate({ employeeId: person.employeeId, incrementPercent: Number(form.increment), promotionRecommended: form.promotion, reason: form.reason })}>Recommend</Button>
-                    {review?.status !== 'Calibrated' && <span className="text-xs text-amber-700">Requires a calibrated review.</span>}
+                    <label className="flex items-center gap-2 text-xs">
+                      <input
+                        type="checkbox"
+                        checked={form.promotion}
+                        onChange={(event) =>
+                          setValues((previous) => ({
+                            ...previous,
+                            [person.employeeId]: { ...form, promotion: event.target.checked },
+                          }))
+                        }
+                      />
+                      Promotion
+                    </label>
+                    <input
+                      aria-label={`Recommendation reason for ${person.fullName}`}
+                      value={form.reason}
+                      onChange={(event) =>
+                        setValues((previous) => ({
+                          ...previous,
+                          [person.employeeId]: { ...form, reason: event.target.value },
+                        }))
+                      }
+                      placeholder="Recommendation rationale *"
+                      className="min-h-9 rounded-lg border border-zinc-200 px-2 text-xs"
+                    />
+                    <Button
+                      size="sm"
+                      disabled={
+                        review?.status !== 'Calibrated' || !form.reason.trim() || recommendMutation.isPending
+                      }
+                      onClick={() =>
+                        recommendMutation.mutate({
+                          employeeId: person.employeeId,
+                          incrementPercent: Number(form.increment),
+                          promotionRecommended: form.promotion,
+                          reason: form.reason,
+                        })
+                      }
+                    >
+                      Recommend
+                    </Button>
+                    {review?.status !== 'Calibrated' && (
+                      <span className="text-xs text-amber-700">Requires a calibrated review.</span>
+                    )}
                   </div>
                 ) : null}
               </div>
             );
           })}
-          {!rows.length && <div className="p-5 text-sm text-zinc-500">No employees in your review scope.</div>}
+          {!rows.length && (
+            <div className="p-5 text-sm text-zinc-500">No employees in your review scope.</div>
+          )}
         </div>
       </Card>
     </div>

@@ -3,17 +3,7 @@ import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  AlertCircle,
-  CheckCircle2,
-  Clock,
-  History,
-  Plus,
-  Save,
-  Send,
-  Target,
-  Trash2,
-} from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, History, Plus, Save, Send, Target, Trash2 } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { StatusPill } from '../components/ui/StatusPill';
@@ -25,20 +15,21 @@ const kpiSchema = z.object({
   metricName: z.string().trim().min(1, 'KPI metric name is required').max(200),
   targetValue: z.string().trim().min(1, 'Target is required').max(120),
   unit: z.string().trim().min(1, 'Unit is required').max(40),
-  measurementMethod: z.string().max(500).default(''),
+  measurementMethod: z.string().max(500),
 });
 
 const kraSchema = z.object({
   title: z.string().trim().min(1, 'KRA title is required').max(200),
-  description: z.string().max(2000).default(''),
-  weightage: z.coerce
-    .number()
+  description: z.string().max(2000),
+  weightage: z
+    .number({ message: 'Weightage must be a number' })
+    .finite()
     .gt(0, 'Weightage must be > 0%')
     .lte(100, 'Weightage cannot exceed 100%'),
   kpis: z.array(kpiSchema).min(1, 'At least 1 KPI is required per KRA'),
 });
 
-export const goalPlanFormSchema = z
+const goalPlanFormSchema = z
   .object({
     kras: z.array(kraSchema),
   })
@@ -47,7 +38,7 @@ export const goalPlanFormSchema = z
       const total = data.kras.reduce((acc, k) => acc + (Number(k.weightage) || 0), 0);
       return Math.round(total * 100) / 100 <= 100;
     },
-    { message: 'Total KRA weightage cannot exceed 100.00%', path: ['kras'] }
+    { message: 'Total KRA weightage cannot exceed 100.00%', path: ['kras'] },
   );
 
 type GoalPlanFormValues = z.infer<typeof goalPlanFormSchema>;
@@ -153,9 +144,7 @@ function KpiRows({
           );
         })}
       </div>
-      {kraErrors?.kpis?.message && (
-        <p className="mt-1.5 text-xs text-red-600">{kraErrors.kpis.message}</p>
-      )}
+      {kraErrors?.kpis?.message && <p className="mt-1.5 text-xs text-red-600">{kraErrors.kpis.message}</p>}
     </div>
   );
 }
@@ -227,7 +216,11 @@ export function MyGoalsEditor({
     });
   }, [initialPlan, reset]);
 
-  const { fields: kraFields, append: appendKra, remove: removeKra } = useFieldArray({
+  const {
+    fields: kraFields,
+    append: appendKra,
+    remove: removeKra,
+  } = useFieldArray({
     control,
     name: 'kras',
   });
@@ -255,7 +248,9 @@ export function MyGoalsEditor({
     await onSubmitPlan(data.kras);
   });
 
-  const latestChangeRequest = initialPlan.reviews.find((r) => r.decision === 'ChangesRequested' || r.decision === 'Unlocked');
+  const latestChangeRequest = initialPlan.reviews.find(
+    (r) => r.decision === 'ChangesRequested' || r.decision === 'Unlocked',
+  );
 
   return (
     <div className="space-y-5">
@@ -290,8 +285,10 @@ export function MyGoalsEditor({
           <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
           <div>
             <div className="font-semibold">
-              {latestChangeRequest.decision === 'Unlocked' ? 'Unlocked by HR' : 'Changes Requested by Manager'} (
-              {latestChangeRequest.reviewerName})
+              {latestChangeRequest.decision === 'Unlocked'
+                ? 'Unlocked by HR'
+                : 'Changes Requested by Manager'}{' '}
+              ({latestChangeRequest.reviewerName})
             </div>
             <p className="mt-0.5 text-amber-800">{latestChangeRequest.comment}</p>
           </div>
@@ -397,7 +394,8 @@ export function MyGoalsEditor({
           </div>
           <h3 className="mt-4 text-base font-semibold text-slate-900">Start setting your cycle goals</h3>
           <p className="mt-1.5 max-w-md text-sm text-slate-500">
-            Break your role responsibilities into 3–5 Key Result Areas (KRAs) with measurable KPIs totaling 100%.
+            Break your role responsibilities into 3–5 Key Result Areas (KRAs) with measurable KPIs totaling
+            100%.
           </p>
           {canEdit && (
             <button
@@ -454,7 +452,7 @@ export function MyGoalsEditor({
                       <input
                         type="number"
                         step="0.01"
-                        {...register(`kras.${idx}.weightage`)}
+                        {...register(`kras.${idx}.weightage`, { valueAsNumber: true })}
                         disabled={readOnly}
                         aria-label={`KRA ${idx + 1} weightage`}
                         className="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-right text-sm font-semibold tabular-nums focus:border-blue-500 focus:outline-none disabled:bg-slate-50"
@@ -504,10 +502,14 @@ export function MyGoalsEditor({
             </div>
             <div className="mt-1.5 flex justify-between">
               <span className="text-slate-600">Total Weightage</span>
-              <span className="font-semibold text-emerald-700 tabular-nums">{totalWeightage.toFixed(2)}%</span>
+              <span className="font-semibold text-emerald-700 tabular-nums">
+                {totalWeightage.toFixed(2)}%
+              </span>
             </div>
             {isDirty && (
-              <p className="mt-2 text-xs text-blue-700">Unsaved edits will be saved automatically before submission.</p>
+              <p className="mt-2 text-xs text-blue-700">
+                Unsaved edits will be saved automatically before submission.
+              </p>
             )}
           </div>
 
@@ -539,7 +541,9 @@ export function MyGoalsEditor({
       >
         <div className="space-y-6">
           <div>
-            <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">Manager &amp; HR Reviews</h3>
+            <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+              Manager &amp; HR Reviews
+            </h3>
             {initialPlan.reviews.length === 0 ? (
               <p className="mt-2 text-sm text-slate-500">No review comments recorded yet.</p>
             ) : (
@@ -575,7 +579,9 @@ export function MyGoalsEditor({
                       <span className="font-semibold text-slate-800">{ev.action}</span>{' '}
                       <span className="text-slate-500">by {ev.actorRole}</span>
                       {ev.reason && <p className="mt-0.5 text-slate-600">&ldquo;{ev.reason}&rdquo;</p>}
-                      <div className="text-[11px] text-slate-400">{new Date(ev.createdAtUtc).toLocaleString()}</div>
+                      <div className="text-[11px] text-slate-400">
+                        {new Date(ev.createdAtUtc).toLocaleString()}
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -637,7 +643,7 @@ export function MyGoalsPage() {
   }
 
   const resolvedPlan: GoalPlanDto | undefined = isPreviewMode
-    ? previewOverrides[currentUser.id] ?? {
+    ? (previewOverrides[currentUser.id] ?? {
         id: `preview-${currentUser.id}`,
         cycleId,
         employeeId: currentUser.id,
@@ -651,8 +657,22 @@ export function MyGoalsPage() {
             weightage: 40,
             sortOrder: 1,
             kpis: [
-              { id: 'kpi-1', metricName: 'p99 Gateway Latency', targetValue: '< 185', unit: 'ms', measurementMethod: 'Datadog APM', sortOrder: 1 },
-              { id: 'kpi-2', metricName: 'Service Availability SLO', targetValue: '99.98', unit: '%', measurementMethod: 'Prometheus probe', sortOrder: 2 },
+              {
+                id: 'kpi-1',
+                metricName: 'p99 Gateway Latency',
+                targetValue: '< 185',
+                unit: 'ms',
+                measurementMethod: 'Datadog APM',
+                sortOrder: 1,
+              },
+              {
+                id: 'kpi-2',
+                metricName: 'Service Availability SLO',
+                targetValue: '99.98',
+                unit: '%',
+                measurementMethod: 'Prometheus probe',
+                sortOrder: 2,
+              },
             ],
           },
           {
@@ -662,7 +682,14 @@ export function MyGoalsPage() {
             weightage: 35,
             sortOrder: 2,
             kpis: [
-              { id: 'kpi-3', metricName: 'Webhook Retry Failures', targetValue: '-60', unit: '%', measurementMethod: 'RabbitMQ DLQ', sortOrder: 1 },
+              {
+                id: 'kpi-3',
+                metricName: 'Webhook Retry Failures',
+                targetValue: '-60',
+                unit: '%',
+                measurementMethod: 'RabbitMQ DLQ',
+                sortOrder: 1,
+              },
             ],
           },
           {
@@ -672,12 +699,19 @@ export function MyGoalsPage() {
             weightage: 25,
             sortOrder: 3,
             kpis: [
-              { id: 'kpi-4', metricName: 'PR Review Turnaround SLA', targetValue: '< 24', unit: 'hours', measurementMethod: 'GitHub Insights', sortOrder: 1 },
+              {
+                id: 'kpi-4',
+                metricName: 'PR Review Turnaround SLA',
+                targetValue: '< 24',
+                unit: 'hours',
+                measurementMethod: 'GitHub Insights',
+                sortOrder: 1,
+              },
             ],
           },
         ],
         reviews: [],
-      }
+      })
     : goalsQuery.data;
 
   if (!isPreviewMode && (goalsQuery.isError || !resolvedPlan)) {

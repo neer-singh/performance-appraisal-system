@@ -138,12 +138,7 @@ export interface GoalsAnalyticsSummary {
 }
 
 export type AppraisalReviewStatus =
-  | 'NotStarted'
-  | 'SelfDraft'
-  | 'SelfSubmitted'
-  | 'L1Submitted'
-  | 'L2Submitted'
-  | 'Calibrated';
+  'NotStarted' | 'SelfDraft' | 'SelfSubmitted' | 'L1Submitted' | 'L2Submitted' | 'Calibrated';
 
 export interface GoalSelfRatingDto {
   kraId: string;

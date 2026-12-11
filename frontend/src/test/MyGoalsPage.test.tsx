@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, jest } from '@jest/globals';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -41,8 +41,8 @@ const basePlan: GoalPlanDto = {
 describe('MyGoalsEditor', () => {
   it('disables Submit button when total weightage is 80% and enables when adjusted to 100%', async () => {
     const user = userEvent.setup();
-    const onSaveDraft = vi.fn().mockResolvedValue(undefined);
-    const onSubmitPlan = vi.fn().mockResolvedValue(undefined);
+    const onSaveDraft = jest.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const onSubmitPlan = jest.fn<() => Promise<void>>().mockResolvedValue(undefined);
 
     renderWithQuery(
       <MyGoalsEditor
@@ -55,7 +55,7 @@ describe('MyGoalsEditor', () => {
         isSaving={false}
         isSubmitting={false}
         actionError={null}
-      />
+      />,
     );
 
     expect(screen.getByText('80.00% / 100.00%')).toBeInTheDocument();
@@ -82,7 +82,7 @@ describe('MyGoalsEditor', () => {
 
   it('shows Zod validation error when trying to save a KRA with an empty title', async () => {
     const user = userEvent.setup();
-    const onSaveDraft = vi.fn().mockResolvedValue(undefined);
+    const onSaveDraft = jest.fn<() => Promise<void>>().mockResolvedValue(undefined);
 
     const emptyDraft: GoalPlanDto = {
       ...basePlan,
@@ -97,11 +97,11 @@ describe('MyGoalsEditor', () => {
         employeeId="emp-1"
         initialPlan={emptyDraft}
         onSaveDraft={onSaveDraft}
-        onSubmitPlan={vi.fn()}
+        onSubmitPlan={jest.fn<() => Promise<void>>()}
         isSaving={false}
         isSubmitting={false}
         actionError={null}
-      />
+      />,
     );
 
     await user.click(screen.getByRole('button', { name: /Add First KRA/i }));
