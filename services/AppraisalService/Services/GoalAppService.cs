@@ -1,10 +1,14 @@
 using System.Text.Json;
+
 using AppraisalService.Contracts;
 using AppraisalService.Data;
 using AppraisalService.Domain;
+
 using Contracts.Events;
 using Contracts.Security;
+
 using MassTransit;
+
 using Microsoft.EntityFrameworkCore;
 
 namespace AppraisalService.Services;
@@ -24,8 +28,8 @@ public sealed class GoalAppService(
         IReadOnlyCollection<string> actorRoles,
         CancellationToken ct = default)
     {
-        var isAdmin = actorRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase);
-        var isManager = actorRoles.Contains(AppRoles.Manager, StringComparer.OrdinalIgnoreCase);
+        bool isAdmin = actorRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase);
+        bool isManager = actorRoles.Contains(AppRoles.Manager, StringComparer.OrdinalIgnoreCase);
         if (targetEmployeeId != actorId && !isAdmin)
         {
             if (!isManager)
@@ -34,7 +38,7 @@ public sealed class GoalAppService(
                     Error: "Employees cannot view manager or peer goal plans.");
             }
 
-            var canManage = await orgClient.CanManageAsync(actorId, targetEmployeeId, cycleId, ct);
+            CanManageDto canManage = await orgClient.CanManageAsync(actorId, targetEmployeeId, cycleId, ct);
             if (!canManage.CanManage)
             {
                 return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden,
@@ -42,7 +46,7 @@ public sealed class GoalAppService(
             }
         }
 
-        var plan = await LoadGoalPlanAsync(cycleId, targetEmployeeId, ct);
+        GoalPlan? plan = await LoadGoalPlanAsync(cycleId, targetEmployeeId, ct);
         if (plan is null)
         {
             return new ServiceResult<GoalPlanDto>(true, StatusCodes.Status200OK, new GoalPlanDto(
@@ -61,13 +65,24 @@ public sealed class GoalAppService(
         SaveGoalPlanRequest request,
         CancellationToken ct = default)
     {
-        var cycle = await orgClient.GetCycleAsync(cycleId, ct);
+        OrgCycleDto? cycle = await orgClient.GetCycleAsync(cycleId, ct);
         if (cycle is null)
+        {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status404NotFound, Error: "Appraisal cycle not found.");
-        if (!string.Equals(cycle.Status, "Active", StringComparison.OrdinalIgnoreCase))
-            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status409Conflict, Error: "Goals can only be edited during an Active cycle.");
+        }
 
-        var plan = await db.GoalPlans
+        if (!string.Equals(cycle.Status, "Active", StringComparison.OrdinalIgnoreCase))
+        {
+            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status409Conflict, Error: "Goals can only be edited during an Active cycle.");
+        }
+
+        if (request.Kras is null || request.Kras.Count < cycle.MinKras || request.Kras.Count > cycle.MaxKras)
+        {
+            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status400BadRequest,
+                Error: $"A goal plan must contain between {cycle.MinKras} and {cycle.MaxKras} KRAs.");
+        }
+
+        GoalPlan? plan = await db.GoalPlans
             .Include(p => p.Kras).ThenInclude(k => k.Kpis)
             .Include(p => p.Reviews)
             .FirstOrDefaultAsync(p => p.CycleId == cycleId && p.EmployeeId == employeeId, ct);
@@ -95,7 +110,7 @@ public sealed class GoalAppService(
             }
 
             beforeJson = JsonSerializer.Serialize(new { plan.Status, KraCount = plan.Kras.Count });
-            foreach (var oldKra in plan.Kras.ToList())
+            foreach (Kra? oldKra in plan.Kras.ToList())
             {
                 db.Kpis.RemoveRange(oldKra.Kpis);
             }
@@ -104,8 +119,8 @@ public sealed class GoalAppService(
             plan.UpdatedAtUtc = DateTime.UtcNow;
         }
 
-        var kraOrder = 1;
-        foreach (var kraIn in request.Kras)
+        int kraOrder = 1;
+        foreach (KraInput kraIn in request.Kras)
         {
             var kra = new Kra
             {
@@ -117,8 +132,8 @@ public sealed class GoalAppService(
                 SortOrder = kraOrder++
             };
 
-            var kpiOrder = 1;
-            foreach (var kpiIn in kraIn.Kpis)
+            int kpiOrder = 1;
+            foreach (KpiInput kpiIn in kraIn.Kpis)
             {
                 var kpi = new Kpi
                 {
@@ -155,7 +170,7 @@ public sealed class GoalAppService(
 
         await db.SaveChangesAsync(ct);
 
-        var saved = await LoadGoalPlanAsync(cycleId, employeeId, ct);
+        GoalPlan? saved = await LoadGoalPlanAsync(cycleId, employeeId, ct);
         return new ServiceResult<GoalPlanDto>(true, StatusCodes.Status200OK, ToDto(saved!));
     }
 
@@ -166,28 +181,39 @@ public sealed class GoalAppService(
         string correlationId,
         CancellationToken ct = default)
     {
-        var cycle = await orgClient.GetCycleAsync(cycleId, ct);
+        OrgCycleDto? cycle = await orgClient.GetCycleAsync(cycleId, ct);
         if (cycle is null)
+        {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status404NotFound, Error: "Appraisal cycle not found.");
-        if (!string.Equals(cycle.Status, "Active", StringComparison.OrdinalIgnoreCase))
-            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status409Conflict, Error: "Goals can only be submitted in an Active cycle.");
+        }
 
-        var plan = await LoadGoalPlanAsync(cycleId, employeeId, ct);
+        if (!string.Equals(cycle.Status, "Active", StringComparison.OrdinalIgnoreCase))
+        {
+            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status409Conflict, Error: "Goals can only be submitted in an Active cycle.");
+        }
+
+        GoalPlan? plan = await LoadGoalPlanAsync(cycleId, employeeId, ct);
         if (plan is null)
+        {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status400BadRequest,
                 Error: "Please save your KRA goals before submitting.",
                 Errors: ["At least 1 KRA totaling 100.00% weightage is required."]);
+        }
 
         if (!GoalStateMachine.CanSubmit(plan.Status))
+        {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status409Conflict,
                 Error: $"Cannot submit goals from '{plan.Status}' status.");
+        }
 
-        var errors = GoalStateMachine.ValidateForSubmit(plan.Kras.ToList(), cycle.MinKras, cycle.MaxKras);
+        IReadOnlyList<string> errors = GoalStateMachine.ValidateForSubmit([.. plan.Kras], cycle.MinKras, cycle.MaxKras);
         if (errors.Count > 0)
+        {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status400BadRequest,
                 Error: errors[0], Errors: errors);
+        }
 
-        var prevStatus = plan.Status;
+        GoalPlanStatus prevStatus = plan.Status;
         plan.Status = GoalPlanStatus.Submitted;
         plan.SubmittedAtUtc = DateTime.UtcNow;
         plan.UpdatedAtUtc = DateTime.UtcNow;
@@ -209,10 +235,10 @@ public sealed class GoalAppService(
 
         await db.SaveChangesAsync(ct);
 
-        var emp = await orgClient.GetUserAsync(employeeId, ct);
+        OrgUserDto? emp = await orgClient.GetUserAsync(employeeId, ct);
         await SafePublishAsync(new GoalSubmittedEvent
         {
-            CorrelationId = Guid.TryParse(correlationId, out var cid) ? cid : Guid.NewGuid(),
+            CorrelationId = Guid.TryParse(correlationId, out Guid cid) ? cid : Guid.NewGuid(),
             CycleId = cycleId,
             CycleName = cycle.Name,
             GoalPlanId = plan.Id,
@@ -239,30 +265,40 @@ public sealed class GoalAppService(
         ReviewGoalPlanRequest request,
         CancellationToken ct = default)
     {
-        var isManagerRole = reviewerRoles.Contains(AppRoles.Manager, StringComparer.OrdinalIgnoreCase);
+        bool isManagerRole = reviewerRoles.Contains(AppRoles.Manager, StringComparer.OrdinalIgnoreCase);
 
         if (!isManagerRole)
+        {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden,
                 Error: "Only Managers can review goal plans.");
+        }
 
         if (targetEmployeeId == reviewerId)
+        {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden,
                 Error: "Self-approval is not permitted.");
+        }
 
-        var canManage = await orgClient.CanManageAsync(reviewerId, targetEmployeeId, cycleId, ct);
+        CanManageDto canManage = await orgClient.CanManageAsync(reviewerId, targetEmployeeId, cycleId, ct);
         if (!canManage.CanManage)
+        {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden,
                 Error: "IDOR guard: target employee is not in your reporting tree for this cycle.");
+        }
 
-        var plan = await LoadGoalPlanAsync(cycleId, targetEmployeeId, ct);
+        GoalPlan? plan = await LoadGoalPlanAsync(cycleId, targetEmployeeId, ct);
         if (plan is null)
+        {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status404NotFound, Error: "Employee goal plan not found.");
+        }
 
         if (!GoalStateMachine.CanManagerReview(plan.Status))
+        {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status409Conflict,
                 Error: $"Goal plan must be in 'Submitted' status to review (currently '{plan.Status}').");
+        }
 
-        var prevStatus = plan.Status;
+        GoalPlanStatus prevStatus = plan.Status;
         if (request.Decision == "Approved")
         {
             plan.Status = GoalPlanStatus.Approved;
@@ -305,11 +341,11 @@ public sealed class GoalAppService(
 
         await db.SaveChangesAsync(ct);
 
-        var cycle = await orgClient.GetCycleAsync(cycleId, ct);
-        var emp = await orgClient.GetUserAsync(targetEmployeeId, ct);
+        OrgCycleDto? cycle = await orgClient.GetCycleAsync(cycleId, ct);
+        OrgUserDto? emp = await orgClient.GetUserAsync(targetEmployeeId, ct);
         await SafePublishAsync(new GoalReviewedEvent
         {
-            CorrelationId = Guid.TryParse(correlationId, out var cid) ? cid : Guid.NewGuid(),
+            CorrelationId = Guid.TryParse(correlationId, out Guid cid) ? cid : Guid.NewGuid(),
             CycleId = cycleId,
             CycleName = cycle?.Name ?? "",
             GoalPlanId = plan.Id,
@@ -322,7 +358,7 @@ public sealed class GoalAppService(
             Comment = request.Comment?.Trim()
         }, ct);
 
-        var refreshed = await LoadGoalPlanAsync(cycleId, targetEmployeeId, ct);
+        GoalPlan? refreshed = await LoadGoalPlanAsync(cycleId, targetEmployeeId, ct);
         return new ServiceResult<GoalPlanDto>(true, StatusCodes.Status200OK, ToDto(refreshed!));
     }
 
@@ -335,15 +371,21 @@ public sealed class GoalAppService(
         CancellationToken ct = default)
     {
         if (!actorRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase))
+        {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden, Error: "Only Admins can lock goal plans.");
+        }
 
-        var plan = await LoadGoalPlanAsync(cycleId, targetEmployeeId, ct);
+        GoalPlan? plan = await LoadGoalPlanAsync(cycleId, targetEmployeeId, ct);
         if (plan is null)
+        {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status404NotFound, Error: "Goal plan not found.");
+        }
 
         if (!GoalStateMachine.CanHrLock(plan.Status))
+        {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status409Conflict,
                 Error: $"Only Approved goal plans can be locked (currently '{plan.Status}').");
+        }
 
         plan.Status = GoalPlanStatus.Locked;
         plan.LockedAtUtc = DateTime.UtcNow;
@@ -379,17 +421,23 @@ public sealed class GoalAppService(
         CancellationToken ct = default)
     {
         if (!actorRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase))
+        {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden, Error: "Only Admins can unlock goals.");
+        }
 
-        var plan = await LoadGoalPlanAsync(cycleId, targetEmployeeId, ct);
+        GoalPlan? plan = await LoadGoalPlanAsync(cycleId, targetEmployeeId, ct);
         if (plan is null)
+        {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status404NotFound, Error: "Goal plan not found.");
+        }
 
         if (!GoalStateMachine.CanHrUnlock(plan.Status))
+        {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status409Conflict,
                 Error: $"Only Approved or Locked goal plans can be unlocked (currently '{plan.Status}').");
+        }
 
-        var prevStatus = plan.Status;
+        GoalPlanStatus prevStatus = plan.Status;
         plan.Status = GoalPlanStatus.ChangesRequested;
         plan.LockedAtUtc = null;
         plan.UpdatedAtUtc = DateTime.UtcNow;
@@ -423,11 +471,11 @@ public sealed class GoalAppService(
 
         await db.SaveChangesAsync(ct);
 
-        var cycle = await orgClient.GetCycleAsync(cycleId, ct);
-        var emp = await orgClient.GetUserAsync(targetEmployeeId, ct);
+        OrgCycleDto? cycle = await orgClient.GetCycleAsync(cycleId, ct);
+        OrgUserDto? emp = await orgClient.GetUserAsync(targetEmployeeId, ct);
         await SafePublishAsync(new GoalUnlockedEvent
         {
-            CorrelationId = Guid.TryParse(correlationId, out var cid) ? cid : Guid.NewGuid(),
+            CorrelationId = Guid.TryParse(correlationId, out Guid cid) ? cid : Guid.NewGuid(),
             CycleId = cycleId,
             CycleName = cycle?.Name ?? "",
             GoalPlanId = plan.Id,
@@ -439,7 +487,7 @@ public sealed class GoalAppService(
             Reason = request.Reason.Trim()
         }, ct);
 
-        var refreshed = await LoadGoalPlanAsync(cycleId, targetEmployeeId, ct);
+        GoalPlan? refreshed = await LoadGoalPlanAsync(cycleId, targetEmployeeId, ct);
         return new ServiceResult<GoalPlanDto>(true, StatusCodes.Status200OK, ToDto(refreshed!));
     }
 
@@ -449,17 +497,19 @@ public sealed class GoalAppService(
         IReadOnlyCollection<string> actorRoles,
         CancellationToken ct = default)
     {
-        var isAdmin = actorRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase);
-        var isManager = actorRoles.Contains(AppRoles.Manager, StringComparer.OrdinalIgnoreCase);
+        bool isAdmin = actorRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase);
+        bool isManager = actorRoles.Contains(AppRoles.Manager, StringComparer.OrdinalIgnoreCase);
 
         if (!isAdmin && !isManager)
+        {
             return new ServiceResult<List<TeamGoalRowDto>>(false, StatusCodes.Status403Forbidden,
                 Error: "Manager or Admin role required.");
+        }
 
-        var tree = await orgClient.GetReportingTreeAsync(actorId, cycleId, includeAllForAdmin: isAdmin, ct);
+        List<OrgUserDto> tree = await orgClient.GetReportingTreeAsync(actorId, cycleId, includeAllForAdmin: isAdmin, ct);
         var empIds = tree.Where(e => e.Id != actorId).Select(e => e.Id).ToList();
 
-        var plans = await db.GoalPlans
+        List<GoalPlan> plans = await db.GoalPlans
             .Include(p => p.Kras)
             .Where(p => p.CycleId == cycleId && empIds.Contains(p.EmployeeId))
             .ToListAsync(ct);
@@ -469,8 +519,8 @@ public sealed class GoalAppService(
         var rows = tree.Where(e => e.Id != actorId)
             .Select(e =>
             {
-                planMap.TryGetValue(e.Id, out var plan);
-                var relationship = isAdmin
+                planMap.TryGetValue(e.Id, out GoalPlan? plan);
+                string relationship = isAdmin
                     ? "Org"
                     : e.L1ManagerId == actorId
                         ? "Direct (L1)"
@@ -496,19 +546,23 @@ public sealed class GoalAppService(
         IReadOnlyCollection<string> actorRoles,
         CancellationToken ct = default)
     {
-        var isAdmin = actorRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase);
-        var isManager = actorRoles.Contains(AppRoles.Manager, StringComparer.OrdinalIgnoreCase);
+        bool isAdmin = actorRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase);
+        bool isManager = actorRoles.Contains(AppRoles.Manager, StringComparer.OrdinalIgnoreCase);
         if (targetEmployeeId != actorId && !isAdmin)
         {
             if (!isManager)
+            {
                 return new ServiceResult<List<AuditEventDto>>(false, StatusCodes.Status403Forbidden, Error: "Employees cannot view manager or peer timelines.");
+            }
 
-            var canManage = await orgClient.CanManageAsync(actorId, targetEmployeeId, cycleId, ct);
+            CanManageDto canManage = await orgClient.CanManageAsync(actorId, targetEmployeeId, cycleId, ct);
             if (!canManage.CanManage)
+            {
                 return new ServiceResult<List<AuditEventDto>>(false, StatusCodes.Status403Forbidden, Error: "Access denied.");
+            }
         }
 
-        var logs = await db.AuditLogs
+        List<AuditEventDto> logs = await db.AuditLogs
             .Where(l => l.CycleId == cycleId && l.EmployeeId == targetEmployeeId)
             .OrderByDescending(l => l.CreatedAtUtc)
             .Select(l => new AuditEventDto(l.Id, l.ActorId, l.ActorRole, l.Action, l.Reason, l.CreatedAtUtc))
@@ -535,13 +589,13 @@ public sealed class GoalAppService(
             plan.ApprovedBy,
             plan.LockedAtUtc,
             plan.UpdatedAtUtc,
-            plan.Kras.OrderBy(k => k.SortOrder).Select(k => new KraDto(
+            [.. plan.Kras.OrderBy(k => k.SortOrder).Select(k => new KraDto(
                 k.Id, k.Title, k.Description, k.Weightage, k.SortOrder,
-                k.Kpis.OrderBy(kpi => kpi.SortOrder).Select(kpi => new KpiDto(
-                    kpi.Id, kpi.MetricName, kpi.TargetValue, kpi.Unit, kpi.MeasurementMethod, kpi.SortOrder)).ToList()
-            )).ToList(),
-            plan.Reviews.OrderByDescending(r => r.CreatedAtUtc).Select(r => new KraReviewDto(
-                r.Id, r.ReviewerId, r.ReviewerName, r.ReviewerRole, r.Decision, r.Comment, r.CreatedAtUtc)).ToList());
+                [.. k.Kpis.OrderBy(kpi => kpi.SortOrder).Select(kpi => new KpiDto(
+                    kpi.Id, kpi.MetricName, kpi.TargetValue, kpi.Unit, kpi.MeasurementMethod, kpi.SortOrder))]
+            ))],
+            [.. plan.Reviews.OrderByDescending(r => r.CreatedAtUtc).Select(r => new KraReviewDto(
+                r.Id, r.ReviewerId, r.ReviewerName, r.ReviewerRole, r.Decision, r.Comment, r.CreatedAtUtc))]);
 
     private async Task SafePublishAsync<T>(T message, CancellationToken ct) where T : class
     {

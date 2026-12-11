@@ -1,16 +1,21 @@
 using System.Security.Cryptography;
 using System.Text;
+
 using Contracts.Security;
+
 using MassTransit;
+
 using NotificationService.Consumers;
 using NotificationService.Hubs;
 using NotificationService.Services;
 
-var builder = WebApplication.CreateBuilder(args);
+WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
-var internalSecret = builder.Configuration["InternalGateway:Secret"];
+string? internalSecret = builder.Configuration["InternalGateway:Secret"];
 if (string.IsNullOrWhiteSpace(internalSecret))
+{
     throw new InvalidOperationException("InternalGateway:Secret must be configured.");
+}
 
 builder.Services.AddSingleton<IEmailSender, MailKitEmailSender>();
 builder.Services.AddSingleton<InAppNotificationStore>();
@@ -25,9 +30,9 @@ builder.Services.AddMassTransit(x =>
 
     x.UsingRabbitMq((context, cfg) =>
     {
-        var host = builder.Configuration["RabbitMq:Host"] ?? "localhost";
-        var user = builder.Configuration["RabbitMq:Username"] ?? "guest";
-        var pass = builder.Configuration["RabbitMq:Password"] ?? "guest";
+        string host = builder.Configuration["RabbitMq:Host"] ?? "localhost";
+        string user = builder.Configuration["RabbitMq:Username"] ?? "guest";
+        string pass = builder.Configuration["RabbitMq:Password"] ?? "guest";
         cfg.Host(host, "/", h =>
         {
             h.Username(user);
@@ -37,7 +42,7 @@ builder.Services.AddMassTransit(x =>
     });
 });
 
-var app = builder.Build();
+WebApplication app = builder.Build();
 
 app.Use(async (ctx, next) =>
 {
@@ -47,8 +52,8 @@ app.Use(async (ctx, next) =>
         return;
     }
 
-    var supplied = ctx.Request.Headers[InternalHeaders.GatewaySecret].ToString();
-    var valid = CryptographicOperations.FixedTimeEquals(
+    string supplied = ctx.Request.Headers[InternalHeaders.GatewaySecret].ToString();
+    bool valid = CryptographicOperations.FixedTimeEquals(
         Encoding.UTF8.GetBytes(supplied),
         Encoding.UTF8.GetBytes(internalSecret));
     if (!valid)
@@ -65,17 +70,19 @@ app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "Noti
 
 static string? GetActorEmail(HttpContext ctx)
 {
-    var email = ctx.Request.Headers[InternalHeaders.UserEmail].ToString().Trim();
+    string email = ctx.Request.Headers[InternalHeaders.UserEmail].ToString().Trim();
     return string.IsNullOrWhiteSpace(email) ? null : email;
 }
 
 app.MapGet("/api/notifications/me", (HttpContext ctx, InAppNotificationStore store) =>
 {
-    var email = GetActorEmail(ctx);
+    string? email = GetActorEmail(ctx);
     if (email is null)
+    {
         return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
 
-    var items = store.GetForUser(email);
+    List<InAppNotificationDto> items = store.GetForUser(email);
     return Results.Ok(new
     {
         items,
@@ -85,20 +92,24 @@ app.MapGet("/api/notifications/me", (HttpContext ctx, InAppNotificationStore sto
 
 app.MapPost("/api/notifications/{id:guid}/read", (Guid id, HttpContext ctx, InAppNotificationStore store) =>
 {
-    var email = GetActorEmail(ctx);
+    string? email = GetActorEmail(ctx);
     if (email is null)
+    {
         return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
 
     return store.MarkRead(email, id) ? Results.NoContent() : Results.NotFound();
 });
 
 app.MapPost("/api/notifications/read-all", (HttpContext ctx, InAppNotificationStore store) =>
 {
-    var email = GetActorEmail(ctx);
+    string? email = GetActorEmail(ctx);
     if (email is null)
+    {
         return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
 
-    var marked = store.MarkAllRead(email);
+    int marked = store.MarkAllRead(email);
     return Results.Ok(new { marked });
 });
 

@@ -1,8 +1,9 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, setApiDevUserId } from '../lib/api';
-import { PREVIEW_CYCLES, PREVIEW_USERS } from '../lib/previewData';
-import type { AppraisalCycle, EmployeeProfile } from '../types/api';
+import { api, setApiDevUserId } from '@/lib/api';
+import { PREVIEW_CYCLES, PREVIEW_USERS } from '@/lib/previewData';
+import { CycleStatus, UserRole } from '@/types/enums';
+import type { AppraisalCycle, EmployeeProfile } from '@/types/api';
 
 interface AuthContextValue {
   devUsers: EmployeeProfile[];
@@ -47,7 +48,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (effectiveUsers.length === 0) return selectedUserId;
     const preferred =
       effectiveUsers.find((u) => u.employeeCode === 'EMP-004') ??
-      effectiveUsers.find((u) => u.role === 'Employee') ??
+      effectiveUsers.find((u) => u.role === UserRole.Employee) ??
       effectiveUsers[0];
     return preferred.id;
   }, [effectiveUsers, selectedUserId]);
@@ -75,7 +76,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const cycles = isPreviewMode ? PREVIEW_CYCLES : (cyclesQuery.data ?? []);
   const activeCycle =
     cycles.find((c) => c.id === selectedCycleId) ??
-    cycles.find((c) => c.status === 'Active') ??
+    cycles.find((c) => c.status === CycleStatus.Active) ??
     cycles[0] ??
     null;
 

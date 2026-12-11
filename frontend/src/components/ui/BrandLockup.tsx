@@ -1,3 +1,4 @@
+import { Flex } from '@/components/ui/Layout';
 /**
  * Official AndorTech PeoplePulse brand lockup matching the verified Stitch UI spec:
  * - Desktop Obsidian sidebar: crisp white rounded pill with AndorTech logo + PEOPLEPULSE label.
@@ -14,34 +15,39 @@ export function BrandTriangleMark({ className = 'h-4 w-4' }: { className?: strin
 
 export function DesktopBrandPill() {
   return (
-    <div className="flex w-full items-center gap-2.5 rounded-xl bg-white px-3.5 py-2.5 shadow-sm">
+    <Flex
+      direction="row"
+      className="flex w-full items-center gap-2.5 rounded-xl bg-white px-3.5 py-2.5 shadow-sm"
+    >
       <BrandTriangleMark className="h-5 w-5 shrink-0" />
-      <div className="min-w-0">
-        <div className="font-display text-sm font-bold tracking-tight text-[#E9292D] leading-none">
+      <Flex direction="col" className="min-w-0">
+        <Flex className="font-display text-sm font-bold tracking-tight text-[#E9292D] leading-none">
           AndorTech
-        </div>
-        <div className="mt-1 font-mono text-[9px] font-semibold tracking-[0.16em] text-[#52525B] uppercase leading-none">
+        </Flex>
+        <Flex className="mt-1 font-mono text-[9px] font-semibold tracking-[0.16em] text-[#52525B] uppercase leading-none">
           PEOPLEPULSE
-        </div>
-      </div>
-    </div>
+        </Flex>
+      </Flex>
+    </Flex>
   );
 }
 
 export function MobileBrandLockup() {
   return (
-    <div className="flex min-w-0 items-center gap-2">
-      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white">
+    <Flex direction="row" className="flex min-w-0 items-center gap-2">
+      <Flex className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white">
         <BrandTriangleMark className="h-4 w-4" />
-      </div>
-      <div className="flex min-w-0 flex-col leading-tight">
+      </Flex>
+      <Flex direction="col" className="flex min-w-0 flex-col leading-tight">
         <span className="font-display text-[13px] font-bold tracking-tight text-white leading-none">
           AndorTech
         </span>
         <span className="mt-0.5 font-mono text-[8.5px] font-medium tracking-[0.14em] text-zinc-400 uppercase leading-none">
           PEOPLEPULSE
         </span>
-      </div>
-    </div>
+      </Flex>
+    </Flex>
   );
 }
+
+export const BrandLockup = DesktopBrandPill;

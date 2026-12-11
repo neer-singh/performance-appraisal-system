@@ -1,4 +1,5 @@
 using AppraisalService.Domain;
+
 using Microsoft.EntityFrameworkCore;
 
 namespace AppraisalService.Data;

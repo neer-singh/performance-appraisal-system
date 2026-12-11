@@ -1,4 +1,5 @@
 using Contracts.Security;
+
 using FluentValidation;
 
 namespace OrgService.Contracts;

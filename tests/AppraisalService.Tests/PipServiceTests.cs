@@ -1,8 +1,11 @@
 using AppraisalService.Contracts;
 using AppraisalService.Data;
 using AppraisalService.Services;
+
 using Contracts.Security;
+
 using FluentAssertions;
+
 using Microsoft.EntityFrameworkCore;
 
 namespace AppraisalService.Tests;
@@ -26,40 +29,40 @@ public class PipServiceTests
     [Fact]
     public async Task PipsRequireEmployeeAcknowledgementAndHrCosignBeforeActivation()
     {
-        var (db, service) = Create();
-        var created = await service.CreateAsync(Cycle, Employee, L1, [AppRoles.Manager],
+        (AppraisalDbContext? db, PipService? service) = Create();
+        ServiceResult<PipPlanDto> created = await service.CreateAsync(Cycle, Employee, L1, [AppRoles.Manager],
             new CreatePipRequest("Goal", "Criteria", "Day 30", "Day 60", "Day 90"), default);
         created.Success.Should().BeTrue();
         created.Data!.Status.Should().Be("PendingApprovals");
         created.Data.Milestones.Select(x => x.DayNumber).Should().Equal(30, 60, 90);
 
-        var acknowledged = await service.AcknowledgeAsync(Cycle, created.Data.Id, Employee, [AppRoles.Employee],
+        ServiceResult<PipPlanDto> acknowledged = await service.AcknowledgeAsync(Cycle, created.Data.Id, Employee, [AppRoles.Employee],
             new PipAcknowledgementRequest("I acknowledge receipt."), default);
         acknowledged.Success.Should().BeTrue();
         acknowledged.Data!.Status.Should().Be("PendingApprovals");
         acknowledged.Data.ActivatedAtUtc.Should().BeNull();
 
-        var cosigned = await service.CosignAsync(Cycle, created.Data.Id, Admin, [AppRoles.Admin], default);
+        ServiceResult<PipPlanDto> cosigned = await service.CosignAsync(Cycle, created.Data.Id, Admin, [AppRoles.Admin], default);
         cosigned.Success.Should().BeTrue();
         cosigned.Data!.Status.Should().Be("Active");
         cosigned.Data.ActivatedAtUtc.Should().NotBeNull();
         db.PipAuditEntries.Select(x => x.Action).Should()
-            .Contain(new[] { "Created", "EmployeeAcknowledged", "HrCosigned", "Activated" });
+            .Contain(["Created", "EmployeeAcknowledged", "HrCosigned", "Activated"]);
     }
 
     [Fact]
     public async Task OnlyTargetAndAssignedL1OrL2ManagersCanReadConfidentialPlans()
     {
-        var (_, service) = Create();
-        var created = await service.CreateAsync(Cycle, Employee, L1, [AppRoles.Manager],
+        (AppraisalDbContext _, PipService? service) = Create();
+        _ = await service.CreateAsync(Cycle, Employee, L1, [AppRoles.Manager],
             new CreatePipRequest("Goal", "Criteria", "Day 30", "Day 60", "Day 90"), default);
         (await service.GetEmployeePlansAsync(Cycle, Employee, Employee, [AppRoles.Employee], default))
             .Success.Should().BeTrue();
         (await service.GetEmployeePlansAsync(Cycle, Employee, L2, [AppRoles.Manager], default))
             .Success.Should().BeTrue();
-        var unrelated = await service.GetEmployeePlansAsync(Cycle, Employee, L3, [AppRoles.Manager], default);
+        ServiceResult<List<PipPlanDto>> unrelated = await service.GetEmployeePlansAsync(Cycle, Employee, L3, [AppRoles.Manager], default);
         unrelated.StatusCode.Should().Be(403);
-        var peer = await service.GetEmployeePlansAsync(Cycle, Employee, Guid.NewGuid(), [AppRoles.Employee], default);
+        ServiceResult<List<PipPlanDto>> peer = await service.GetEmployeePlansAsync(Cycle, Employee, Guid.NewGuid(), [AppRoles.Employee], default);
         peer.StatusCode.Should().Be(403);
 
         (await service.GetEmployeePlansAsync(Cycle, Employee, Admin, [AppRoles.Admin], default))
@@ -69,8 +72,8 @@ public class PipServiceTests
     [Fact]
     public async Task AdminCreatedPipRecordsHrCosignAndActivatesUponEmployeeAcknowledgement()
     {
-        var (db, service) = Create();
-        var created = await service.CreateAsync(Cycle, Employee, Admin, [AppRoles.Admin],
+        (AppraisalDbContext? db, PipService? service) = Create();
+        ServiceResult<PipPlanDto> created = await service.CreateAsync(Cycle, Employee, Admin, [AppRoles.Admin],
             new CreatePipRequest("Goal", "Criteria", "Day 30", "Day 60", "Day 90"), default);
 
         created.Success.Should().BeTrue();
@@ -78,13 +81,30 @@ public class PipServiceTests
         created.Data.CosignedById.Should().Be(Admin);
         created.Data.CosignedAtUtc.Should().NotBeNull();
 
-        var acknowledged = await service.AcknowledgeAsync(Cycle, created.Data.Id, Employee, [AppRoles.Employee],
+        ServiceResult<PipPlanDto> acknowledged = await service.AcknowledgeAsync(Cycle, created.Data.Id, Employee, [AppRoles.Employee],
             new PipAcknowledgementRequest("Acknowledged by employee."), default);
         acknowledged.Success.Should().BeTrue();
         acknowledged.Data!.Status.Should().Be("Active");
         acknowledged.Data.ActivatedAtUtc.Should().NotBeNull();
         db.PipAuditEntries.Select(x => x.Action).Should()
-            .Contain(new[] { "Created", "HrCosigned", "EmployeeAcknowledged", "Activated" });
+            .Contain(["Created", "HrCosigned", "EmployeeAcknowledged", "Activated"]);
+    }
+
+    [Fact]
+    public async Task UpdateMilestone_RejectsNumericEnumValues()
+    {
+        (AppraisalDbContext _, PipService? service) = Create();
+        ServiceResult<PipPlanDto> created = await service.CreateAsync(Cycle, Employee, Admin, [AppRoles.Admin],
+            new CreatePipRequest("Goal", "Criteria", "Day 30", "Day 60", "Day 90"), default);
+        Guid milestoneId = created.Data!.Milestones[0].Id;
+        ServiceResult<PipPlanDto> acknowledged = await service.AcknowledgeAsync(Cycle, created.Data.Id, Employee,
+            [AppRoles.Employee], new PipAcknowledgementRequest("Acknowledged."), default);
+
+        ServiceResult<PipMilestoneDto> result = await service.UpdateMilestoneAsync(Cycle, created.Data.Id, milestoneId,
+            Admin, [AppRoles.Admin], new UpdatePipMilestoneRequest("1"), default);
+
+        acknowledged.Success.Should().BeTrue();
+        result.StatusCode.Should().Be(400);
     }
 
     private sealed class PipOrg : IOrgClient
@@ -98,9 +118,12 @@ public class PipServiceTests
                 ? new OrgCycleDto(Cycle, "Cycle", "FY", "Active", 1, 8)
                 : null);
 
+        public Task<OrgDepartmentDto?> GetDepartmentAsync(Guid departmentId, CancellationToken ct = default) =>
+            Task.FromResult<OrgDepartmentDto?>(new OrgDepartmentDto(departmentId, "Engineering", "ENG"));
+
         public Task<CanManageDto> CanManageAsync(Guid managerId, Guid employeeId, Guid cycleId, CancellationToken ct = default)
         {
-            var relationship = managerId == L1 ? "L1" : managerId == L2 ? "L2" : managerId == L3 ? "L3" : "None";
+            string relationship = managerId == L1 ? "L1" : managerId == L2 ? "L2" : managerId == L3 ? "L3" : "None";
             return Task.FromResult(new CanManageDto(relationship != "None", relationship));
         }
 

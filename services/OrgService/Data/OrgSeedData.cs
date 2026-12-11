@@ -1,5 +1,7 @@
 using Contracts.Security;
+
 using Microsoft.EntityFrameworkCore;
+
 using OrgService.Domain;
 
 namespace OrgService.Data;

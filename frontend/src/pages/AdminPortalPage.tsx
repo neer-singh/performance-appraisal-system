@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -15,14 +15,22 @@ import {
 } from 'lucide-react';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
-import { api, ApiError } from '../lib/api';
-import { useAuth } from '../context/AuthContext';
-import { StatusPill } from '../components/ui/StatusPill';
-import { Modal } from '../components/ui/Modal';
-import { getPreviewTeamRows, PREVIEW_DEPARTMENTS, PREVIEW_USERS } from '../lib/previewData';
-import type { EmployeeProfile, TeamGoalRowDto, UserRole } from '../types/api';
+import { api } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
+import { isGoalUnlockable, ROLE_BADGE_CLASSES } from '@/lib/appraisalUtils';
+import { getPreviewTeamRows, PREVIEW_DEPARTMENTS, PREVIEW_USERS } from '@/lib/previewData';
+import { formatPercent, getErrorMessage } from '@/lib/utils';
+import { CycleStatus, UserRole } from '@/types/enums';
+import { AlertBanner, FieldError, Flex, Grid, Modal, StatusPill } from '@/components/ui';
+import type { AppraisalCycle, EmployeeProfile, TeamGoalRowDto } from '@/types/api';
+import { Button } from '@/components/ui/Button';
 
-type AdminSection = 'users' | 'cycles' | 'governance' | 'competencies';
+enum AdminSection {
+  Users = 'users',
+  Cycles = 'cycles',
+  Governance = 'governance',
+  Competencies = 'competencies',
+}
 
 const DEFAULT_ANCHOR = '1: Needs guidance; 3: Consistently meets bar; 5: Sets org standard.';
 
@@ -35,7 +43,7 @@ const makeInitialFwItems = () => [
 
 const competencyFrameworkSchema = z.object({
   name: z.string().trim().min(2, 'Framework name is required'),
-  role: z.enum(['', 'Employee', 'Manager']),
+  role: z.enum(['', UserRole.Employee, UserRole.Manager]),
   departmentId: z.string(),
   items: z
     .array(
@@ -74,11 +82,11 @@ const addUserSchema = z
     fullName: z.string().trim().min(2, 'Full name is required'),
     email: z.string().trim().email('Valid work email is required'),
     designation: z.string().trim().min(2, 'Designation is required'),
-    role: z.enum(['Employee', 'Manager', 'Admin']),
+    role: z.enum(UserRole),
     departmentId: z.string().min(1, 'Department is required'),
     l1ManagerId: z.string(),
   })
-  .refine((values) => values.role !== 'Employee' || values.l1ManagerId.trim().length > 0, {
+  .refine((values) => values.role !== UserRole.Employee || values.l1ManagerId.trim().length > 0, {
     message: 'Every Employee must be assigned to a Manager',
     path: ['l1ManagerId'],
   });
@@ -88,29 +96,228 @@ const editUserSchema = z
   .object({
     fullName: z.string().trim().min(2, 'Full name is required'),
     designation: z.string().trim().min(2, 'Designation is required'),
-    role: z.enum(['Employee', 'Manager', 'Admin']),
+    role: z.enum(UserRole),
     departmentId: z.string().min(1, 'Department is required'),
     l1ManagerId: z.string(),
     isActive: z.boolean(),
   })
-  .refine((values) => values.role !== 'Employee' || values.l1ManagerId.trim().length > 0, {
+  .refine((values) => values.role !== UserRole.Employee || values.l1ManagerId.trim().length > 0, {
     message: 'Every Employee must have a Manager',
     path: ['l1ManagerId'],
   });
 type EditUserFormValues = z.infer<typeof editUserSchema>;
 
-const ROLE_BADGES: Record<UserRole, string> = {
-  Admin: 'bg-red-50 text-red-700 border-red-200',
-  Manager: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-  Employee: 'bg-slate-100 text-slate-700 border-slate-200',
-};
+function MobileAdminUserCard({
+  user,
+  onEdit,
+}: {
+  user: EmployeeProfile;
+  onEdit: (target: EmployeeProfile) => void;
+}) {
+  const handleEditMobileUser = () => {
+    onEdit(user);
+  };
+
+  return (
+    <Flex className="space-y-2.5 p-4" direction="col">
+      <Flex direction="row" align="start" justify="between" gap="2">
+        <Flex direction="col">
+          <Flex className="font-medium text-slate-900">{user.fullName}</Flex>
+          <Flex direction="row" className="text-xs text-slate-500">
+            {user.employeeCode} &bull; {user.designation} &bull; {user.departmentName}
+          </Flex>
+          <Flex className="text-[11px] text-slate-400">{user.email}</Flex>
+        </Flex>
+        <span
+          className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${ROLE_BADGE_CLASSES[user.role]}`}
+        >
+          {user.role}
+        </span>
+      </Flex>
+      <Flex direction="row" align="center" justify="between" className="text-xs text-slate-600">
+        <Flex direction="row" align="center" gap="1">
+          <GitBranch className="h-3.5 w-3.5 text-slate-400" />
+          <span>
+            Reports to: <strong>{user.l1ManagerName ?? 'Top Level'}</strong>
+          </span>
+        </Flex>
+        <Button
+          type="button"
+          onClick={handleEditMobileUser}
+          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          variant="ghost"
+        >
+          <Edit3 className="h-3.5 w-3.5" /> Edit
+        </Button>
+      </Flex>
+    </Flex>
+  );
+}
+
+function DesktopAdminUserRow({
+  user,
+  onEdit,
+}: {
+  user: EmployeeProfile;
+  onEdit: (target: EmployeeProfile) => void;
+}) {
+  const handleEditDirectoryUser = () => {
+    onEdit(user);
+  };
+
+  return (
+    <tr className="hover:bg-slate-50/60">
+      <td className="px-5 py-3.5">
+        <Flex align="center" gap="2">
+          <span className="font-medium text-slate-900">{user.fullName}</span>
+          {user.isActive === false && (
+            <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+              Inactive
+            </span>
+          )}
+        </Flex>
+        <Flex direction="row" className="text-xs text-slate-500">
+          {user.employeeCode} &bull; {user.designation} &bull; {user.email}
+        </Flex>
+      </td>
+      <td className="px-5 py-3.5 text-xs text-slate-600">{user.departmentName}</td>
+      <td className="px-5 py-3.5">
+        <span
+          className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${ROLE_BADGE_CLASSES[user.role]}`}
+        >
+          {user.role}
+        </span>
+      </td>
+      <td className="px-5 py-3.5 text-xs text-slate-700">
+        {user.l1ManagerName ? (
+          <span className="inline-flex items-center gap-1 font-medium">
+            <GitBranch className="h-3.5 w-3.5 text-slate-400" />
+            {user.l1ManagerName}
+          </span>
+        ) : (
+          <span className="text-slate-400">Top Level</span>
+        )}
+      </td>
+      <td className="px-5 py-3.5 text-xs text-slate-500">{user.l2ManagerName ?? '—'}</td>
+      <td className="px-5 py-3.5 text-right">
+        <Button
+          type="button"
+          onClick={handleEditDirectoryUser}
+          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+          variant="ghost"
+        >
+          <Edit3 className="h-3.5 w-3.5" /> Edit Role / Manager
+        </Button>
+      </td>
+    </tr>
+  );
+}
+
+function AdminCycleRow({
+  cycle,
+  isActivating,
+  onActivate,
+}: {
+  cycle: AppraisalCycle;
+  isActivating: boolean;
+  onActivate: (cycleId: string) => void;
+}) {
+  const handleActivateDraftCycle = () => {
+    onActivate(cycle.id);
+  };
+
+  return (
+    <Flex
+      align="center"
+      justify="between"
+      wrap="wrap"
+      gap="3"
+      className="rounded-lg border border-slate-200 px-4 py-3"
+    >
+      <Flex direction="col">
+        <Flex direction="row" align="center" gap="2">
+          <span className="text-sm font-medium text-slate-900">{cycle.name}</span>
+          <span
+            className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+              cycle.status === CycleStatus.Active
+                ? 'bg-emerald-50 text-emerald-700'
+                : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            {cycle.status}
+          </span>
+        </Flex>
+        <Flex direction="row" className="mt-0.5 text-xs text-slate-500">
+          {cycle.fiscalYear} &bull; Window: {cycle.goalSettingStart} to {cycle.goalSettingEnd} &bull;
+          Snapshots: {cycle.snapshotCount}
+        </Flex>
+      </Flex>
+
+      {cycle.status === CycleStatus.Draft && (
+        <Button
+          type="button"
+          disabled={isActivating}
+          onClick={handleActivateDraftCycle}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+          variant="ghost"
+        >
+          <PlayCircle className="h-3.5 w-3.5" /> Activate &amp; Snapshot Org
+        </Button>
+      )}
+    </Flex>
+  );
+}
+
+function UnlockPlanButton({
+  row,
+  compact,
+  onSelectUnlockTarget,
+}: {
+  row: TeamGoalRowDto;
+  compact?: boolean;
+  onSelectUnlockTarget: (target: TeamGoalRowDto) => void;
+}) {
+  const handleSelectUnlockRow = () => {
+    onSelectUnlockTarget(row);
+  };
+
+  return (
+    <Button
+      type="button"
+      onClick={handleSelectUnlockRow}
+      className={`inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 ${
+        compact ? 'py-1' : 'py-1.5'
+      } text-xs font-medium text-slate-700 hover:bg-slate-100`}
+      variant="ghost"
+    >
+      <LockOpen className="h-3.5 w-3.5" /> Unlock
+    </Button>
+  );
+}
+
+function RemoveCriterionButton({ index, onRemove }: { index: number; onRemove: (idx: number) => void }) {
+  const handleRemoveCriterionRow = () => {
+    onRemove(index);
+  };
+
+  return (
+    <Button
+      type="button"
+      onClick={handleRemoveCriterionRow}
+      className="text-xs font-medium text-slate-500 hover:text-red-600"
+      variant="ghost"
+    >
+      Remove
+    </Button>
+  );
+}
 
 export function AdminPortalPage() {
   const { cycles, activeCycle, isPreviewMode, selectedUserId } = useAuth();
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
 
-  const [section, setSection] = useState<AdminSection>('users');
+  const [section, setSection] = useState<AdminSection>(AdminSection.Users);
   const [fwOpen, setFwOpen] = useState(false);
   const [createCycleOpen, setCreateCycleOpen] = useState(false);
   const [unlockTarget, setUnlockTarget] = useState<TeamGoalRowDto | null>(null);
@@ -162,7 +369,7 @@ export function AdminPortalPage() {
       fullName: '',
       email: '',
       designation: '',
-      role: 'Employee',
+      role: UserRole.Employee,
       departmentId: '',
       l1ManagerId: '',
     },
@@ -174,7 +381,7 @@ export function AdminPortalPage() {
     defaultValues: {
       fullName: '',
       designation: '',
-      role: 'Employee',
+      role: UserRole.Employee,
       departmentId: '',
       l1ManagerId: '',
       isActive: true,
@@ -229,8 +436,7 @@ export function AdminPortalPage() {
       await queryClient.invalidateQueries({ queryKey: ['competency-frameworks-admin'] });
       await queryClient.invalidateQueries({ queryKey: ['competency-frameworks'] });
     },
-    onError: (err) =>
-      setErrorMsg(err instanceof ApiError ? err.message : 'Failed to save competency framework'),
+    onError: (err) => setErrorMsg(getErrorMessage(err, 'Failed to save competency framework')),
   });
 
   const users = useMemo(
@@ -250,7 +456,9 @@ export function AdminPortalPage() {
     () =>
       users.filter(
         (u) =>
-          u.isActive !== false && (u.role === 'Manager' || u.role === 'Admin') && u.id !== editTarget?.id,
+          u.isActive !== false &&
+          (u.role === UserRole.Manager || u.role === UserRole.Admin) &&
+          u.id !== editTarget?.id,
       ),
     [users, editTarget?.id],
   );
@@ -276,7 +484,7 @@ export function AdminPortalPage() {
       setErrorMsg(null);
       queryClient.invalidateQueries({ queryKey: ['cycles'] });
     },
-    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : 'Failed to create cycle'),
+    onError: (err) => setErrorMsg(getErrorMessage(err, 'Failed to create cycle')),
   });
 
   const activateMutation = useMutation({
@@ -294,7 +502,7 @@ export function AdminPortalPage() {
       queryClient.invalidateQueries({ queryKey: ['team-goals', cycleId] });
       queryClient.invalidateQueries({ queryKey: ['analytics-goals', cycleId] });
     },
-    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : 'Failed to unlock goals'),
+    onError: (err) => setErrorMsg(getErrorMessage(err, 'Failed to unlock goals')),
   });
 
   const createUserMutation = useMutation({
@@ -317,7 +525,7 @@ export function AdminPortalPage() {
       queryClient.invalidateQueries({ queryKey: ['team-goals', cycleId] });
       queryClient.invalidateQueries({ queryKey: ['cycles'] });
     },
-    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : 'Failed to add user'),
+    onError: (err) => setErrorMsg(getErrorMessage(err, 'Failed to add user')),
   });
 
   const updateUserMutation = useMutation({
@@ -338,14 +546,17 @@ export function AdminPortalPage() {
       queryClient.invalidateQueries({ queryKey: ['team-goals', cycleId] });
       queryClient.invalidateQueries({ queryKey: ['me'] });
     },
-    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : 'Failed to update user'),
+    onError: (err) => setErrorMsg(getErrorMessage(err, 'Failed to update user')),
   });
 
-  const openAddUserModal = () => {
+  const getFallbackManagerId = () =>
+    (managerCandidates.find((m) => m.role === UserRole.Manager) ?? managerCandidates[0])?.id ?? '';
+
+  const handleOpenAddUserModal = () => {
     setErrorMsg(null);
     const defaultMgr =
-      users.find((u) => u.isActive !== false && u.role === 'Manager') ??
-      users.find((u) => u.role === 'Admin');
+      users.find((u) => u.isActive !== false && u.role === UserRole.Manager) ??
+      users.find((u) => u.role === UserRole.Admin);
     addUserForm.reset({
       employeeCode: `EMP-00${users.length + 1}`,
       fullName: '',
@@ -353,12 +564,16 @@ export function AdminPortalPage() {
       designation: '',
       departmentId: departments[0]?.id ?? '',
       l1ManagerId: defaultMgr?.id ?? '',
-      role: 'Employee',
+      role: UserRole.Employee,
     });
     setAddUserOpen(true);
   };
 
-  const openEditUserModal = (user: EmployeeProfile) => {
+  const handleCloseAddUserModal = () => {
+    setAddUserOpen(false);
+  };
+
+  const handleOpenEditUserModal = (user: EmployeeProfile) => {
     setErrorMsg(null);
     setEditTarget(user);
     editUserForm.reset({
@@ -371,57 +586,164 @@ export function AdminPortalPage() {
     });
   };
 
+  const handleCloseEditUserModal = () => {
+    setEditTarget(null);
+  };
+
+  const handleOpenCreateCycleModal = () => {
+    setErrorMsg(null);
+    cycleForm.reset({
+      name: '',
+      fiscalYear: 'FY 2026-27',
+      goalSettingStart: '2026-07-01',
+      goalSettingEnd: '2026-07-31',
+    });
+    setCreateCycleOpen(true);
+  };
+
+  const handleCloseCreateCycleModal = () => {
+    setCreateCycleOpen(false);
+  };
+
+  const handleOpenFrameworkModal = () => {
+    setErrorMsg(null);
+    fwForm.reset({ name: '', role: '', departmentId: '', items: makeInitialFwItems() });
+    setFwOpen(true);
+  };
+
+  const handleCloseFrameworkModal = () => {
+    setFwOpen(false);
+  };
+
+  const handleOpenUnlockGoalsModal = (target: TeamGoalRowDto) => {
+    setErrorMsg(null);
+    unlockForm.reset({ reason: '' });
+    setUnlockTarget(target);
+  };
+
+  const handleCloseUnlockGoalsModal = () => {
+    setUnlockTarget(null);
+  };
+
+  const handleSelectUsersSection = () => {
+    setSection(AdminSection.Users);
+  };
+
+  const handleSelectCyclesSection = () => {
+    setSection(AdminSection.Cycles);
+  };
+
+  const handleSelectGovernanceSection = () => {
+    setSection(AdminSection.Governance);
+  };
+
+  const handleSelectCompetenciesSection = () => {
+    setSection(AdminSection.Competencies);
+  };
+
+  const handleAddUserRoleChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    const nextRole = event.target.value as UserRole;
+    if (nextRole === UserRole.Employee && !addUserForm.getValues('l1ManagerId')) {
+      const fallbackId = getFallbackManagerId();
+      if (fallbackId) addUserForm.setValue('l1ManagerId', fallbackId, { shouldValidate: true });
+    }
+  };
+
+  const handleEditUserRoleChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    const nextRole = event.target.value as UserRole;
+    if (nextRole === UserRole.Employee && !editUserForm.getValues('l1ManagerId')) {
+      const fallbackId = getFallbackManagerId();
+      if (fallbackId) editUserForm.setValue('l1ManagerId', fallbackId, { shouldValidate: true });
+    }
+  };
+
+  const handleAppendFrameworkCriterion = () => {
+    appendFwItem({ name: '', description: '', behavioralAnchors: DEFAULT_ANCHOR });
+  };
+
+  const handleRemoveFrameworkCriterion = (idx: number) => {
+    removeFwItem(idx);
+  };
+
+  const handleActivateAppraisalCycle = (id: string) => {
+    activateMutation.mutate(id);
+  };
+
+  const handleSaveCompetencyFramework = (values: CompetencyFrameworkFormValues) => {
+    saveFrameworkMutation.mutate(values);
+  };
+
+  const handleCreateOrganizationUser = (values: AddUserFormValues) => {
+    createUserMutation.mutate(values);
+  };
+
+  const handleUpdateOrganizationUser = (values: EditUserFormValues) => {
+    updateUserMutation.mutate(values);
+  };
+
+  const handleCreateDraftAppraisalCycle = (values: CreateCycleFormValues) => {
+    createCycleMutation.mutate(values);
+  };
+
+  const handleUnlockEmployeeGoalPlan = (values: UnlockGoalsFormValues) => {
+    if (unlockTarget) {
+      unlockMutation.mutate({ empId: unlockTarget.employeeId, reason: values.reason.trim() });
+    }
+  };
+
   const orgCounts = useMemo(
     () => ({
       total: users.length,
-      admins: users.filter((u) => u.role === 'Admin').length,
-      managers: users.filter((u) => u.role === 'Manager').length,
-      employees: users.filter((u) => u.role === 'Employee').length,
+      admins: users.filter((u) => u.role === UserRole.Admin).length,
+      managers: users.filter((u) => u.role === UserRole.Manager).length,
+      employees: users.filter((u) => u.role === UserRole.Employee).length,
     }),
     [users],
   );
 
+  const governanceRows = isPreviewMode ? previewTeamRows : (teamQuery.data ?? []);
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+    <Flex data-testid="people-cycles-page" className="space-y-6" direction="col">
+      <Flex direction="row" align="center" justify="between" wrap="wrap" gap="3">
+        <Flex direction="col">
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">Admin Portal</h1>
           <p className="mt-1 text-sm text-slate-500">
             Manage users, 3-role access, manager-under-manager reporting hierarchy, appraisal cycles, and
             audit unlocks.
           </p>
-        </div>
+        </Flex>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
+        <Flex direction="row" align="center" wrap="wrap" gap="2">
+          <Button
             type="button"
-            onClick={openAddUserModal}
+            onClick={handleOpenAddUserModal}
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            variant="ghost"
           >
             <UserPlus className="h-4 w-4 text-red-600" /> Add User
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            onClick={() => {
-              setErrorMsg(null);
-              cycleForm.reset({
-                name: '',
-                fiscalYear: 'FY 2026-27',
-                goalSettingStart: '2026-07-01',
-                goalSettingEnd: '2026-07-31',
-              });
-              setCreateCycleOpen(true);
-            }}
+            onClick={handleOpenCreateCycleModal}
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700"
+            variant="ghost"
           >
             <Plus className="h-4 w-4" /> Create Appraisal Cycle
-          </button>
-        </div>
-      </div>
+          </Button>
+        </Flex>
+      </Flex>
 
       {/* Pluggable Auth Seam Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
-        <div className="flex items-center gap-2.5">
+      <Flex
+        direction="row"
+        align="center"
+        justify="between"
+        wrap="wrap"
+        gap="3"
+        className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600"
+      >
+        <Flex direction="row" align="center" gap="2.5">
           <ShieldCheck className="h-4 w-4 shrink-0 text-red-600" />
           <span>
             <strong>Auth Mode:</strong> Hardcoded {users.length}-User Switcher (No SSO / No Password). Gateway
@@ -431,77 +753,95 @@ export function AdminPortalPage() {
             </code>{' '}
             seam so Microsoft Entra SSO or Email Magic-Link can be plugged in later without touching services.
           </span>
-        </div>
+        </Flex>
         <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
           3 Roles: Admin &bull; Manager &bull; Employee
         </span>
-      </div>
+      </Flex>
 
       {/* Summary KPI Cards */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="text-xs font-medium text-slate-500">Total Users</div>
-          <div className="mt-1 text-2xl font-semibold text-slate-900 tabular-nums">{orgCounts.total}</div>
-        </div>
-        <div className="rounded-xl border border-red-200 bg-red-50/40 p-4">
-          <div className="text-xs font-medium text-red-700">Admins</div>
-          <div className="mt-1 text-2xl font-semibold text-red-700 tabular-nums">{orgCounts.admins}</div>
-        </div>
-        <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
-          <div className="text-xs font-medium text-indigo-700">Managers (incl. Nested)</div>
-          <div className="mt-1 text-2xl font-semibold text-indigo-700 tabular-nums">{orgCounts.managers}</div>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="text-xs font-medium text-slate-500">Employees</div>
-          <div className="mt-1 text-2xl font-semibold text-slate-900 tabular-nums">{orgCounts.employees}</div>
-        </div>
-      </div>
+      <Grid cols="2-lg-4" gap="4">
+        <Flex direction="col" className="rounded-xl border border-slate-200 bg-white p-4">
+          <Flex className="text-xs font-medium text-slate-500">Total Users</Flex>
+          <Flex className="mt-1 text-2xl font-semibold text-slate-900 tabular-nums">{orgCounts.total}</Flex>
+        </Flex>
+        <Flex direction="col" className="rounded-xl border border-red-200 bg-red-50/40 p-4">
+          <Flex className="text-xs font-medium text-red-700">Admins</Flex>
+          <Flex className="mt-1 text-2xl font-semibold text-red-700 tabular-nums">{orgCounts.admins}</Flex>
+        </Flex>
+        <Flex direction="col" className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
+          <Flex className="text-xs font-medium text-indigo-700">Managers (incl. Nested)</Flex>
+          <Flex className="mt-1 text-2xl font-semibold text-indigo-700 tabular-nums">
+            {orgCounts.managers}
+          </Flex>
+        </Flex>
+        <Flex direction="col" className="rounded-xl border border-slate-200 bg-white p-4">
+          <Flex className="text-xs font-medium text-slate-500">Employees</Flex>
+          <Flex className="mt-1 text-2xl font-semibold text-slate-900 tabular-nums">
+            {orgCounts.employees}
+          </Flex>
+        </Flex>
+      </Grid>
 
       {/* Sub-navigation Tabs */}
-      <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-2">
-        <button
+      <Flex direction="row" wrap="wrap" gap="1.5" className="border-b border-slate-200 pb-2">
+        <Button
           type="button"
-          onClick={() => setSection('users')}
+          onClick={handleSelectUsersSection}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold ${
-            section === 'users' ? 'bg-red-50 text-red-700' : 'text-slate-600 hover:bg-slate-100'
+            section === AdminSection.Users ? 'bg-red-50 text-red-700' : 'text-slate-600 hover:bg-slate-100'
           }`}
+          variant="ghost"
         >
           <Users className="h-3.5 w-3.5" /> Users &amp; Reporting Hierarchy ({users.length})
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          onClick={() => setSection('cycles')}
+          onClick={handleSelectCyclesSection}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold ${
-            section === 'cycles' ? 'bg-red-50 text-red-700' : 'text-slate-600 hover:bg-slate-100'
+            section === AdminSection.Cycles ? 'bg-red-50 text-red-700' : 'text-slate-600 hover:bg-slate-100'
           }`}
+          variant="ghost"
         >
           <CalendarRange className="h-3.5 w-3.5" /> Appraisal Cycles ({cycles.length})
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          onClick={() => setSection('governance')}
+          onClick={handleSelectGovernanceSection}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold ${
-            section === 'governance' ? 'bg-red-50 text-red-700' : 'text-slate-600 hover:bg-slate-100'
+            section === AdminSection.Governance
+              ? 'bg-red-50 text-red-700'
+              : 'text-slate-600 hover:bg-slate-100'
           }`}
+          variant="ghost"
         >
           <LockOpen className="h-3.5 w-3.5" /> Goal Governance &amp; Unlock
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          onClick={() => setSection('competencies')}
+          onClick={handleSelectCompetenciesSection}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold ${
-            section === 'competencies' ? 'bg-red-50 text-red-700' : 'text-slate-600 hover:bg-slate-100'
+            section === AdminSection.Competencies
+              ? 'bg-red-50 text-red-700'
+              : 'text-slate-600 hover:bg-slate-100'
           }`}
+          variant="ghost"
         >
           <Award className="h-3.5 w-3.5" /> Competency Frameworks ({frameworksQuery.data?.length ?? 0})
-        </button>
-      </div>
+        </Button>
+      </Flex>
 
       {/* Section 1: Users & Reporting Tree */}
-      {section === 'users' && (
-        <div className="rounded-xl border border-slate-200 bg-white shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5">
-            <div>
+      {section === AdminSection.Users && (
+        <Flex direction="col" className="rounded-xl border border-slate-200 bg-white shadow-xs">
+          <Flex
+            align="center"
+            justify="between"
+            wrap="wrap"
+            gap="2"
+            className="border-b border-slate-200 px-5 py-3.5"
+          >
+            <Flex direction="col">
               <h2 className="text-sm font-semibold text-slate-900">
                 Directory &amp; Multi-Level Manager Hierarchy
               </h2>
@@ -509,46 +849,18 @@ export function AdminPortalPage() {
                 Managers can report to another Manager (e.g., Kavita Rao &rarr; Niraj Singh), enabling
                 multi-level goal visibility.
               </p>
-            </div>
-          </div>
+            </Flex>
+          </Flex>
 
           {/* Mobile Card List */}
-          <div className="divide-y divide-slate-200 md:hidden">
+          <Flex direction="col" className="divide-y divide-slate-200 md:hidden">
             {users.map((u) => (
-              <div key={u.id} className="space-y-2.5 p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="font-medium text-slate-900">{u.fullName}</div>
-                    <div className="text-xs text-slate-500">
-                      {u.employeeCode} &bull; {u.designation} &bull; {u.departmentName}
-                    </div>
-                    <div className="text-[11px] text-slate-400">{u.email}</div>
-                  </div>
-                  <span
-                    className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${ROLE_BADGES[u.role]}`}
-                  >
-                    {u.role}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-xs text-slate-600">
-                  <span className="flex items-center gap-1">
-                    <GitBranch className="h-3.5 w-3.5 text-slate-400" />
-                    Reports to: <strong>{u.l1ManagerName ?? 'Top Level'}</strong>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => openEditUserModal(u)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                  >
-                    <Edit3 className="h-3.5 w-3.5" /> Edit
-                  </button>
-                </div>
-              </div>
+              <MobileAdminUserCard key={u.id} user={u} onEdit={handleOpenEditUserModal} />
             ))}
-          </div>
+          </Flex>
 
           {/* Desktop Table */}
-          <div className="hidden overflow-x-auto md:block">
+          <Flex className="hidden overflow-x-auto md:block">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
                 <tr>
@@ -562,148 +874,68 @@ export function AdminPortalPage() {
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {users.map((u) => (
-                  <tr key={u.id} className="hover:bg-slate-50/60">
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium text-slate-900">{u.fullName}</span>
-                        {u.isActive === false && (
-                          <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                            Inactive
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        {u.employeeCode} &bull; {u.designation} &bull; {u.email}
-                      </div>
-                    </td>
-                    <td className="px-5 py-3.5 text-xs text-slate-600">{u.departmentName}</td>
-                    <td className="px-5 py-3.5">
-                      <span
-                        className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${ROLE_BADGES[u.role]}`}
-                      >
-                        {u.role}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5 text-xs text-slate-700">
-                      {u.l1ManagerName ? (
-                        <span className="inline-flex items-center gap-1 font-medium">
-                          <GitBranch className="h-3.5 w-3.5 text-slate-400" />
-                          {u.l1ManagerName}
-                        </span>
-                      ) : (
-                        <span className="text-slate-400">Top Level</span>
-                      )}
-                    </td>
-                    <td className="px-5 py-3.5 text-xs text-slate-500">{u.l2ManagerName ?? '—'}</td>
-                    <td className="px-5 py-3.5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => openEditUserModal(u)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        <Edit3 className="h-3.5 w-3.5" /> Edit Role / Manager
-                      </button>
-                    </td>
-                  </tr>
+                  <DesktopAdminUserRow key={u.id} user={u} onEdit={handleOpenEditUserModal} />
                 ))}
               </tbody>
             </table>
-          </div>
-        </div>
+          </Flex>
+        </Flex>
       )}
 
       {/* Section 2: Cycles */}
-      {section === 'cycles' && (
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+      {section === AdminSection.Cycles && (
+        <Flex direction="col" className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
           <h2 className="text-sm font-semibold text-slate-900">Appraisal Cycles</h2>
-          <div className="mt-3 space-y-2.5">
+          <Flex className="mt-3 space-y-2.5" direction="col">
             {cycles.map((c) => (
-              <div
+              <AdminCycleRow
                 key={c.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 px-4 py-3"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-slate-900">{c.name}</span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                        c.status === 'Active'
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      {c.status}
-                    </span>
-                  </div>
-                  <div className="mt-0.5 text-xs text-slate-500">
-                    {c.fiscalYear} &bull; Window: {c.goalSettingStart} to {c.goalSettingEnd} &bull; Snapshots:{' '}
-                    {c.snapshotCount}
-                  </div>
-                </div>
-
-                {c.status === 'Draft' && (
-                  <button
-                    type="button"
-                    disabled={activateMutation.isPending}
-                    onClick={() => activateMutation.mutate(c.id)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
-                  >
-                    <PlayCircle className="h-3.5 w-3.5" /> Activate &amp; Snapshot Org
-                  </button>
-                )}
-              </div>
+                cycle={c}
+                isActivating={activateMutation.isPending}
+                onActivate={handleActivateAppraisalCycle}
+              />
             ))}
-          </div>
-        </div>
+          </Flex>
+        </Flex>
       )}
 
       {/* Section 3: Goal Plan Governance & Unlock */}
-      {section === 'governance' && (
-        <div className="rounded-xl border border-slate-200 bg-white shadow-xs">
-          <div className="border-b border-slate-200 px-5 py-3.5">
+      {section === AdminSection.Governance && (
+        <Flex direction="col" className="rounded-xl border border-slate-200 bg-white shadow-xs">
+          <Flex className="border-b border-slate-200 px-5 py-3.5">
             <h2 className="text-sm font-semibold text-slate-900">
               Goal Plan Governance ({activeCycle?.name ?? 'Cycle'})
             </h2>
-          </div>
+          </Flex>
 
-          <div className="divide-y divide-slate-200 md:hidden">
-            {(isPreviewMode ? previewTeamRows : (teamQuery.data ?? [])).map((row) => {
-              const canUnlock = row.status === 'Approved' || row.status === 'Locked';
+          <Flex direction="col" className="divide-y divide-slate-200 md:hidden">
+            {governanceRows.map((row) => {
+              const canUnlock = isGoalUnlockable(row.status);
               return (
-                <div key={row.employeeId} className="space-y-2 p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="font-medium text-slate-900">{row.fullName}</div>
-                      <div className="text-xs text-slate-500">
+                <Flex key={row.employeeId} className="space-y-2 p-4" direction="col">
+                  <Flex direction="row" align="start" justify="between" gap="2">
+                    <Flex direction="col">
+                      <Flex className="font-medium text-slate-900">{row.fullName}</Flex>
+                      <Flex direction="row" className="text-xs text-slate-500">
                         {row.departmentName} &bull; {row.role} &bull; Mgr: {row.l1ManagerName ?? 'Top Level'}
-                      </div>
-                    </div>
+                      </Flex>
+                    </Flex>
                     <StatusPill status={row.status} />
-                  </div>
-                  <div className="flex items-center justify-between text-xs text-slate-600">
-                    <span className="tabular-nums">Weightage: {row.totalWeightage.toFixed(2)}%</span>
+                  </Flex>
+                  <Flex align="center" justify="between" className="text-xs text-slate-600">
+                    <span className="tabular-nums">Weightage: {formatPercent(row.totalWeightage)}</span>
                     {canUnlock ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setErrorMsg(null);
-                          unlockForm.reset({ reason: '' });
-                          setUnlockTarget(row);
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        <LockOpen className="h-3.5 w-3.5" /> Unlock
-                      </button>
+                      <UnlockPlanButton row={row} compact onSelectUnlockTarget={handleOpenUnlockGoalsModal} />
                     ) : (
                       <span className="text-slate-400">No unlock needed</span>
                     )}
-                  </div>
-                </div>
+                  </Flex>
+                </Flex>
               );
             })}
-          </div>
+          </Flex>
 
-          <div className="hidden overflow-x-auto md:block">
+          <Flex className="hidden overflow-x-auto md:block">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
                 <tr>
@@ -716,35 +948,25 @@ export function AdminPortalPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {(isPreviewMode ? previewTeamRows : (teamQuery.data ?? [])).map((row) => {
-                  const canUnlock = row.status === 'Approved' || row.status === 'Locked';
+                {governanceRows.map((row) => {
+                  const canUnlock = isGoalUnlockable(row.status);
                   return (
                     <tr key={row.employeeId} className="hover:bg-slate-50/60">
                       <td className="px-5 py-3">
-                        <div className="font-medium text-slate-900">{row.fullName}</div>
-                        <div className="text-xs text-slate-500">
+                        <Flex className="font-medium text-slate-900">{row.fullName}</Flex>
+                        <Flex direction="row" className="text-xs text-slate-500">
                           {row.designation} &bull; {row.departmentName}
-                        </div>
+                        </Flex>
                       </td>
                       <td className="px-5 py-3 text-xs text-slate-600">{row.role}</td>
                       <td className="px-5 py-3 text-xs text-slate-600">{row.l1ManagerName ?? 'Top Level'}</td>
                       <td className="px-5 py-3">
                         <StatusPill status={row.status} />
                       </td>
-                      <td className="px-5 py-3 text-xs tabular-nums">{row.totalWeightage.toFixed(2)}%</td>
+                      <td className="px-5 py-3 text-xs tabular-nums">{formatPercent(row.totalWeightage)}</td>
                       <td className="px-5 py-3 text-right">
                         {canUnlock ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setErrorMsg(null);
-                              unlockForm.reset({ reason: '' });
-                              setUnlockTarget(row);
-                            }}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                          >
-                            <LockOpen className="h-3.5 w-3.5" /> Unlock
-                          </button>
+                          <UnlockPlanButton row={row} onSelectUnlockTarget={handleOpenUnlockGoalsModal} />
                         ) : (
                           <span className="text-xs text-slate-400">—</span>
                         )}
@@ -754,102 +976,105 @@ export function AdminPortalPage() {
                 })}
               </tbody>
             </table>
-          </div>
-        </div>
+          </Flex>
+        </Flex>
       )}
 
       {/* Section 4: Competency Frameworks */}
-      {section === 'competencies' && (
-        <div className="rounded-xl border border-slate-200 bg-white shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5">
-            <div>
+      {section === AdminSection.Competencies && (
+        <Flex direction="col" className="rounded-xl border border-slate-200 bg-white shadow-xs">
+          <Flex
+            align="center"
+            justify="between"
+            wrap="wrap"
+            gap="2"
+            className="border-b border-slate-200 px-5 py-3.5"
+          >
+            <Flex direction="col">
               <h2 className="text-sm font-semibold text-slate-900">Competency &amp; Behavioral Rubrics</h2>
               <p className="text-xs text-slate-500">
                 Configure 30%-weighted competency criteria scoped globally or by role/department.
               </p>
-            </div>
+            </Flex>
             {!isPreviewMode && (
-              <button
+              <Button
                 type="button"
-                onClick={() => {
-                  setErrorMsg(null);
-                  setFwOpen(true);
-                }}
+                onClick={handleOpenFrameworkModal}
                 className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700"
+                variant="ghost"
               >
                 <Plus className="h-3.5 w-3.5" /> Add Competency Framework
-              </button>
+              </Button>
             )}
-          </div>
-          <div className="divide-y divide-slate-200">
+          </Flex>
+          <Flex direction="col" className="divide-y divide-slate-200">
             {(frameworksQuery.data ?? []).map((fw) => (
-              <div key={fw.id} className="space-y-2 p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="font-semibold text-slate-900">{fw.name}</div>
-                    <div className="text-xs text-slate-500">
+              <Flex key={fw.id} className="space-y-2 p-5" direction="col">
+                <Flex direction="row" align="center" justify="between" wrap="wrap" gap="2">
+                  <Flex direction="col">
+                    <Flex className="font-semibold text-slate-900">{fw.name}</Flex>
+                    <Flex direction="row" className="text-xs text-slate-500">
                       Role: {fw.role ?? 'All Roles'} &bull; Department:{' '}
                       {fw.departmentId
                         ? (departments.find((d) => d.id === fw.departmentId)?.name ?? fw.departmentId)
                         : 'All Departments'}
-                    </div>
-                  </div>
+                    </Flex>
+                  </Flex>
                   <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
                     {fw.items.length} criteria
                   </span>
-                </div>
-                <div className="grid gap-2 md:grid-cols-2">
+                </Flex>
+                <Grid cols="1-md-2" gap="2">
                   {fw.items.map((item) => (
-                    <div key={item.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
-                      <div className="font-semibold text-slate-800">{item.name}</div>
-                      <div className="mt-1 text-slate-600">{item.behavioralAnchors}</div>
-                    </div>
+                    <Flex
+                      direction="col"
+                      key={item.id}
+                      className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs"
+                    >
+                      <Flex className="font-semibold text-slate-800">{item.name}</Flex>
+                      <Flex className="mt-1 text-slate-600">{item.behavioralAnchors}</Flex>
+                    </Flex>
                   ))}
-                </div>
-              </div>
+                </Grid>
+              </Flex>
             ))}
             {(frameworksQuery.data ?? []).length === 0 && (
-              <div className="p-5 text-sm text-slate-500">No competency frameworks found.</div>
+              <Flex className="p-5 text-sm text-slate-500">No competency frameworks found.</Flex>
             )}
-          </div>
-        </div>
+          </Flex>
+        </Flex>
       )}
 
       {/* Competency Framework Modal */}
       <Modal
         open={fwOpen}
-        onClose={() => setFwOpen(false)}
+        onClose={handleCloseFrameworkModal}
         title="Create Competency Framework"
         description="Define measurable behavioral competencies scored 1–5 alongside cycle KRAs."
       >
-        <form
-          onSubmit={fwForm.handleSubmit((values) => saveFrameworkMutation.mutate(values))}
-          className="space-y-3"
-        >
-          <div>
+        <form onSubmit={fwForm.handleSubmit(handleSaveCompetencyFramework)} className="space-y-3">
+          <Flex direction="col">
             <label className="text-xs font-medium text-slate-700">Framework Name *</label>
             <input
               {...fwForm.register('name')}
               placeholder="e.g., Engineering Leadership Rubric"
               className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
             />
-            {fwForm.formState.errors.name && (
-              <p className="mt-1 text-[11px] text-red-600">{fwForm.formState.errors.name.message}</p>
-            )}
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
+            <FieldError message={fwForm.formState.errors.name?.message} />
+          </Flex>
+          <Grid cols="1-sm-2" gap="3">
+            <Flex direction="col">
               <label className="text-xs font-medium text-slate-700">Role Scope</label>
               <select
                 {...fwForm.register('role')}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
                 <option value="">All Roles</option>
-                <option value="Employee">Employee</option>
-                <option value="Manager">Manager</option>
+                <option value={UserRole.Employee}>Employee</option>
+                <option value={UserRole.Manager}>Manager</option>
               </select>
-            </div>
-            <div>
+            </Flex>
+            <Flex direction="col">
               <label className="text-xs font-medium text-slate-700">Department Scope</label>
               <select
                 {...fwForm.register('departmentId')}
@@ -862,129 +1087,111 @@ export function AdminPortalPage() {
                   </option>
                 ))}
               </select>
-            </div>
-          </div>
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
+            </Flex>
+          </Grid>
+          <Flex className="space-y-2" direction="col">
+            <Flex align="center" justify="between">
               <span className="text-xs font-medium text-slate-700">
                 Competency Criteria * (4 to 6 items required, currently {fwFields.length})
               </span>
               {fwFields.length < 6 && (
-                <button
+                <Button
                   type="button"
-                  onClick={() =>
-                    appendFwItem({ name: '', description: '', behavioralAnchors: DEFAULT_ANCHOR })
-                  }
+                  onClick={handleAppendFrameworkCriterion}
                   className="text-xs font-semibold text-red-600 hover:underline"
+                  variant="ghost"
                 >
                   + Add Criterion
-                </button>
+                </Button>
               )}
-            </div>
-            <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
+            </Flex>
+            <Flex className="max-h-60 space-y-2 overflow-y-auto pr-1" direction="col">
               {fwFields.map((field, idx) => {
                 const itemError = fwForm.formState.errors.items?.[idx];
                 return (
-                  <div
+                  <Flex
                     key={field.id}
                     className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3"
+                    direction="col"
                   >
-                    <div className="flex items-center gap-2">
+                    <Flex align="center" gap="2">
                       <input
                         {...fwForm.register(`items.${idx}.name`)}
                         placeholder={`Criterion ${idx + 1} name *`}
                         className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
                       />
                       {fwFields.length > 4 && (
-                        <button
-                          type="button"
-                          onClick={() => removeFwItem(idx)}
-                          className="text-xs font-medium text-slate-500 hover:text-red-600"
-                        >
-                          Remove
-                        </button>
+                        <RemoveCriterionButton index={idx} onRemove={handleRemoveFrameworkCriterion} />
                       )}
-                    </div>
-                    {itemError?.name && <p className="text-[11px] text-red-600">{itemError.name.message}</p>}
+                    </Flex>
+                    <FieldError message={itemError?.name?.message} />
                     <input
                       {...fwForm.register(`items.${idx}.behavioralAnchors`)}
                       placeholder="Behavioral anchors (1–5 scale)"
                       className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
                     />
-                    {itemError?.behavioralAnchors && (
-                      <p className="text-[11px] text-red-600">{itemError.behavioralAnchors.message}</p>
-                    )}
-                  </div>
+                    <FieldError message={itemError?.behavioralAnchors?.message} />
+                  </Flex>
                 );
               })}
-            </div>
-          </div>
+            </Flex>
+          </Flex>
           {errorMsg && (
-            <div role="alert" className="text-xs text-red-700">
+            <AlertBanner tone="error" className="p-2 text-xs">
               {errorMsg}
-            </div>
+            </AlertBanner>
           )}
-          <div className="flex justify-end gap-2 pt-2">
-            <button
+          <Flex direction="row" justify="end" gap="2" className="pt-2">
+            <Button
               type="button"
-              onClick={() => setFwOpen(false)}
+              onClick={handleCloseFrameworkModal}
               className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700"
+              variant="ghost"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               disabled={!fwForm.formState.isValid || saveFrameworkMutation.isPending}
               className="rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
             >
               {saveFrameworkMutation.isPending ? 'Saving…' : 'Save Framework'}
-            </button>
-          </div>
+            </Button>
+          </Flex>
         </form>
       </Modal>
 
       {/* Add User Modal */}
       <Modal
         open={addUserOpen}
-        onClose={() => setAddUserOpen(false)}
+        onClose={handleCloseAddUserModal}
         title="Add User to Organization"
         description="Creates an employee/manager/admin record and automatically adds them to any Active cycle snapshot."
       >
-        <form
-          onSubmit={addUserForm.handleSubmit((values) => createUserMutation.mutate(values))}
-          className="space-y-3"
-        >
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
+        <form onSubmit={addUserForm.handleSubmit(handleCreateOrganizationUser)} className="space-y-3">
+          <Grid cols="1-sm-2" gap="3">
+            <Flex direction="col">
               <label className="text-xs font-medium text-slate-700">Employee Code</label>
               <input
                 {...addUserForm.register('employeeCode')}
                 placeholder="EMP-006"
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
-              {addUserForm.formState.errors.employeeCode && (
-                <p className="mt-1 text-[11px] text-red-600">
-                  {addUserForm.formState.errors.employeeCode.message}
-                </p>
-              )}
-            </div>
-            <div>
+              <FieldError message={addUserForm.formState.errors.employeeCode?.message} />
+            </Flex>
+            <Flex direction="col">
               <label className="text-xs font-medium text-slate-700">Full Name</label>
               <input
                 {...addUserForm.register('fullName')}
                 placeholder="e.g., Rohan Verma"
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
-              {addUserForm.formState.errors.fullName && (
-                <p className="mt-1 text-[11px] text-red-600">
-                  {addUserForm.formState.errors.fullName.message}
-                </p>
-              )}
-            </div>
-          </div>
+              <FieldError message={addUserForm.formState.errors.fullName?.message} />
+            </Flex>
+          </Grid>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
+          <Grid cols="1-sm-2" gap="3">
+            <Flex direction="col">
               <label className="text-xs font-medium text-slate-700">Work Email</label>
               <input
                 type="email"
@@ -992,48 +1199,32 @@ export function AdminPortalPage() {
                 placeholder="rohan@andortech.com"
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
-              {addUserForm.formState.errors.email && (
-                <p className="mt-1 text-[11px] text-red-600">{addUserForm.formState.errors.email.message}</p>
-              )}
-            </div>
-            <div>
+              <FieldError message={addUserForm.formState.errors.email?.message} />
+            </Flex>
+            <Flex direction="col">
               <label className="text-xs font-medium text-slate-700">Designation</label>
               <input
                 {...addUserForm.register('designation')}
                 placeholder="QA Engineer"
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
-              {addUserForm.formState.errors.designation && (
-                <p className="mt-1 text-[11px] text-red-600">
-                  {addUserForm.formState.errors.designation.message}
-                </p>
-              )}
-            </div>
-          </div>
+              <FieldError message={addUserForm.formState.errors.designation?.message} />
+            </Flex>
+          </Grid>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div>
+          <Grid cols="1-sm-3" gap="3">
+            <Flex direction="col">
               <label className="text-xs font-medium text-slate-700">Role</label>
               <select
-                {...addUserForm.register('role', {
-                  onChange: (event) => {
-                    const nextRole = event.target.value as UserRole;
-                    if (nextRole === 'Employee' && !addUserForm.getValues('l1ManagerId')) {
-                      const fallbackMgr =
-                        managerCandidates.find((m) => m.role === 'Manager') ?? managerCandidates[0];
-                      if (fallbackMgr)
-                        addUserForm.setValue('l1ManagerId', fallbackMgr.id, { shouldValidate: true });
-                    }
-                  },
-                })}
+                {...addUserForm.register('role', { onChange: handleAddUserRoleChange })}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
-                <option value="Employee">Employee</option>
-                <option value="Manager">Manager</option>
-                <option value="Admin">Admin</option>
+                <option value={UserRole.Employee}>Employee</option>
+                <option value={UserRole.Manager}>Manager</option>
+                <option value={UserRole.Admin}>Admin</option>
               </select>
-            </div>
-            <div>
+            </Flex>
+            <Flex direction="col">
               <label className="text-xs font-medium text-slate-700">Department</label>
               <select
                 {...addUserForm.register('departmentId')}
@@ -1045,21 +1236,17 @@ export function AdminPortalPage() {
                   </option>
                 ))}
               </select>
-              {addUserForm.formState.errors.departmentId && (
-                <p className="mt-1 text-[11px] text-red-600">
-                  {addUserForm.formState.errors.departmentId.message}
-                </p>
-              )}
-            </div>
-            <div>
+              <FieldError message={addUserForm.formState.errors.departmentId?.message} />
+            </Flex>
+            <Flex direction="col">
               <label className="text-xs font-medium text-slate-700">
-                Reports To (Manager){watchedAddRole === 'Employee' ? ' *' : ''}
+                Reports To (Manager){watchedAddRole === UserRole.Employee ? ' *' : ''}
               </label>
               <select
                 {...addUserForm.register('l1ManagerId')}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
-                {watchedAddRole !== 'Employee' ? (
+                {watchedAddRole !== UserRole.Employee ? (
                   <option value="">None (Top Level)</option>
                 ) : (
                   <option value="" disabled>
@@ -1072,102 +1259,78 @@ export function AdminPortalPage() {
                   </option>
                 ))}
               </select>
-              {addUserForm.formState.errors.l1ManagerId && (
-                <p className="mt-1 text-[11px] text-red-600">
-                  {addUserForm.formState.errors.l1ManagerId.message}
-                </p>
-              )}
-            </div>
-          </div>
+              <FieldError message={addUserForm.formState.errors.l1ManagerId?.message} />
+            </Flex>
+          </Grid>
 
           <p className="text-[11px] text-slate-500">
-            {watchedAddRole === 'Employee'
+            {watchedAddRole === UserRole.Employee
               ? 'Required: Every Employee must be assigned to a Manager. Employees cannot view Manager or peer data.'
               : 'Optional: A Manager can report to another Manager (superior sees subtree only; peer managers stay isolated).'}
           </p>
 
           {errorMsg && <p className="text-xs text-red-600">{errorMsg}</p>}
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button
+          <Flex direction="row" justify="end" gap="2" className="pt-2">
+            <Button
               type="button"
-              onClick={() => setAddUserOpen(false)}
+              onClick={handleCloseAddUserModal}
               className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700"
+              variant="ghost"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               disabled={!addUserForm.formState.isValid || createUserMutation.isPending}
               className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:bg-slate-300"
             >
               Create User
-            </button>
-          </div>
+            </Button>
+          </Flex>
         </form>
       </Modal>
 
       {/* Edit User Role / Manager Modal */}
       <Modal
         open={Boolean(editTarget)}
-        onClose={() => setEditTarget(null)}
+        onClose={handleCloseEditUserModal}
         title={`Edit User — ${editTarget?.fullName ?? ''}`}
         description="Assign role (Admin / Manager / Employee) and reporting manager (supports manager-under-manager chains)."
       >
-        <form
-          onSubmit={editUserForm.handleSubmit((values) => updateUserMutation.mutate(values))}
-          className="space-y-3"
-        >
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
+        <form onSubmit={editUserForm.handleSubmit(handleUpdateOrganizationUser)} className="space-y-3">
+          <Grid cols="1-sm-2" gap="3">
+            <Flex direction="col">
               <label className="text-xs font-medium text-slate-700">Full Name</label>
               <input
                 {...editUserForm.register('fullName')}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
-              {editUserForm.formState.errors.fullName && (
-                <p className="mt-1 text-[11px] text-red-600">
-                  {editUserForm.formState.errors.fullName.message}
-                </p>
-              )}
-            </div>
-            <div>
+              <FieldError message={editUserForm.formState.errors.fullName?.message} />
+            </Flex>
+            <Flex direction="col">
               <label className="text-xs font-medium text-slate-700">Designation</label>
               <input
                 {...editUserForm.register('designation')}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
-              {editUserForm.formState.errors.designation && (
-                <p className="mt-1 text-[11px] text-red-600">
-                  {editUserForm.formState.errors.designation.message}
-                </p>
-              )}
-            </div>
-          </div>
+              <FieldError message={editUserForm.formState.errors.designation?.message} />
+            </Flex>
+          </Grid>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div>
+          <Grid cols="1-sm-3" gap="3">
+            <Flex direction="col">
               <label className="text-xs font-medium text-slate-700">Role</label>
               <select
-                {...editUserForm.register('role', {
-                  onChange: (event) => {
-                    const nextRole = event.target.value as UserRole;
-                    if (nextRole === 'Employee' && !editUserForm.getValues('l1ManagerId')) {
-                      const fallbackMgr =
-                        managerCandidates.find((m) => m.role === 'Manager') ?? managerCandidates[0];
-                      if (fallbackMgr)
-                        editUserForm.setValue('l1ManagerId', fallbackMgr.id, { shouldValidate: true });
-                    }
-                  },
-                })}
+                {...editUserForm.register('role', { onChange: handleEditUserRoleChange })}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
-                <option value="Employee">Employee</option>
-                <option value="Manager">Manager</option>
-                <option value="Admin">Admin</option>
+                <option value={UserRole.Employee}>Employee</option>
+                <option value={UserRole.Manager}>Manager</option>
+                <option value={UserRole.Admin}>Admin</option>
               </select>
-            </div>
-            <div>
+            </Flex>
+            <Flex direction="col">
               <label className="text-xs font-medium text-slate-700">Department</label>
               <select
                 {...editUserForm.register('departmentId')}
@@ -1179,16 +1342,16 @@ export function AdminPortalPage() {
                   </option>
                 ))}
               </select>
-            </div>
-            <div>
+            </Flex>
+            <Flex direction="col">
               <label className="text-xs font-medium text-slate-700">
-                Reports To (L1 Manager){watchedEditRole === 'Employee' ? ' *' : ''}
+                Reports To (L1 Manager){watchedEditRole === UserRole.Employee ? ' *' : ''}
               </label>
               <select
                 {...editUserForm.register('l1ManagerId')}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
-                {watchedEditRole !== 'Employee' ? (
+                {watchedEditRole !== UserRole.Employee ? (
                   <option value="">None (Top Level)</option>
                 ) : (
                   <option value="" disabled>
@@ -1201,16 +1364,12 @@ export function AdminPortalPage() {
                   </option>
                 ))}
               </select>
-              {editUserForm.formState.errors.l1ManagerId && (
-                <p className="mt-1 text-[11px] text-red-600">
-                  {editUserForm.formState.errors.l1ManagerId.message}
-                </p>
-              )}
-            </div>
-          </div>
+              <FieldError message={editUserForm.formState.errors.l1ManagerId?.message} />
+            </Flex>
+          </Grid>
 
           <p className="text-[11px] text-slate-500">
-            {watchedEditRole === 'Employee'
+            {watchedEditRole === UserRole.Employee
               ? 'Required: Every Employee must have a Manager.'
               : 'Optional: Superior Managers see their reporting chain; peer Managers cannot view each other.'}
           </p>
@@ -1226,152 +1385,129 @@ export function AdminPortalPage() {
 
           {errorMsg && <p className="text-xs text-red-600">{errorMsg}</p>}
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button
+          <Flex direction="row" justify="end" gap="2" className="pt-2">
+            <Button
               type="button"
-              onClick={() => setEditTarget(null)}
+              onClick={handleCloseEditUserModal}
               className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700"
+              variant="ghost"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               disabled={!editUserForm.formState.isValid || updateUserMutation.isPending}
               className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:bg-slate-300"
             >
               Save Changes
-            </button>
-          </div>
+            </Button>
+          </Flex>
         </form>
       </Modal>
 
       {/* Create Cycle Modal */}
       <Modal
         open={createCycleOpen}
-        onClose={() => setCreateCycleOpen(false)}
+        onClose={handleCloseCreateCycleModal}
         title="Create Appraisal Cycle"
         description="Creates a Draft cycle. Activate it when ready to freeze reporting snapshots."
       >
-        <form
-          onSubmit={cycleForm.handleSubmit((values) => createCycleMutation.mutate(values))}
-          className="space-y-3"
-        >
-          <div>
+        <form onSubmit={cycleForm.handleSubmit(handleCreateDraftAppraisalCycle)} className="space-y-3">
+          <Flex direction="col">
             <label className="text-xs font-medium text-slate-700">Cycle Name</label>
             <input
               {...cycleForm.register('name')}
               placeholder="e.g., FY 2026-27 Mid-Year Review"
               className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
             />
-            {cycleForm.formState.errors.name && (
-              <p className="mt-1 text-[11px] text-red-600">{cycleForm.formState.errors.name.message}</p>
-            )}
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div>
+            <FieldError message={cycleForm.formState.errors.name?.message} />
+          </Flex>
+          <Grid cols="1-sm-3" gap="3">
+            <Flex direction="col">
               <label className="text-xs font-medium text-slate-700">Fiscal Year</label>
               <input
                 {...cycleForm.register('fiscalYear')}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
-              {cycleForm.formState.errors.fiscalYear && (
-                <p className="mt-1 text-[11px] text-red-600">
-                  {cycleForm.formState.errors.fiscalYear.message}
-                </p>
-              )}
-            </div>
-            <div>
+              <FieldError message={cycleForm.formState.errors.fiscalYear?.message} />
+            </Flex>
+            <Flex direction="col">
               <label className="text-xs font-medium text-slate-700">Start Date</label>
               <input
                 type="date"
                 {...cycleForm.register('goalSettingStart')}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
-              {cycleForm.formState.errors.goalSettingStart && (
-                <p className="mt-1 text-[11px] text-red-600">
-                  {cycleForm.formState.errors.goalSettingStart.message}
-                </p>
-              )}
-            </div>
-            <div>
+              <FieldError message={cycleForm.formState.errors.goalSettingStart?.message} />
+            </Flex>
+            <Flex direction="col">
               <label className="text-xs font-medium text-slate-700">End Date</label>
               <input
                 type="date"
                 {...cycleForm.register('goalSettingEnd')}
                 className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
-              {cycleForm.formState.errors.goalSettingEnd && (
-                <p className="mt-1 text-[11px] text-red-600">
-                  {cycleForm.formState.errors.goalSettingEnd.message}
-                </p>
-              )}
-            </div>
-          </div>
+              <FieldError message={cycleForm.formState.errors.goalSettingEnd?.message} />
+            </Flex>
+          </Grid>
           {errorMsg && <p className="text-xs text-red-600">{errorMsg}</p>}
-          <div className="flex justify-end gap-2 pt-2">
-            <button
+          <Flex direction="row" justify="end" gap="2" className="pt-2">
+            <Button
               type="button"
-              onClick={() => setCreateCycleOpen(false)}
+              onClick={handleCloseCreateCycleModal}
               className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700"
+              variant="ghost"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               disabled={!cycleForm.formState.isValid || createCycleMutation.isPending}
               className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:bg-slate-300"
             >
               Create Draft Cycle
-            </button>
-          </div>
+            </Button>
+          </Flex>
         </form>
       </Modal>
 
       {/* Unlock Goals Audit Modal */}
       <Modal
         open={Boolean(unlockTarget)}
-        onClose={() => setUnlockTarget(null)}
+        onClose={handleCloseUnlockGoalsModal}
         title={`Unlock Goals for ${unlockTarget?.fullName ?? ''}`}
         description="Unlocking an Approved/Locked plan requires an audit reason (minimum 5 characters)."
       >
-        <form
-          onSubmit={unlockForm.handleSubmit((values) => {
-            if (unlockTarget) {
-              unlockMutation.mutate({ empId: unlockTarget.employeeId, reason: values.reason.trim() });
-            }
-          })}
-          className="space-y-3"
-        >
-          <div>
+        <form onSubmit={unlockForm.handleSubmit(handleUnlockEmployeeGoalPlan)} className="space-y-3">
+          <Flex direction="col">
             <textarea
               rows={3}
               {...unlockForm.register('reason')}
               placeholder="e.g., Role transition / Q2 OKR realignment approved by Director"
               className="w-full rounded-lg border border-slate-200 p-3 text-sm"
             />
-            {unlockForm.formState.errors.reason && (
-              <p className="mt-1 text-[11px] text-red-600">{unlockForm.formState.errors.reason.message}</p>
-            )}
-          </div>
+            <FieldError message={unlockForm.formState.errors.reason?.message} />
+          </Flex>
           {errorMsg && <p className="text-xs text-red-600">{errorMsg}</p>}
-          <div className="flex justify-end gap-2">
-            <button
+          <Flex direction="row" justify="end" gap="2">
+            <Button
               type="button"
-              onClick={() => setUnlockTarget(null)}
+              onClick={handleCloseUnlockGoalsModal}
               className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700"
+              variant="ghost"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               disabled={!unlockForm.formState.isValid || unlockMutation.isPending}
               className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:bg-slate-300"
             >
               Confirm Unlock &amp; Log Audit
-            </button>
-          </div>
+            </Button>
+          </Flex>
         </form>
       </Modal>
-    </div>
+    </Flex>
   );
 }

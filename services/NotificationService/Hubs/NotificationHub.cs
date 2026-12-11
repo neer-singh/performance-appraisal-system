@@ -8,8 +8,8 @@ public sealed class NotificationHub : Hub
 
     public override async Task OnConnectedAsync()
     {
-        var httpContext = Context.GetHttpContext();
-        var email = httpContext?.Request.Headers["X-User-Email"].ToString().Trim().ToLowerInvariant();
+        HttpContext? httpContext = Context.GetHttpContext();
+        string? email = httpContext?.Request.Headers["X-User-Email"].ToString().Trim().ToLowerInvariant();
         if (!string.IsNullOrWhiteSpace(email))
         {
             await Groups.AddToGroupAsync(Context.ConnectionId, $"{UserGroupPrefix}{email}");

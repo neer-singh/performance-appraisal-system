@@ -1,12 +1,30 @@
-import { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, FileText, Link2, Save, Send } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
-import { Badge } from '../components/ui/Badge';
-import { Button } from '../components/ui/Button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/Card';
-import { Modal } from '../components/ui/Modal';
-import { api } from '../lib/api';
+import { useAuth } from '@/context/AuthContext';
+import { api } from '@/lib/api';
+import {
+  computeCompositeScore,
+  computeWeightedKraAverage,
+  isGoalApprovedOrLocked,
+} from '@/lib/appraisalUtils';
+import { formatScore, getErrorMessage } from '@/lib/utils';
+import { AppraisalReviewStatus, BadgeTone, ReviewLevel } from '@/types/enums';
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Flex,
+  Grid,
+  LoadingSkeleton,
+  Modal,
+  PageHeader,
+} from '@/components/ui';
 
 interface KraDraft {
   id: string;
@@ -64,6 +82,189 @@ const INITIAL_COMPS: CompDraft[] = [
   { id: 'c4', name: 'Code Quality', rating: 4 },
 ];
 
+const SCORE_SCALE = [1, 2, 3, 4, 5] as const;
+
+function ScorePickerButton({
+  score,
+  selected,
+  disabled,
+  tone,
+  onSelectScore,
+}: {
+  score: number;
+  selected: boolean;
+  disabled: boolean;
+  tone: 'crimson' | 'cobalt';
+  onSelectScore: (value: number) => void;
+}) {
+  const handleSelectRatingScore = () => {
+    onSelectScore(score);
+  };
+
+  const activeClass =
+    tone === 'crimson'
+      ? 'border-[#E9292D] bg-[#E9292D] text-white'
+      : 'border-[#4338CA] bg-[#4338CA] text-white';
+
+  const baseClass =
+    tone === 'crimson'
+      ? 'min-h-[38px] rounded-xl border font-mono text-xs font-semibold transition-colors'
+      : 'min-h-[30px] rounded-lg border font-mono text-[11px] font-semibold';
+
+  const inactiveClass =
+    tone === 'crimson'
+      ? 'border-[#E4E4E7] bg-[#F4F5F7] text-[#52525B] hover:border-zinc-400'
+      : 'border-[#E4E4E7] bg-white text-[#52525B]';
+
+  return (
+    <Button
+      type="button"
+      disabled={disabled}
+      onClick={handleSelectRatingScore}
+      className={`${baseClass} ${selected ? activeClass : inactiveClass}`}
+      variant="ghost"
+    >
+      {score}
+    </Button>
+  );
+}
+
+function KraSelfRatingCard({
+  kra,
+  isSubmitted,
+  isPreviewMode,
+  onUpdateKra,
+}: {
+  kra: KraDraft;
+  isSubmitted: boolean;
+  isPreviewMode: boolean;
+  onUpdateKra: (id: string, patch: Partial<KraDraft>) => void;
+}) {
+  const handleSelectKraScore = (score: number) => {
+    onUpdateKra(kra.id, { rating: score });
+  };
+
+  const handleAchievementSummaryChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
+    onUpdateKra(kra.id, { summary: event.target.value });
+  };
+
+  const handleEvidenceLinksChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
+    onUpdateKra(kra.id, {
+      evidence: event.target.value
+        .split('\n')
+        .map((value) => value.trim())
+        .filter(Boolean),
+    });
+  };
+
+  return (
+    <Card>
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
+        <Flex direction="col">
+          <span className="font-mono text-[11px] font-semibold text-[#E9292D]">{kra.code}</span>
+          <CardTitle className="mt-0.5">
+            {kra.title} — {kra.weightage}%
+          </CardTitle>
+        </Flex>
+        <Badge tone={BadgeTone.Crimson}>{kra.rating}/5</Badge>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <Flex direction="col">
+          <Flex className="mb-2 text-xs font-semibold text-[#52525B]">
+            Self-Rating (1 = Developing, 5 = Role Model)
+          </Flex>
+          <Grid className="grid grid-cols-5 gap-2">
+            {SCORE_SCALE.map((score) => (
+              <ScorePickerButton
+                key={score}
+                score={score}
+                selected={kra.rating === score}
+                disabled={isSubmitted}
+                tone="crimson"
+                onSelectScore={handleSelectKraScore}
+              />
+            ))}
+          </Grid>
+        </Flex>
+
+        <Flex direction="col">
+          <label className="mb-1.5 block text-xs font-semibold text-[#52525B]" htmlFor={`summary-${kra.id}`}>
+            Achievement Summary &amp; Measurable Impact
+          </label>
+          <textarea
+            id={`summary-${kra.id}`}
+            rows={4}
+            readOnly={isSubmitted}
+            value={kra.summary}
+            onChange={handleAchievementSummaryChange}
+            className="w-full rounded-xl border border-[#E4E4E7] bg-[#F4F5F7]/60 p-3 text-sm leading-relaxed text-[#09090B] focus:border-[#E9292D] focus:bg-white focus:outline-none"
+          />
+        </Flex>
+
+        <Flex align="center" wrap="wrap" gap="2">
+          {kra.evidence.map((ev) => (
+            <Badge key={ev} tone={BadgeTone.Cobalt}>
+              <Link2 className="h-3 w-3" />
+              <span>{ev}</span>
+            </Badge>
+          ))}
+          {!isSubmitted && !isPreviewMode && (
+            <label className="w-full text-xs font-semibold text-[#52525B]">
+              Evidence links (one per line)
+              <textarea
+                rows={2}
+                value={kra.evidence.join('\n')}
+                onChange={handleEvidenceLinksChange}
+                className="mt-1 w-full rounded-xl border border-[#E4E4E7] bg-white p-2.5 text-xs font-normal text-[#09090B]"
+              />
+            </label>
+          )}
+          {!isSubmitted && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#71717A]">
+              <FileText className="h-3 w-3" /> Linked to cycle audit snapshot
+            </span>
+          )}
+        </Flex>
+      </CardContent>
+    </Card>
+  );
+}
+
+function CompetencySelfCard({
+  comp,
+  isSubmitted,
+  onUpdateComp,
+}: {
+  comp: CompDraft;
+  isSubmitted: boolean;
+  onUpdateComp: (id: string, rating: number) => void;
+}) {
+  const handleSelectCompScore = (rating: number) => {
+    onUpdateComp(comp.id, rating);
+  };
+
+  return (
+    <Flex direction="col" className="rounded-xl border border-[#E4E4E7] bg-[#F4F5F7]/50 p-3">
+      <Flex direction="row" align="center" justify="between" gap="2">
+        <span className="text-xs font-semibold text-[#09090B]">{comp.name}</span>
+        <Badge tone={comp.rating >= 5 ? BadgeTone.Crimson : BadgeTone.Slate}>{comp.rating}/5</Badge>
+      </Flex>
+      <Grid className="mt-2 grid grid-cols-5 gap-1.5">
+        {SCORE_SCALE.map((val) => (
+          <ScorePickerButton
+            key={val}
+            score={val}
+            selected={comp.rating === val}
+            disabled={isSubmitted}
+            tone="cobalt"
+            onSelectScore={handleSelectCompScore}
+          />
+        ))}
+      </Grid>
+    </Flex>
+  );
+}
+
 export function SelfReviewPage() {
   const { currentUser, activeCycle, isPreviewMode } = useAuth();
   const queryClient = useQueryClient();
@@ -112,7 +313,7 @@ export function SelfReviewPage() {
     if (isPreviewMode || !reviewQuery.data || !frameworksQuery.data) return [];
     const selfCompetencies = new Map(
       reviewQuery.data.competencyRatings
-        .filter((rating) => rating.level === 'Self')
+        .filter((rating) => rating.level === ReviewLevel.Self)
         .map((rating) => [rating.competencyItemId, rating.score]),
     );
     return frameworksQuery.data
@@ -143,7 +344,7 @@ export function SelfReviewPage() {
       setSaveError(null);
       await queryClient.invalidateQueries({ queryKey: ['my-appraisal-review', cycleId] });
     },
-    onError: (error) => setSaveError(error instanceof Error ? error.message : 'Unable to save self-review.'),
+    onError: (error) => setSaveError(getErrorMessage(error, 'Unable to save self-review.')),
   });
   const submitMutation = useMutation({
     mutationFn: () => api.submitMySelfAppraisal(cycleId),
@@ -152,30 +353,30 @@ export function SelfReviewPage() {
       setConfirmOpen(false);
       await queryClient.invalidateQueries({ queryKey: ['my-appraisal-review', cycleId] });
     },
-    onError: (error) =>
-      setSaveError(error instanceof Error ? error.message : 'Unable to submit self-review.'),
+    onError: (error) => setSaveError(getErrorMessage(error, 'Unable to submit self-review.')),
   });
   const isSubmitted = isPreviewMode
     ? submitted
-    : reviewQuery.data?.status !== 'NotStarted' &&
-      reviewQuery.data?.status !== 'SelfDraft' &&
+    : reviewQuery.data?.status !== AppraisalReviewStatus.NotStarted &&
+      reviewQuery.data?.status !== AppraisalReviewStatus.SelfDraft &&
       Boolean(reviewQuery.data);
 
   const weightedScore = useMemo(() => {
-    const kraAvg = kras.reduce((acc, k) => acc + k.rating * (k.weightage / 100), 0);
-    const compAvg = comps.length ? comps.reduce((acc, c) => acc + c.rating, 0) / comps.length : 0;
+    const kraAvg = computeWeightedKraAverage(
+      kras.map((item) => ({ score: item.rating, weightage: item.weightage })),
+    );
+    const compAvgValue = comps.length ? comps.reduce((acc, c) => acc + c.rating, 0) / comps.length : 0;
     const kraWeight = reviewQuery.data?.kraWeightPercent ?? 70;
     const competencyWeight = reviewQuery.data?.competencyWeightPercent ?? 30;
-    const score = kraAvg * (kraWeight / 100) + compAvg * (competencyWeight / 100);
-    return (Math.round((score + 1e-9) * 100) / 100).toFixed(2);
+    return formatScore(computeCompositeScore(kraAvg, compAvgValue, kraWeight, competencyWeight));
   }, [comps, kras, reviewQuery.data?.competencyWeightPercent, reviewQuery.data?.kraWeightPercent]);
 
   const compAvg = useMemo(
-    () => (comps.length ? comps.reduce((acc, c) => acc + c.rating, 0) / comps.length : 0).toFixed(2),
+    () => formatScore(comps.length ? comps.reduce((acc, c) => acc + c.rating, 0) / comps.length : 0),
     [comps],
   );
 
-  const updateKra = (id: string, patch: Partial<KraDraft>) => {
+  const handleUpdateKraDraft = (id: string, patch: Partial<KraDraft>) => {
     if (isSubmitted) return;
     if (isPreviewMode) {
       setPreviewKras((prev) => prev.map((k) => (k.id === id ? { ...k, ...patch } : k)));
@@ -189,7 +390,7 @@ export function SelfReviewPage() {
     }));
   };
 
-  const updateComp = (id: string, rating: number) => {
+  const handleUpdateCompDraft = (id: string, rating: number) => {
     if (isSubmitted) return;
     if (isPreviewMode) {
       setPreviewComps((prev) => prev.map((c) => (c.id === id ? { ...c, rating } : c)));
@@ -203,312 +404,228 @@ export function SelfReviewPage() {
     }));
   };
 
+  const handleSaveSelfReviewDraft = () => {
+    saveMutation.mutate();
+  };
+
+  const handleOpenSubmitSelfModal = () => {
+    setConfirmOpen(true);
+  };
+
+  const handleCloseSubmitSelfModal = () => {
+    setConfirmOpen(false);
+  };
+
+  const handleSubmitSelfReviewAfterSave = () => {
+    submitMutation.mutate();
+  };
+
+  const handleConfirmSelfReviewSubmit = () => {
+    if (isPreviewMode) {
+      setSubmitted(true);
+      setConfirmOpen(false);
+      return;
+    }
+    if (kras.some((kra) => !kra.summary.trim())) {
+      setSaveError('Add an achievement summary for every KRA before submitting.');
+      setConfirmOpen(false);
+      return;
+    }
+    saveMutation.mutate(undefined, {
+      onSuccess: handleSubmitSelfReviewAfterSave,
+    });
+  };
+
   if (!isPreviewMode && (goalsQuery.isLoading || reviewQuery.isLoading || frameworksQuery.isLoading)) {
-    return <div className="h-80 animate-pulse rounded-2xl bg-zinc-200/70" />;
+    return <LoadingSkeleton />;
   }
 
   if (!isPreviewMode && (goalsQuery.isError || reviewQuery.isError || frameworksQuery.isError)) {
     return (
-      <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+      <AlertBanner tone="error">
         Unable to load your self-review. Verify the appraisal service and approved goal plan are available.
-      </div>
+      </AlertBanner>
     );
   }
 
-  if (!isPreviewMode && (!goalsQuery.data?.id || !['Approved', 'Locked'].includes(goalsQuery.data.status))) {
+  if (!isPreviewMode && (!goalsQuery.data?.id || !isGoalApprovedOrLocked(goalsQuery.data.status))) {
     return (
-      <div
-        role="status"
-        className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
-      >
+      <AlertBanner tone="warning">
         Self-review opens after your goal plan is approved. Contact your manager if you believe this is
         incorrect.
-      </div>
+      </AlertBanner>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-[#09090B]">Self-Review</h1>
-          <p className="text-sm text-[#52525B]">
-            {currentUser?.fullName ?? 'Aarav Mehta'} · {activeCycle?.fiscalYear ?? 'FY 2026-27'} · Approved
-            KRAs locked as baseline targets
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Badge tone={isSubmitted ? 'emerald' : 'blue'}>
-            {reviewQuery.data?.status === 'Calibrated'
+    <Flex data-testid="self-review-page" className="space-y-6" direction="col">
+      <PageHeader
+        title="Self-Review"
+        subtitle={`${currentUser?.fullName ?? 'Aarav Mehta'} · ${activeCycle?.fiscalYear ?? 'FY 2026-27'} · Approved KRAs locked as baseline targets`}
+        actions={
+          <Badge tone={isSubmitted ? BadgeTone.Emerald : BadgeTone.Blue}>
+            {reviewQuery.data?.status === AppraisalReviewStatus.Calibrated
               ? 'Calibrated & Released'
-              : reviewQuery.data?.status === 'L1Submitted' || reviewQuery.data?.status === 'L2Submitted'
+              : reviewQuery.data?.status === AppraisalReviewStatus.L1Submitted ||
+                  reviewQuery.data?.status === AppraisalReviewStatus.L2Submitted
                 ? 'In Manager Calibration'
                 : isSubmitted
                   ? 'Submitted to L1'
                   : 'Draft'}
           </Badge>
-        </div>
-      </div>
+        }
+      />
 
-      {!isPreviewMode && reviewQuery.data?.status === 'Calibrated' && (
+      {!isPreviewMode && reviewQuery.data?.status === AppraisalReviewStatus.Calibrated && (
         <Card className="border-emerald-200 bg-emerald-50/40">
           <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <Flex direction="row" align="center" justify="between" wrap="wrap" gap="2">
               <CardTitle>Final Calibrated Appraisal Summary</CardTitle>
-              <Badge tone="emerald">
-                Final Composite: {reviewQuery.data.compositeScore?.toFixed(2) ?? '—'} / 5.00
+              <Badge tone={BadgeTone.Emerald}>
+                Final Composite: {formatScore(reviewQuery.data.compositeScore)} / 5.00
               </Badge>
-            </div>
+            </Flex>
             <CardDescription>
               Released after HR calibration. Confidential L2 private notes remain excluded.
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-3 md:grid-cols-2 text-xs">
-            <div className="rounded-xl border border-emerald-200 bg-white p-3">
-              <div className="font-semibold text-zinc-900">Strengths Highlighted</div>
-              <p className="mt-1 text-zinc-700">
-                {reviewQuery.data.l2Strengths ||
-                  reviewQuery.data.l1Strengths ||
-                  'Confirmed during cycle calibration.'}
-              </p>
-            </div>
-            <div className="rounded-xl border border-emerald-200 bg-white p-3">
-              <div className="font-semibold text-zinc-900">Growth Focus Areas</div>
-              <p className="mt-1 text-zinc-700">
-                {reviewQuery.data.l2GrowthAreas ||
-                  reviewQuery.data.l1GrowthAreas ||
-                  'Discussed in manager review.'}
-              </p>
-            </div>
+          <CardContent>
+            <Grid cols="1-md-2" gap="3" className="text-xs">
+              <Flex direction="col" className="rounded-xl border border-emerald-200 bg-white p-3">
+                <Flex className="font-semibold text-zinc-900">Strengths Highlighted</Flex>
+                <p className="mt-1 text-zinc-700">
+                  {reviewQuery.data.l2Strengths ||
+                    reviewQuery.data.l1Strengths ||
+                    'Confirmed during cycle calibration.'}
+                </p>
+              </Flex>
+              <Flex direction="col" className="rounded-xl border border-emerald-200 bg-white p-3">
+                <Flex className="font-semibold text-zinc-900">Growth Focus Areas</Flex>
+                <p className="mt-1 text-zinc-700">
+                  {reviewQuery.data.l2GrowthAreas ||
+                    reviewQuery.data.l1GrowthAreas ||
+                    'Discussed in manager review.'}
+                </p>
+              </Flex>
+            </Grid>
           </CardContent>
         </Card>
       )}
 
       {!isPreviewMode &&
-        (reviewQuery.data?.status === 'L1Submitted' || reviewQuery.data?.status === 'L2Submitted') && (
-          <div
-            role="status"
-            className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-medium text-indigo-900"
+        (reviewQuery.data?.status === AppraisalReviewStatus.L1Submitted ||
+          reviewQuery.data?.status === AppraisalReviewStatus.L2Submitted) && (
+          <AlertBanner
+            tone="info"
+            className="border-indigo-200 bg-indigo-50 text-xs font-medium text-indigo-900"
           >
             Manager evaluations are underway. Uncalibrated L1/L2 scores and feedback stay sealed until HR
             finalizes cycle calibration.
-          </div>
+          </AlertBanner>
         )}
 
       {/* Top Weighted Score Summary Card */}
       <Card>
-        <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1.5">
-            <div className="text-[11px] font-semibold tracking-wider text-[#71717A] uppercase">
-              Calculated Self-Score Preview (70% KRA · 30% Comp)
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="whitespace-nowrap font-mono text-3xl font-bold text-[#09090B] tabular-nums">
-                {weightedScore} / 5.00
-              </span>
-              <Badge tone="slate">
-                {kras.length}/{kras.length} KRAs · {comps.length}/{comps.length} Competencies
-              </Badge>
-            </div>
-          </div>
+        <CardContent>
+          <Flex direction="col-sm-row" gap="4" className="sm:items-center sm:justify-between">
+            <Flex className="space-y-1.5" direction="col">
+              <Flex className="text-[11px] font-semibold tracking-wider text-[#71717A] uppercase">
+                Calculated Self-Score Preview (70% KRA · 30% Comp)
+              </Flex>
+              <Flex direction="row" align="center" wrap="wrap" gap="3">
+                <span className="whitespace-nowrap font-mono text-3xl font-bold text-[#09090B] tabular-nums">
+                  {weightedScore} / 5.00
+                </span>
+                <Badge tone={BadgeTone.Slate}>
+                  {kras.length}/{kras.length} KRAs · {comps.length}/{comps.length} Competencies
+                </Badge>
+              </Flex>
+            </Flex>
 
-          {!isSubmitted && !isPreviewMode && (
+            {!isSubmitted && !isPreviewMode && (
+              <Button
+                variant="secondary"
+                disabled={saveMutation.isPending || kras.some((kra) => !kra.summary.trim())}
+                onClick={handleSaveSelfReviewDraft}
+                className="w-full sm:w-auto"
+              >
+                <Save className="h-4 w-4" />
+                <span>{saveMutation.isPending ? 'Saving…' : 'Save Draft'}</span>
+              </Button>
+            )}
             <Button
-              variant="secondary"
-              disabled={saveMutation.isPending || kras.some((kra) => !kra.summary.trim())}
-              onClick={() => saveMutation.mutate()}
+              disabled={isSubmitted || submitMutation.isPending}
+              onClick={handleOpenSubmitSelfModal}
               className="w-full sm:w-auto"
             >
-              <Save className="h-4 w-4" />
-              <span>{saveMutation.isPending ? 'Saving…' : 'Save Draft'}</span>
+              {isSubmitted ? <CheckCircle2 className="h-4 w-4" /> : <Send className="h-4 w-4" />}
+              <span>{isSubmitted ? 'Self-Review Submitted' : 'Submit Self-Review'}</span>
             </Button>
-          )}
-          <Button
-            disabled={isSubmitted || submitMutation.isPending}
-            onClick={() => setConfirmOpen(true)}
-            className="w-full sm:w-auto"
-          >
-            {isSubmitted ? <CheckCircle2 className="h-4 w-4" /> : <Send className="h-4 w-4" />}
-            <span>{isSubmitted ? 'Self-Review Submitted' : 'Submit Self-Review'}</span>
-          </Button>
+          </Flex>
         </CardContent>
       </Card>
 
       {saveError && (
-        <div
-          role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800"
-        >
+        <AlertBanner tone="error" className="text-xs font-semibold">
           {saveError}
-        </div>
+        </AlertBanner>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <Grid cols="1" gap="6" className="lg:grid-cols-12">
         {/* KRA Self-Rating Cards */}
-        <div className="space-y-4 lg:col-span-8">
+        <Flex className="space-y-4 lg:col-span-8" direction="col">
           {kras.map((kra) => (
-            <Card key={kra.id}>
-              <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
-                <div>
-                  <span className="font-mono text-[11px] font-semibold text-[#E9292D]">{kra.code}</span>
-                  <CardTitle className="mt-0.5">
-                    {kra.title} — {kra.weightage}%
-                  </CardTitle>
-                </div>
-                <Badge tone="crimson">{kra.rating}/5</Badge>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <div className="mb-2 text-xs font-semibold text-[#52525B]">
-                    Self-Rating (1 = Developing, 5 = Role Model)
-                  </div>
-                  <div className="grid grid-cols-5 gap-2">
-                    {[1, 2, 3, 4, 5].map((score) => (
-                      <button
-                        key={score}
-                        type="button"
-                        disabled={isSubmitted}
-                        onClick={() => updateKra(kra.id, { rating: score })}
-                        className={`min-h-[38px] rounded-xl border font-mono text-xs font-semibold transition-colors ${
-                          kra.rating === score
-                            ? 'border-[#E9292D] bg-[#E9292D] text-white'
-                            : 'border-[#E4E4E7] bg-[#F4F5F7] text-[#52525B] hover:border-zinc-400'
-                        }`}
-                      >
-                        {score}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    className="mb-1.5 block text-xs font-semibold text-[#52525B]"
-                    htmlFor={`summary-${kra.id}`}
-                  >
-                    Achievement Summary &amp; Measurable Impact
-                  </label>
-                  <textarea
-                    id={`summary-${kra.id}`}
-                    rows={4}
-                    readOnly={isSubmitted}
-                    value={kra.summary}
-                    onChange={(e) => updateKra(kra.id, { summary: e.target.value })}
-                    className="w-full rounded-xl border border-[#E4E4E7] bg-[#F4F5F7]/60 p-3 text-sm leading-relaxed text-[#09090B] focus:border-[#E9292D] focus:bg-white focus:outline-none"
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {kra.evidence.map((ev) => (
-                    <Badge key={ev} tone="cobalt">
-                      <Link2 className="h-3 w-3" />
-                      <span>{ev}</span>
-                    </Badge>
-                  ))}
-                  {!isSubmitted && !isPreviewMode && (
-                    <label className="w-full text-xs font-semibold text-[#52525B]">
-                      Evidence links (one per line)
-                      <textarea
-                        rows={2}
-                        value={kra.evidence.join('\n')}
-                        onChange={(event) =>
-                          updateKra(kra.id, {
-                            evidence: event.target.value
-                              .split('\n')
-                              .map((value) => value.trim())
-                              .filter(Boolean),
-                          })
-                        }
-                        className="mt-1 w-full rounded-xl border border-[#E4E4E7] bg-white p-2.5 text-xs font-normal text-[#09090B]"
-                      />
-                    </label>
-                  )}
-                  {!isSubmitted && (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#71717A]">
-                      <FileText className="h-3 w-3" /> Linked to cycle audit snapshot
-                    </span>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
+            <KraSelfRatingCard
+              key={kra.id}
+              kra={kra}
+              isSubmitted={isSubmitted}
+              isPreviewMode={isPreviewMode}
+              onUpdateKra={handleUpdateKraDraft}
+            />
           ))}
-        </div>
+        </Flex>
 
         {/* Competency Summary Card */}
-        <div className="lg:col-span-4">
+        <Flex className="lg:col-span-4">
           <Card className="lg:sticky lg:top-20">
             <CardHeader>
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <Flex direction="row" align="center" justify="between" wrap="wrap" gap="2">
                 <CardTitle>Competency Summary</CardTitle>
-                <Badge tone="cobalt">{compAvg} / 5.00 avg</Badge>
-              </div>
+                <Badge tone={BadgeTone.Cobalt}>{compAvg} / 5.00 avg</Badge>
+              </Flex>
               <CardDescription>
                 {comps.length} of {comps.length} Core Competencies Assessed
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {comps.map((comp) => (
-                <div key={comp.id} className="rounded-xl border border-[#E4E4E7] bg-[#F4F5F7]/50 p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#09090B]">{comp.name}</span>
-                    <Badge tone={comp.rating >= 5 ? 'crimson' : 'slate'}>{comp.rating}/5</Badge>
-                  </div>
-                  <div className="mt-2 grid grid-cols-5 gap-1.5">
-                    {[1, 2, 3, 4, 5].map((val) => (
-                      <button
-                        key={val}
-                        type="button"
-                        disabled={isSubmitted}
-                        onClick={() => updateComp(comp.id, val)}
-                        className={`min-h-[30px] rounded-lg border font-mono text-[11px] font-semibold ${
-                          comp.rating === val
-                            ? 'border-[#4338CA] bg-[#4338CA] text-white'
-                            : 'border-[#E4E4E7] bg-white text-[#52525B]'
-                        }`}
-                      >
-                        {val}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <CompetencySelfCard
+                  key={comp.id}
+                  comp={comp}
+                  isSubmitted={isSubmitted}
+                  onUpdateComp={handleUpdateCompDraft}
+                />
               ))}
             </CardContent>
           </Card>
-        </div>
-      </div>
+        </Flex>
+      </Grid>
 
       <Modal
         open={confirmOpen}
-        onClose={() => setConfirmOpen(false)}
+        onClose={handleCloseSubmitSelfModal}
         title="Submit Self-Review for L1 Manager Evaluation?"
         description="Once submitted, your L1 manager will review your ratings and comments before routing to L2 skip-level sign-off."
       >
-        <div className="flex justify-end gap-2 pt-2">
-          <Button variant="secondary" onClick={() => setConfirmOpen(false)}>
+        <Flex direction="row" justify="end" gap="2" className="pt-2">
+          <Button variant="secondary" onClick={handleCloseSubmitSelfModal}>
             Cancel
           </Button>
-          <Button
-            disabled={submitMutation.isPending}
-            onClick={() => {
-              if (isPreviewMode) {
-                setSubmitted(true);
-                setConfirmOpen(false);
-              } else {
-                if (kras.some((kra) => !kra.summary.trim())) {
-                  setSaveError('Add an achievement summary for every KRA before submitting.');
-                  setConfirmOpen(false);
-                  return;
-                }
-                saveMutation.mutate(undefined, {
-                  onSuccess: () => submitMutation.mutate(),
-                });
-              }
-            }}
-          >
+          <Button disabled={submitMutation.isPending} onClick={handleConfirmSelfReviewSubmit}>
             {submitMutation.isPending ? 'Submitting…' : 'Confirm Submission'}
           </Button>
-        </div>
+        </Flex>
       </Modal>
-    </div>
+    </Flex>
   );
 }

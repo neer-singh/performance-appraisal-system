@@ -1,3 +1,4 @@
+import { Flex } from '@/components/ui/Layout';
 import { useEffect, useRef } from 'react';
 import * as echarts from 'echarts';
 import type { EChartsOption } from 'echarts';
@@ -26,5 +27,5 @@ export function EChartBox({ option, height = 320 }: EChartBoxProps) {
     };
   }, [option]);
 
-  return <div ref={containerRef} style={{ height: `${height}px`, width: '100%' }} />;
+  return <Flex ref={containerRef} style={{ height: `${height}px`, width: '100%' }} />;
 }

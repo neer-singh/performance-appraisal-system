@@ -1,28 +1,38 @@
+using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
+
 using ApiGateway.Security;
+
 using Contracts.Security;
+
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.RateLimiting;
+
 using Yarp.ReverseProxy.Transforms;
 
-var builder = WebApplication.CreateBuilder(args);
+WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
-var internalSecret = builder.Configuration["InternalGateway:Secret"];
+string? internalSecret = builder.Configuration["InternalGateway:Secret"];
 if (string.IsNullOrWhiteSpace(internalSecret))
 {
     throw new InvalidOperationException("InternalGateway:Secret must be configured.");
 }
-var authMode = builder.Configuration["AuthMode"] ?? "HardcodedSwitcher";
+string authMode = builder.Configuration["AuthMode"] ?? "HardcodedSwitcher";
 if (!builder.Environment.IsDevelopment())
 {
     if (string.Equals(authMode, "HardcodedSwitcher", StringComparison.OrdinalIgnoreCase))
+    {
         throw new InvalidOperationException("HardcodedSwitcher identity is only permitted in Development.");
+    }
+
     if (string.Equals(internalSecret, "dev-gateway-secret-change-in-prod", StringComparison.OrdinalIgnoreCase))
+    {
         throw new InvalidOperationException("The default development internal gateway secret is not permitted outside Development.");
+    }
 }
 
-var orgBaseAddress = builder.Configuration["ReverseProxy:Clusters:org-cluster:Destinations:primary:Address"]
+string orgBaseAddress = builder.Configuration["ReverseProxy:Clusters:org-cluster:Destinations:primary:Address"]
                      ?? "http://localhost:5001";
 
 builder.Services.AddHttpClient("OrgInternal", client =>
@@ -41,7 +51,7 @@ builder.Services.AddAuthorizationBuilder()
     .AddPolicy("AuthenticatedUser", policy => policy.RequireAuthenticatedUser())
     .AddPolicy("ManagerOrAdmin", policy => policy.RequireRole(AppRoles.Admin, AppRoles.Manager));
 
-var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+string[] allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
                      ?? ["http://localhost:5173"];
 
 builder.Services.AddCors(options =>
@@ -73,7 +83,7 @@ builder.Services.AddReverseProxy()
     {
         transformBuilderContext.AddRequestTransform(transformContext =>
         {
-            var headers = transformContext.ProxyRequest.Headers;
+            HttpRequestHeaders headers = transformContext.ProxyRequest.Headers;
             // Strip any client-supplied internal/identity headers to prevent spoofing
             headers.Remove(InternalHeaders.GatewaySecret);
             headers.Remove(InternalHeaders.UserId);
@@ -85,13 +95,13 @@ builder.Services.AddReverseProxy()
             headers.TryAddWithoutValidation(InternalHeaders.GatewaySecret, internalSecret);
             headers.TryAddWithoutValidation(InternalHeaders.CorrelationId, transformContext.HttpContext.TraceIdentifier);
 
-            var user = transformContext.HttpContext.User;
+            ClaimsPrincipal user = transformContext.HttpContext.User;
             if (user.Identity?.IsAuthenticated == true)
             {
-                var userId = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub") ?? string.Empty;
-                var roles = user.FindAll(ClaimTypes.Role).Select(c => c.Value).Distinct();
-                var email = user.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
-                var name = user.FindFirstValue(ClaimTypes.Name) ?? string.Empty;
+                string userId = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub") ?? string.Empty;
+                IEnumerable<string> roles = user.FindAll(ClaimTypes.Role).Select(c => c.Value).Distinct();
+                string email = user.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
+                string name = user.FindFirstValue(ClaimTypes.Name) ?? string.Empty;
 
                 headers.TryAddWithoutValidation(InternalHeaders.UserId, userId);
                 headers.TryAddWithoutValidation(InternalHeaders.UserRoles, string.Join(",", roles));
@@ -103,7 +113,7 @@ builder.Services.AddReverseProxy()
         });
     });
 
-var app = builder.Build();
+WebApplication app = builder.Build();
 
 app.UseCors("FrontendPolicy");
 app.UseRateLimiter();

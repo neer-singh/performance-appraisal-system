@@ -14,7 +14,7 @@ public class Department
     public string Code { get; set; } = string.Empty;
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
-    public ICollection<Employee> Employees { get; set; } = new List<Employee>();
+    public ICollection<Employee> Employees { get; set; } = [];
 }
 
 public class Employee
@@ -47,7 +47,7 @@ public class AppraisalCycle
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime? ActivatedAtUtc { get; set; }
 
-    public ICollection<CycleEmployeeSnapshot> Snapshots { get; set; } = new List<CycleEmployeeSnapshot>();
+    public ICollection<CycleEmployeeSnapshot> Snapshots { get; set; } = [];
 }
 
 public class CycleEmployeeSnapshot

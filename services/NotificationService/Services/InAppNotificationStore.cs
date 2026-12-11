@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+
 using Microsoft.AspNetCore.SignalR;
+
 using NotificationService.Hubs;
 
 namespace NotificationService.Services;
@@ -29,9 +31,12 @@ public sealed class InAppNotificationStore(IHubContext<NotificationHub> hubConte
         Guid correlationId,
         CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(recipientEmail)) return;
+        if (string.IsNullOrWhiteSpace(recipientEmail))
+        {
+            return;
+        }
 
-        var key = recipientEmail.Trim().ToLowerInvariant();
+        string key = recipientEmail.Trim().ToLowerInvariant();
         var item = new InAppNotificationDto(
             Guid.NewGuid(),
             key,
@@ -43,12 +48,14 @@ public sealed class InAppNotificationStore(IHubContext<NotificationHub> hubConte
             IsRead: false,
             DateTime.UtcNow);
 
-        var list = _byEmail.GetOrAdd(key, _ => []);
+        List<InAppNotificationDto> list = _byEmail.GetOrAdd(key, _ => []);
         lock (list)
         {
             list.Insert(0, item);
             if (list.Count > MaxPerUser)
+            {
                 list.RemoveRange(MaxPerUser, list.Count - MaxPerUser);
+            }
         }
 
         await hubContext.Clients
@@ -60,9 +67,17 @@ public sealed class InAppNotificationStore(IHubContext<NotificationHub> hubConte
 
     public List<InAppNotificationDto> GetForUser(string email)
     {
-        if (string.IsNullOrWhiteSpace(email)) return [];
-        var key = email.Trim().ToLowerInvariant();
-        if (!_byEmail.TryGetValue(key, out var list)) return [];
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            return [];
+        }
+
+        string key = email.Trim().ToLowerInvariant();
+        if (!_byEmail.TryGetValue(key, out List<InAppNotificationDto>? list))
+        {
+            return [];
+        }
+
         lock (list)
         {
             return [.. list];
@@ -71,12 +86,20 @@ public sealed class InAppNotificationStore(IHubContext<NotificationHub> hubConte
 
     public bool MarkRead(string email, Guid id)
     {
-        var key = email.Trim().ToLowerInvariant();
-        if (!_byEmail.TryGetValue(key, out var list)) return false;
+        string key = email.Trim().ToLowerInvariant();
+        if (!_byEmail.TryGetValue(key, out List<InAppNotificationDto>? list))
+        {
+            return false;
+        }
+
         lock (list)
         {
-            var idx = list.FindIndex(n => n.Id == id);
-            if (idx < 0) return false;
+            int idx = list.FindIndex(n => n.Id == id);
+            if (idx < 0)
+            {
+                return false;
+            }
+
             list[idx] = list[idx] with { IsRead = true };
             return true;
         }
@@ -84,12 +107,16 @@ public sealed class InAppNotificationStore(IHubContext<NotificationHub> hubConte
 
     public int MarkAllRead(string email)
     {
-        var key = email.Trim().ToLowerInvariant();
-        if (!_byEmail.TryGetValue(key, out var list)) return 0;
-        var count = 0;
+        string key = email.Trim().ToLowerInvariant();
+        if (!_byEmail.TryGetValue(key, out List<InAppNotificationDto>? list))
+        {
+            return 0;
+        }
+
+        int count = 0;
         lock (list)
         {
-            for (var i = 0; i < list.Count; i++)
+            for (int i = 0; i < list.Count; i++)
             {
                 if (!list[i].IsRead)
                 {

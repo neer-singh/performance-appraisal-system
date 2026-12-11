@@ -1,22 +1,32 @@
 using Contracts.Security;
+
 using FluentValidation;
+using FluentValidation.Results;
+
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Primitives;
+
 using OrgService.Contracts;
 using OrgService.Data;
 using OrgService.Domain;
 using OrgService.Middleware;
 
-var builder = WebApplication.CreateBuilder(args);
-var internalSecret = builder.Configuration["InternalGateway:Secret"];
+WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+string? internalSecret = builder.Configuration["InternalGateway:Secret"];
 if (string.IsNullOrWhiteSpace(internalSecret))
+{
     throw new InvalidOperationException("InternalGateway:Secret must be configured.");
+}
+
 if (!builder.Environment.IsDevelopment() &&
     string.Equals(internalSecret, "dev-gateway-secret-change-in-prod", StringComparison.OrdinalIgnoreCase))
+{
     throw new InvalidOperationException("The default development internal gateway secret is not permitted outside Development.");
+}
 
 builder.Services.AddDbContext<OrgDbContext>((sp, options) =>
 {
-    var cfg = sp.GetRequiredService<IConfiguration>();
+    IConfiguration cfg = sp.GetRequiredService<IConfiguration>();
     if (cfg.GetValue<bool>("UseInMemoryDb"))
     {
         options.UseInMemoryDatabase("org_test_db");
@@ -29,11 +39,11 @@ builder.Services.AddDbContext<OrgDbContext>((sp, options) =>
 
 builder.Services.AddValidatorsFromAssemblyContaining<CreateCycleValidator>();
 
-var app = builder.Build();
+WebApplication app = builder.Build();
 
-using (var scope = app.Services.CreateScope())
+using (IServiceScope scope = app.Services.CreateScope())
 {
-    var db = scope.ServiceProvider.GetRequiredService<OrgDbContext>();
+    OrgDbContext db = scope.ServiceProvider.GetRequiredService<OrgDbContext>();
     if (!app.Configuration.GetValue<bool>("UseInMemoryDb"))
     {
         await db.Database.EnsureCreatedAsync();
@@ -49,14 +59,17 @@ app.UseMiddleware<InternalGatewayMiddleware>();
 app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "OrgService" }));
 
 static Guid? GetActorId(HttpContext ctx) =>
-    ctx.Request.Headers.TryGetValue(InternalHeaders.UserId, out var val) && Guid.TryParse(val.ToString(), out var id)
+    ctx.Request.Headers.TryGetValue(InternalHeaders.UserId, out StringValues val) && Guid.TryParse(val.ToString(), out Guid id)
         ? id
         : null;
 
 static bool HasRole(HttpContext ctx, string role)
 {
-    if (!ctx.Request.Headers.TryGetValue(InternalHeaders.UserRoles, out var val))
+    if (!ctx.Request.Headers.TryGetValue(InternalHeaders.UserRoles, out StringValues val))
+    {
         return false;
+    }
+
     return val.ToString().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
         .Any(r => string.Equals(r, role, StringComparison.OrdinalIgnoreCase));
 }
@@ -66,22 +79,37 @@ static (bool canManage, string relationship) CheckHierarchy(
     Guid employeeId,
     IReadOnlyDictionary<Guid, (Guid? L1, Guid? L2)> map)
 {
-    if (managerId == employeeId) return (false, "Self");
-    if (!map.TryGetValue(employeeId, out var direct)) return (false, "None");
-    if (direct.L1 == managerId) return (true, "L1");
-    if (direct.L2 == managerId) return (true, "L2");
+    if (managerId == employeeId)
+    {
+        return (false, "Self");
+    }
+
+    if (!map.TryGetValue(employeeId, out (Guid? L1, Guid? L2) direct))
+    {
+        return (false, "None");
+    }
+
+    if (direct.L1 == managerId)
+    {
+        return (true, "L1");
+    }
+
+    if (direct.L2 == managerId)
+    {
+        return (true, "L2");
+    }
 
     // Walk up arbitrary manager-under-manager chain with cycle protection
     var visited = new HashSet<Guid> { employeeId };
-    var current = direct.L1;
-    var depth = 1;
+    Guid? current = direct.L1;
+    int depth = 1;
     while (current.HasValue && visited.Add(current.Value))
     {
         if (current.Value == managerId)
         {
             return (true, depth == 1 ? "L1" : $"L{depth}");
         }
-        current = map.TryGetValue(current.Value, out var parent) ? parent.L1 : null;
+        current = map.TryGetValue(current.Value, out (Guid? L1, Guid? L2) parent) ? parent.L1 : null;
         depth++;
     }
 
@@ -90,8 +118,8 @@ static (bool canManage, string relationship) CheckHierarchy(
 
 static EmployeeSummaryDto ToDto(Employee e, IReadOnlyDictionary<Guid, Employee> lookup)
 {
-    var l1 = e.L1ManagerId.HasValue && lookup.TryGetValue(e.L1ManagerId.Value, out var m1) ? m1 : null;
-    var l2 = e.L2ManagerId.HasValue && lookup.TryGetValue(e.L2ManagerId.Value, out var m2) ? m2 : null;
+    Employee? l1 = e.L1ManagerId.HasValue && lookup.TryGetValue(e.L1ManagerId.Value, out Employee? m1) ? m1 : null;
+    Employee? l2 = e.L2ManagerId.HasValue && lookup.TryGetValue(e.L2ManagerId.Value, out Employee? m2) ? m2 : null;
     return new EmployeeSummaryDto(
         e.Id, e.EmployeeCode, e.FullName, e.Email, e.Designation,
         e.DepartmentId, e.Department?.Name ?? "",
@@ -102,7 +130,7 @@ static EmployeeSummaryDto ToDto(Employee e, IReadOnlyDictionary<Guid, Employee> 
 
 app.MapGet("/api/org/users-switcher", async (OrgDbContext db, CancellationToken ct) =>
 {
-    var users = await db.Employees
+    List<Employee> users = await db.Employees
         .Include(e => e.Department)
         .Where(e => e.IsActive)
         .OrderBy(e => e.EmployeeCode)
@@ -114,19 +142,25 @@ app.MapGet("/api/org/users-switcher", async (OrgDbContext db, CancellationToken 
 
 app.MapGet("/api/org/me", async (HttpContext ctx, OrgDbContext db, CancellationToken ct) =>
 {
-    var actorId = GetActorId(ctx);
-    if (actorId is null) return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    Guid? actorId = GetActorId(ctx);
+    if (actorId is null)
+    {
+        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
 
-    var users = await db.Employees.Include(e => e.Department).ToListAsync(ct);
+    List<Employee> users = await db.Employees.Include(e => e.Department).ToListAsync(ct);
     var lookup = users.ToDictionary(e => e.Id);
-    if (!lookup.TryGetValue(actorId.Value, out var emp)) return Results.NotFound();
+    if (!lookup.TryGetValue(actorId.Value, out Employee? emp))
+    {
+        return Results.NotFound();
+    }
 
     return Results.Ok(ToDto(emp, lookup));
 });
 
 app.MapGet("/api/org/departments", async (OrgDbContext db, CancellationToken ct) =>
 {
-    var depts = await db.Departments
+    List<DepartmentDto> depts = await db.Departments
         .OrderBy(d => d.Name)
         .Select(d => new DepartmentDto(d.Id, d.Name, d.Code))
         .ToListAsync(ct);
@@ -135,7 +169,7 @@ app.MapGet("/api/org/departments", async (OrgDbContext db, CancellationToken ct)
 
 app.MapGet("/api/org/cycles", async (OrgDbContext db, CancellationToken ct) =>
 {
-    var cycles = await db.AppraisalCycles
+    List<CycleDto> cycles = await db.AppraisalCycles
         .OrderByDescending(c => c.CreatedAtUtc)
         .Select(c => new CycleDto(
             c.Id, c.Name, c.FiscalYear, c.Status.ToString(),
@@ -153,14 +187,21 @@ app.MapPost("/api/org/cycles", async (
     CancellationToken ct) =>
 {
     if (!HasRole(ctx, AppRoles.Admin))
+    {
         return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+    }
 
-    var actorId = GetActorId(ctx);
-    if (actorId is null) return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    Guid? actorId = GetActorId(ctx);
+    if (actorId is null)
+    {
+        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
 
-    var validation = await validator.ValidateAsync(request, ct);
+    ValidationResult validation = await validator.ValidateAsync(request, ct);
     if (!validation.IsValid)
+    {
         return Results.ValidationProblem(validation.ToDictionary());
+    }
 
     var cycle = new AppraisalCycle
     {
@@ -191,21 +232,28 @@ app.MapPost("/api/org/cycles/{id:guid}/activate", async (
     CancellationToken ct) =>
 {
     if (!HasRole(ctx, AppRoles.Admin))
+    {
         return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+    }
 
-    var cycle = await db.AppraisalCycles.Include(c => c.Snapshots).FirstOrDefaultAsync(c => c.Id == id, ct);
-    if (cycle is null) return Results.NotFound();
+    AppraisalCycle? cycle = await db.AppraisalCycles.Include(c => c.Snapshots).FirstOrDefaultAsync(c => c.Id == id, ct);
+    if (cycle is null)
+    {
+        return Results.NotFound();
+    }
 
     if (cycle.Status == CycleStatus.Closed)
+    {
         return Results.Conflict(new { error = "Closed cycles cannot be reactivated." });
+    }
 
     cycle.Status = CycleStatus.Active;
     cycle.ActivatedAtUtc ??= DateTime.UtcNow;
 
     if (cycle.Snapshots.Count == 0)
     {
-        var activeEmployees = await db.Employees.Include(e => e.Department).Where(e => e.IsActive).ToListAsync(ct);
-        var snapshots = activeEmployees.Select(e => new CycleEmployeeSnapshot
+        List<Employee> activeEmployees = await db.Employees.Include(e => e.Department).Where(e => e.IsActive).ToListAsync(ct);
+        IEnumerable<CycleEmployeeSnapshot> snapshots = activeEmployees.Select(e => new CycleEmployeeSnapshot
         {
             Id = Guid.NewGuid(),
             CycleId = cycle.Id,
@@ -222,7 +270,7 @@ app.MapPost("/api/org/cycles/{id:guid}/activate", async (
 
     await db.SaveChangesAsync(ct);
 
-    var snapshotCount = await db.CycleEmployeeSnapshots.CountAsync(s => s.CycleId == cycle.Id, ct);
+    int snapshotCount = await db.CycleEmployeeSnapshots.CountAsync(s => s.CycleId == cycle.Id, ct);
     return Results.Ok(new CycleDto(
         cycle.Id, cycle.Name, cycle.FiscalYear, cycle.Status.ToString(),
         cycle.GoalSettingStart, cycle.GoalSettingEnd, cycle.MinKras, cycle.MaxKras,
@@ -234,9 +282,11 @@ app.MapPost("/api/org/cycles/{id:guid}/activate", async (
 app.MapGet("/api/org/admin/users", async (HttpContext ctx, OrgDbContext db, CancellationToken ct) =>
 {
     if (!HasRole(ctx, AppRoles.Admin))
+    {
         return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+    }
 
-    var users = await db.Employees.Include(e => e.Department).OrderBy(e => e.EmployeeCode).ToListAsync(ct);
+    List<Employee> users = await db.Employees.Include(e => e.Department).OrderBy(e => e.EmployeeCode).ToListAsync(ct);
     var lookup = users.ToDictionary(e => e.Id);
     return Results.Ok(users.Select(e => ToDto(e, lookup)).ToList());
 });
@@ -249,22 +299,48 @@ app.MapPost("/api/org/admin/users", async (
     CancellationToken ct) =>
 {
     if (!HasRole(ctx, AppRoles.Admin))
+    {
         return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+    }
 
-    var validation = await validator.ValidateAsync(request, ct);
+    ValidationResult validation = await validator.ValidateAsync(request, ct);
     if (!validation.IsValid)
+    {
         return Results.ValidationProblem(validation.ToDictionary());
+    }
 
-    var dept = await db.Departments.FirstOrDefaultAsync(d => d.Id == request.DepartmentId, ct);
-    if (dept is null) return Results.BadRequest(new { error = "Invalid department." });
+    Department? dept = await db.Departments.FirstOrDefaultAsync(d => d.Id == request.DepartmentId, ct);
+    if (dept is null)
+    {
+        return Results.BadRequest(new { error = "Invalid department." });
+    }
+
+    string employeeCode = request.EmployeeCode.Trim().ToUpperInvariant();
+    string email = request.Email.Trim().ToLowerInvariant();
+    if (await db.Employees.AnyAsync(e => e.EmployeeCode.ToUpper() == employeeCode, ct))
+    {
+        return Results.Conflict(new { error = "Employee code is already in use." });
+    }
+
+    if (await db.Employees.AnyAsync(e => e.Email.ToLower() == email, ct))
+    {
+        return Results.Conflict(new { error = "Email address is already in use." });
+    }
 
     Guid? l2ManagerId = null;
     if (request.L1ManagerId.HasValue)
     {
-        var l1 = await db.Employees.FirstOrDefaultAsync(e => e.Id == request.L1ManagerId.Value && e.IsActive, ct);
-        if (l1 is null) return Results.BadRequest(new { error = "Selected manager not found." });
+        Employee? l1 = await db.Employees.FirstOrDefaultAsync(e => e.Id == request.L1ManagerId.Value && e.IsActive, ct);
+        if (l1 is null)
+        {
+            return Results.BadRequest(new { error = "Selected manager not found." });
+        }
+
         if (string.Equals(l1.Role, AppRoles.Employee, StringComparison.OrdinalIgnoreCase))
+        {
             return Results.BadRequest(new { error = "An Employee cannot be assigned as a Manager." });
+        }
+
         l2ManagerId = l1.L1ManagerId;
     }
     else if (string.Equals(request.Role, AppRoles.Employee, StringComparison.OrdinalIgnoreCase))
@@ -275,9 +351,9 @@ app.MapPost("/api/org/admin/users", async (
     var emp = new Employee
     {
         Id = Guid.NewGuid(),
-        EmployeeCode = request.EmployeeCode.Trim().ToUpperInvariant(),
+        EmployeeCode = employeeCode,
         FullName = request.FullName.Trim(),
-        Email = request.Email.Trim().ToLowerInvariant(),
+        Email = email,
         Designation = request.Designation.Trim(),
         DepartmentId = request.DepartmentId,
         L1ManagerId = request.L1ManagerId,
@@ -288,8 +364,8 @@ app.MapPost("/api/org/admin/users", async (
 
     db.Employees.Add(emp);
 
-    var activeCycles = await db.AppraisalCycles.Where(c => c.Status == CycleStatus.Active).ToListAsync(ct);
-    foreach (var cycle in activeCycles)
+    List<AppraisalCycle> activeCycles = await db.AppraisalCycles.Where(c => c.Status == CycleStatus.Active).ToListAsync(ct);
+    foreach (AppraisalCycle? cycle in activeCycles)
     {
         db.CycleEmployeeSnapshots.Add(new CycleEmployeeSnapshot
         {
@@ -305,8 +381,17 @@ app.MapPost("/api/org/admin/users", async (
         });
     }
 
-    await db.SaveChangesAsync(ct);
-    var allUsers = await db.Employees.Include(e => e.Department).ToDictionaryAsync(e => e.Id, ct);
+    try
+    {
+        await db.SaveChangesAsync(ct);
+    }
+    catch (DbUpdateException ex) when
+        (ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
+    {
+        return Results.Conflict(new { error = "Employee code or email address is already in use." });
+    }
+
+    Dictionary<Guid, Employee> allUsers = await db.Employees.Include(e => e.Department).ToDictionaryAsync(e => e.Id, ct);
     return Results.Created($"/api/org/admin/users/{emp.Id}", ToDto(allUsers[emp.Id], allUsers));
 });
 
@@ -319,47 +404,76 @@ app.MapPut("/api/org/admin/users/{id:guid}", async (
     CancellationToken ct) =>
 {
     if (!HasRole(ctx, AppRoles.Admin))
+    {
         return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+    }
 
-    var validation = await validator.ValidateAsync(request, ct);
+    ValidationResult validation = await validator.ValidateAsync(request, ct);
     if (!validation.IsValid)
+    {
         return Results.ValidationProblem(validation.ToDictionary());
+    }
 
     if (request.L1ManagerId == id)
+    {
         return Results.BadRequest(new { error = "An employee or manager cannot report to themselves." });
+    }
 
-    var emp = await db.Employees.FirstOrDefaultAsync(e => e.Id == id, ct);
-    if (emp is null) return Results.NotFound();
+    Employee? emp = await db.Employees.FirstOrDefaultAsync(e => e.Id == id, ct);
+    if (emp is null)
+    {
+        return Results.NotFound();
+    }
 
-    var dept = await db.Departments.FirstOrDefaultAsync(d => d.Id == request.DepartmentId, ct);
-    if (dept is null) return Results.BadRequest(new { error = "Invalid department." });
+    Department? dept = await db.Departments.FirstOrDefaultAsync(d => d.Id == request.DepartmentId, ct);
+    if (dept is null)
+    {
+        return Results.BadRequest(new { error = "Invalid department." });
+    }
 
-    var allEmployees = await db.Employees.ToListAsync(ct);
+    List<Employee> allEmployees = await db.Employees.ToListAsync(ct);
     var empMap = allEmployees.ToDictionary(e => e.Id);
 
     if (string.Equals(request.Role, AppRoles.Employee, StringComparison.OrdinalIgnoreCase))
     {
         if (!request.L1ManagerId.HasValue)
+        {
             return Results.BadRequest(new { error = "Every Employee must have an assigned Manager." });
+        }
+
         if (allEmployees.Any(e => e.L1ManagerId == id && e.IsActive))
+        {
             return Results.BadRequest(new { error = "Reassign direct reports before changing a Manager to Employee." });
+        }
+    }
+    else if (!request.IsActive && allEmployees.Any(e => e.L1ManagerId == id && e.IsActive))
+    {
+        return Results.BadRequest(new { error = "Reassign direct reports before deactivating a Manager." });
     }
 
     // Validate manager role + prevent circular reporting loop
     if (request.L1ManagerId.HasValue)
     {
-        if (!empMap.TryGetValue(request.L1ManagerId.Value, out var selectedMgr) || !selectedMgr.IsActive)
+        if (!empMap.TryGetValue(request.L1ManagerId.Value, out Employee? selectedMgr) || !selectedMgr.IsActive)
+        {
             return Results.BadRequest(new { error = "Selected manager not found." });
-        if (string.Equals(selectedMgr.Role, AppRoles.Employee, StringComparison.OrdinalIgnoreCase))
-            return Results.BadRequest(new { error = "An Employee cannot be assigned as a Manager." });
+        }
 
-        var cursor = request.L1ManagerId;
+        if (string.Equals(selectedMgr.Role, AppRoles.Employee, StringComparison.OrdinalIgnoreCase))
+        {
+            return Results.BadRequest(new { error = "An Employee cannot be assigned as a Manager." });
+        }
+
+        Guid? cursor = request.L1ManagerId;
         var visited = new HashSet<Guid> { id };
         while (cursor.HasValue)
         {
             if (!visited.Add(cursor.Value))
+            {
                 return Results.BadRequest(new { error = "Circular manager reporting hierarchy is not allowed." });
-            cursor = empMap.TryGetValue(cursor.Value, out var mgr) ? mgr.L1ManagerId : null;
+            }
+
+            cursor = empMap.TryGetValue(cursor.Value, out Employee? mgr) ? mgr.L1ManagerId : null;
         }
     }
 
@@ -367,31 +481,31 @@ app.MapPut("/api/org/admin/users/{id:guid}", async (
     emp.Designation = request.Designation.Trim();
     emp.DepartmentId = request.DepartmentId;
     emp.L1ManagerId = request.L1ManagerId;
-    emp.L2ManagerId = request.L1ManagerId.HasValue && empMap.TryGetValue(request.L1ManagerId.Value, out var l1Mgr)
+    emp.L2ManagerId = request.L1ManagerId.HasValue && empMap.TryGetValue(request.L1ManagerId.Value, out Employee? l1Mgr)
         ? l1Mgr.L1ManagerId
         : null;
     emp.Role = request.Role;
     emp.IsActive = request.IsActive;
 
     // Recompute L2ManagerId for direct reports of this user
-    foreach (var report in allEmployees.Where(e => e.L1ManagerId == emp.Id))
+    foreach (Employee? report in allEmployees.Where(e => e.L1ManagerId == emp.Id))
     {
         report.L2ManagerId = emp.L1ManagerId;
     }
 
     // Sync active cycle snapshots so reporting changes reflect cleanly in pilot mode
-    var activeCycleIds = await db.AppraisalCycles
+    List<Guid> activeCycleIds = await db.AppraisalCycles
         .Where(c => c.Status == CycleStatus.Active)
         .Select(c => c.Id)
         .ToListAsync(ct);
 
     if (activeCycleIds.Count > 0)
     {
-        var snaps = await db.CycleEmployeeSnapshots
+        List<CycleEmployeeSnapshot> snaps = await db.CycleEmployeeSnapshots
             .Where(s => activeCycleIds.Contains(s.CycleId))
             .ToListAsync(ct);
 
-        foreach (var s in snaps.Where(s => s.EmployeeId == emp.Id))
+        foreach (CycleEmployeeSnapshot? s in snaps.Where(s => s.EmployeeId == emp.Id))
         {
             s.DepartmentId = emp.DepartmentId;
             s.DepartmentName = dept.Name;
@@ -399,39 +513,44 @@ app.MapPut("/api/org/admin/users/{id:guid}", async (
             s.L1ManagerId = emp.L1ManagerId;
             s.L2ManagerId = emp.L2ManagerId;
         }
-        foreach (var s in snaps.Where(s => s.L1ManagerId == emp.Id))
+        foreach (CycleEmployeeSnapshot? s in snaps.Where(s => s.L1ManagerId == emp.Id))
         {
             s.L2ManagerId = emp.L1ManagerId;
         }
     }
 
     await db.SaveChangesAsync(ct);
-    var refreshedLookup = await db.Employees.Include(e => e.Department).ToDictionaryAsync(e => e.Id, ct);
+    Dictionary<Guid, Employee> refreshedLookup = await db.Employees.Include(e => e.Department).ToDictionaryAsync(e => e.Id, ct);
     return Results.Ok(ToDto(refreshedLookup[emp.Id], refreshedLookup));
 });
 
 app.MapGet("/api/org/team", async (Guid? cycleId, HttpContext ctx, OrgDbContext db, CancellationToken ct) =>
 {
-    var actorId = GetActorId(ctx);
-    if (actorId is null) return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    Guid? actorId = GetActorId(ctx);
+    if (actorId is null)
+    {
+        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
 
-    var isAdmin = HasRole(ctx, AppRoles.Admin);
-    var isManager = HasRole(ctx, AppRoles.Manager);
+    bool isAdmin = HasRole(ctx, AppRoles.Admin);
+    bool isManager = HasRole(ctx, AppRoles.Manager);
     if (!isAdmin && !isManager)
+    {
         return Results.Json(new { error = "Manager or Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+    }
 
-    var targetCycleId = cycleId ?? await db.AppraisalCycles
+    Guid? targetCycleId = cycleId ?? await db.AppraisalCycles
         .Where(c => c.Status == CycleStatus.Active)
         .Select(c => (Guid?)c.Id)
         .FirstOrDefaultAsync(ct);
 
-    var employees = await db.Employees.Include(e => e.Department).Where(e => e.IsActive).ToListAsync(ct);
+    List<Employee> employees = await db.Employees.Include(e => e.Department).Where(e => e.IsActive).ToListAsync(ct);
     var empLookup = employees.ToDictionary(e => e.Id);
 
     Dictionary<Guid, (Guid? L1, Guid? L2)> hierarchyMap;
     if (targetCycleId.HasValue)
     {
-        var snaps = await db.CycleEmployeeSnapshots.Where(s => s.CycleId == targetCycleId.Value).ToListAsync(ct);
+        List<CycleEmployeeSnapshot> snaps = await db.CycleEmployeeSnapshots.Where(s => s.CycleId == targetCycleId.Value).ToListAsync(ct);
         hierarchyMap = snaps.Count > 0
             ? snaps.ToDictionary(s => s.EmployeeId, s => (s.L1ManagerId, s.L2ManagerId))
             : employees.ToDictionary(e => e.Id, e => (e.L1ManagerId, e.L2ManagerId));
@@ -441,7 +560,7 @@ app.MapGet("/api/org/team", async (Guid? cycleId, HttpContext ctx, OrgDbContext 
         hierarchyMap = employees.ToDictionary(e => e.Id, e => (e.L1ManagerId, e.L2ManagerId));
     }
 
-    var matched = employees.Where(e =>
+    IEnumerable<Employee> matched = employees.Where(e =>
         e.Id != actorId.Value &&
         (isAdmin || CheckHierarchy(actorId.Value, e.Id, hierarchyMap).canManage));
 
@@ -452,16 +571,32 @@ app.MapGet("/api/org/team", async (Guid? cycleId, HttpContext ctx, OrgDbContext 
 
 app.MapGet("/internal/users/{id:guid}", async (Guid id, OrgDbContext db, CancellationToken ct) =>
 {
-    var users = await db.Employees.Include(e => e.Department).Where(e => e.IsActive).ToListAsync(ct);
+    List<Employee> users = await db.Employees.Include(e => e.Department).Where(e => e.IsActive).ToListAsync(ct);
     var lookup = users.ToDictionary(e => e.Id);
-    if (!lookup.TryGetValue(id, out var emp)) return Results.NotFound();
+    if (!lookup.TryGetValue(id, out Employee? emp))
+    {
+        return Results.NotFound();
+    }
+
     return Results.Ok(ToDto(emp, lookup));
+});
+
+app.MapGet("/internal/departments/{id:guid}", async (Guid id, OrgDbContext db, CancellationToken ct) =>
+{
+    DepartmentDto? department = await db.Departments
+        .Where(d => d.Id == id)
+        .Select(d => new DepartmentDto(d.Id, d.Name, d.Code))
+        .FirstOrDefaultAsync(ct);
+    return department is null ? Results.NotFound() : Results.Ok(department);
 });
 
 app.MapGet("/internal/cycles/{cycleId:guid}", async (Guid cycleId, OrgDbContext db, CancellationToken ct) =>
 {
-    var c = await db.AppraisalCycles.Include(x => x.Snapshots).FirstOrDefaultAsync(x => x.Id == cycleId, ct);
-    if (c is null) return Results.NotFound();
+    AppraisalCycle? c = await db.AppraisalCycles.Include(x => x.Snapshots).FirstOrDefaultAsync(x => x.Id == cycleId, ct);
+    if (c is null)
+    {
+        return Results.NotFound();
+    }
 
     return Results.Ok(new CycleDto(
         c.Id, c.Name, c.FiscalYear, c.Status.ToString(),
@@ -476,8 +611,8 @@ app.MapGet("/internal/reporting/can-manage/{managerId:guid}/{employeeId:guid}", 
     OrgDbContext db,
     CancellationToken ct) =>
 {
-    var employees = await db.Employees.Where(e => e.IsActive).ToListAsync(ct);
-    var actor = employees.FirstOrDefault(e => e.Id == managerId);
+    List<Employee> employees = await db.Employees.Where(e => e.IsActive).ToListAsync(ct);
+    Employee? actor = employees.FirstOrDefault(e => e.Id == managerId);
     if (actor is null || string.Equals(actor.Role, AppRoles.Employee, StringComparison.OrdinalIgnoreCase))
     {
         return Results.Ok(new CanManageResponse(false, "None"));
@@ -487,7 +622,7 @@ app.MapGet("/internal/reporting/can-manage/{managerId:guid}/{employeeId:guid}", 
 
     if (cycleId.HasValue)
     {
-        var snaps = await db.CycleEmployeeSnapshots.Where(s => s.CycleId == cycleId.Value).ToListAsync(ct);
+        List<CycleEmployeeSnapshot> snaps = await db.CycleEmployeeSnapshots.Where(s => s.CycleId == cycleId.Value).ToListAsync(ct);
         map = snaps.Count > 0
             ? snaps.ToDictionary(s => s.EmployeeId, s => (s.L1ManagerId, s.L2ManagerId))
             : employees.ToDictionary(e => e.Id, e => (e.L1ManagerId, e.L2ManagerId));
@@ -497,7 +632,7 @@ app.MapGet("/internal/reporting/can-manage/{managerId:guid}/{employeeId:guid}", 
         map = employees.ToDictionary(e => e.Id, e => (e.L1ManagerId, e.L2ManagerId));
     }
 
-    var (canManage, rel) = CheckHierarchy(managerId, employeeId, map);
+    (bool canManage, string? rel) = CheckHierarchy(managerId, employeeId, map);
     return Results.Ok(new CanManageResponse(canManage, rel));
 });
 
@@ -508,11 +643,11 @@ app.MapGet("/internal/reporting/tree/{managerId:guid}", async (
     OrgDbContext db,
     CancellationToken ct) =>
 {
-    var employees = await db.Employees.Include(e => e.Department).Where(e => e.IsActive).ToListAsync(ct);
+    List<Employee> employees = await db.Employees.Include(e => e.Department).Where(e => e.IsActive).ToListAsync(ct);
     var empLookup = employees.ToDictionary(e => e.Id);
 
     if (!includeAllForAdmin &&
-        (!empLookup.TryGetValue(managerId, out var actor) || string.Equals(actor.Role, AppRoles.Employee, StringComparison.OrdinalIgnoreCase)))
+        (!empLookup.TryGetValue(managerId, out Employee? actor) || string.Equals(actor.Role, AppRoles.Employee, StringComparison.OrdinalIgnoreCase)))
     {
         return Results.Ok(new List<EmployeeSummaryDto>());
     }
@@ -522,7 +657,7 @@ app.MapGet("/internal/reporting/tree/{managerId:guid}", async (
 
     if (cycleId.HasValue)
     {
-        var snaps = await db.CycleEmployeeSnapshots.Where(s => s.CycleId == cycleId.Value).ToListAsync(ct);
+        List<CycleEmployeeSnapshot> snaps = await db.CycleEmployeeSnapshots.Where(s => s.CycleId == cycleId.Value).ToListAsync(ct);
         if (snaps.Count > 0)
         {
             snapLookup = snaps.ToDictionary(s => s.EmployeeId);
@@ -538,15 +673,15 @@ app.MapGet("/internal/reporting/tree/{managerId:guid}", async (
         map = employees.ToDictionary(e => e.Id, e => (e.L1ManagerId, e.L2ManagerId));
     }
 
-    var matched = employees.Where(e =>
+    IEnumerable<Employee> matched = employees.Where(e =>
         includeAllForAdmin || CheckHierarchy(managerId, e.Id, map).canManage);
 
     return Results.Ok(matched.Select(e =>
     {
-        if (snapLookup != null && snapLookup.TryGetValue(e.Id, out var s))
+        if (snapLookup != null && snapLookup.TryGetValue(e.Id, out CycleEmployeeSnapshot? s))
         {
-            var l1 = s.L1ManagerId.HasValue && empLookup.TryGetValue(s.L1ManagerId.Value, out var m1) ? m1 : null;
-            var l2 = s.L2ManagerId.HasValue && empLookup.TryGetValue(s.L2ManagerId.Value, out var m2) ? m2 : null;
+            Employee? l1 = s.L1ManagerId.HasValue && empLookup.TryGetValue(s.L1ManagerId.Value, out Employee? m1) ? m1 : null;
+            Employee? l2 = s.L2ManagerId.HasValue && empLookup.TryGetValue(s.L2ManagerId.Value, out Employee? m2) ? m2 : null;
             return new EmployeeSummaryDto(
                 e.Id, e.EmployeeCode, e.FullName, e.Email, s.Designation,
                 s.DepartmentId, s.DepartmentName, s.L1ManagerId, l1?.FullName, l1?.Email,

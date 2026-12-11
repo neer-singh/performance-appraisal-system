@@ -1,4 +1,5 @@
 using AppraisalService.Domain;
+
 using Microsoft.EntityFrameworkCore;
 
 namespace AppraisalService.Data;
@@ -16,16 +17,16 @@ public static class AppraisalSeedData
         if (!await db.CompetencyFrameworks.AnyAsync(ct))
         {
             var framework = new CompetencyFramework { Id = Guid.NewGuid(), Name = "AndorTech Core Competencies" };
-            var competencyItems = new[]
-            {
+            (string, string, string)[] competencyItems =
+            [
                 ("Technical Depth", "Applies sound technical judgment to complex problems.", "1: Needs guidance; 3: Independently delivers; 5: Sets technical direction."),
                 ("System Ownership", "Owns reliability, quality, and operational outcomes.", "1: Reactive; 3: Reliable ownership; 5: Anticipates systemic risk."),
                 ("Cross-Team Collaboration", "Coordinates effectively across teams and stakeholders.", "1: Creates friction; 3: Communicates clearly; 5: Unblocks broad collaboration."),
                 ("Code Quality", "Produces maintainable, secure, well-tested changes.", "1: Frequent rework; 3: Consistent quality; 5: Establishes durable standards.")
-            };
-            for (var index = 0; index < competencyItems.Length; index++)
+            ];
+            for (int index = 0; index < competencyItems.Length; index++)
             {
-                var (name, description, anchors) = competencyItems[index];
+                (string? name, string? description, string? anchors) = competencyItems[index];
                 framework.Items.Add(new CompetencyItem
                 {
                     Id = Guid.NewGuid(),
@@ -45,7 +46,7 @@ public static class AppraisalSeedData
         }
 
         // 1. Kavita Rao (Manager under Niraj) -> Approved (100% weightage, ready for Admin Unlock demo)
-        var kavitaPlan = CreatePlan(
+        GoalPlan kavitaPlan = CreatePlan(
             ActiveCycleId, MgrKavitaId, GoalPlanStatus.Approved,
             submittedAt: DateTime.UtcNow.AddDays(-5),
             approvedAt: DateTime.UtcNow.AddDays(-3),
@@ -70,7 +71,7 @@ public static class AppraisalSeedData
         });
 
         // 2. Priya Nair (Employee under Kavita / L2 Niraj) -> Submitted (100% weightage, ready for Kavita or Niraj review)
-        var priyaPlan = CreatePlan(
+        GoalPlan priyaPlan = CreatePlan(
             ActiveCycleId, EmpPriyaId, GoalPlanStatus.Submitted,
             submittedAt: DateTime.UtcNow.AddDays(-2),
             kras:
@@ -82,7 +83,7 @@ public static class AppraisalSeedData
             ]);
 
         // 3. Aarav Mehta (Employee under Kavita / L2 Niraj) -> Draft (80% weightage -> demonstrates sticky 100% guard)
-        var aaravPlan = CreatePlan(
+        GoalPlan aaravPlan = CreatePlan(
             ActiveCycleId, EmpAaravId, GoalPlanStatus.Draft,
             kras:
             [
@@ -134,8 +135,8 @@ public static class AppraisalSeedData
             UpdatedAtUtc = DateTime.UtcNow
         };
 
-        var kraOrder = 1;
-        foreach (var (title, desc, weight, kpiDefs) in kras)
+        int kraOrder = 1;
+        foreach ((string? title, string? desc, decimal weight, (string metric, string target, string unit, string method)[]? kpiDefs) in kras)
         {
             var kra = new Kra
             {
@@ -146,8 +147,8 @@ public static class AppraisalSeedData
                 Weightage = weight,
                 SortOrder = kraOrder++
             };
-            var kpiOrder = 1;
-            foreach (var (metric, target, unit, method) in kpiDefs)
+            int kpiOrder = 1;
+            foreach ((string? metric, string? target, string? unit, string? method) in kpiDefs)
             {
                 kra.Kpis.Add(new Kpi
                 {

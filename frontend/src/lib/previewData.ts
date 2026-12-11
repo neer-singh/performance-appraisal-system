@@ -1,11 +1,14 @@
-import type {
-  AppraisalCycle,
-  DepartmentDto,
-  EmployeeProfile,
-  GoalPlanDto,
-  GoalsAnalyticsSummary,
-  TeamGoalRowDto,
-} from '../types/api';
+import {
+  type AppraisalCycle,
+  CycleStatus,
+  type DepartmentDto,
+  type EmployeeProfile,
+  type GoalPlanDto,
+  type GoalsAnalyticsSummary,
+  GoalStatus,
+  type TeamGoalRowDto,
+  UserRole,
+} from '@/types/api';
 
 export const PREVIEW_DEPARTMENTS: DepartmentDto[] = [
   { id: 'dept-leadership', name: 'Leadership', code: 'EXEC' },
@@ -25,7 +28,7 @@ export const PREVIEW_USERS: EmployeeProfile[] = [
     l1ManagerName: null,
     l2ManagerId: null,
     l2ManagerName: null,
-    role: 'Admin',
+    role: UserRole.Admin,
     isActive: true,
   },
   {
@@ -40,7 +43,7 @@ export const PREVIEW_USERS: EmployeeProfile[] = [
     l1ManagerName: null,
     l2ManagerId: null,
     l2ManagerName: null,
-    role: 'Manager',
+    role: UserRole.Manager,
     isActive: true,
   },
   {
@@ -55,7 +58,7 @@ export const PREVIEW_USERS: EmployeeProfile[] = [
     l1ManagerName: 'Niraj Singh',
     l2ManagerId: null,
     l2ManagerName: null,
-    role: 'Manager',
+    role: UserRole.Manager,
     isActive: true,
   },
   {
@@ -70,7 +73,7 @@ export const PREVIEW_USERS: EmployeeProfile[] = [
     l1ManagerName: 'Kavita Rao',
     l2ManagerId: 'emp-niraj',
     l2ManagerName: 'Niraj Singh',
-    role: 'Employee',
+    role: UserRole.Employee,
     isActive: true,
   },
   {
@@ -85,7 +88,7 @@ export const PREVIEW_USERS: EmployeeProfile[] = [
     l1ManagerName: 'Kavita Rao',
     l2ManagerId: 'emp-niraj',
     l2ManagerName: 'Niraj Singh',
-    role: 'Employee',
+    role: UserRole.Employee,
     isActive: true,
   },
 ];
@@ -95,7 +98,7 @@ export const PREVIEW_CYCLES: AppraisalCycle[] = [
     id: 'cycle-fy2627',
     name: 'FY 2026-27 Annual Appraisal',
     fiscalYear: 'FY 2026-27',
-    status: 'Active',
+    status: CycleStatus.Active,
     goalSettingStart: '2026-04-01',
     goalSettingEnd: '2026-05-15',
     minKras: 3,
@@ -111,7 +114,12 @@ export function getPreviewGoalPlan(cycleId: string, employeeId: string): GoalPla
     id: `plan-${employeeId}`,
     cycleId,
     employeeId,
-    status: employeeId === 'emp-priya' ? 'Approved' : employeeId === 'emp-aarav' ? 'Draft' : 'Submitted',
+    status:
+      employeeId === 'emp-priya'
+        ? GoalStatus.Approved
+        : employeeId === 'emp-aarav'
+          ? GoalStatus.Draft
+          : GoalStatus.Submitted,
     totalWeightage: 100,
     submittedAtUtc: '2026-05-10T11:30:00Z',
     approvedAtUtc: employeeId === 'emp-priya' ? '2026-05-12T15:00:00Z' : null,
@@ -203,11 +211,11 @@ export function getPreviewTeamRows(actorId: string): TeamGoalRowDto[] {
       email: 'kavita.rao@andortech.com',
       designation: 'Eng. Manager',
       departmentName: 'Core Platform',
-      role: 'Manager',
+      role: UserRole.Manager,
       l1ManagerId: 'emp-niraj',
       l1ManagerName: 'Niraj Singh',
       relationship: 'Direct (L1)',
-      status: 'Approved',
+      status: GoalStatus.Approved,
       kraCount: 3,
       totalWeightage: 100,
     },
@@ -218,11 +226,11 @@ export function getPreviewTeamRows(actorId: string): TeamGoalRowDto[] {
       email: 'aarav.mehta@andortech.com',
       designation: 'Senior Backend Engineer',
       departmentName: 'Platform',
-      role: 'Employee',
+      role: UserRole.Employee,
       l1ManagerId: 'emp-kavita',
       l1ManagerName: 'Kavita Rao',
       relationship: actorId === 'emp-niraj' ? 'Skip-Level (L2)' : 'Direct (L1)',
-      status: 'Submitted',
+      status: GoalStatus.Submitted,
       kraCount: 3,
       totalWeightage: 100,
     },
@@ -233,11 +241,11 @@ export function getPreviewTeamRows(actorId: string): TeamGoalRowDto[] {
       email: 'priya.nair@andortech.com',
       designation: 'Senior SWE',
       departmentName: 'Platform',
-      role: 'Employee',
+      role: UserRole.Employee,
       l1ManagerId: 'emp-kavita',
       l1ManagerName: 'Kavita Rao',
       relationship: actorId === 'emp-niraj' ? 'Skip-Level (L2)' : 'Direct (L1)',
-      status: 'Approved',
+      status: GoalStatus.Approved,
       kraCount: 3,
       totalWeightage: 100,
     },
@@ -256,11 +264,11 @@ export const PREVIEW_ANALYTICS: GoalsAnalyticsSummary = {
   meanWeightage: 100,
   weightageCompliantCount: 185,
   statusFunnel: [
-    { status: 'Draft', count: 15 },
-    { status: 'Submitted', count: 17 },
-    { status: 'ChangesRequested', count: 8 },
-    { status: 'Approved', count: 112 },
-    { status: 'Locked', count: 48 },
+    { status: GoalStatus.Draft, count: 15 },
+    { status: GoalStatus.Submitted, count: 17 },
+    { status: GoalStatus.ChangesRequested, count: 8 },
+    { status: GoalStatus.Approved, count: 112 },
+    { status: GoalStatus.Locked, count: 48 },
   ],
   departmentProgress: [
     {

@@ -1,8 +1,11 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
+
 using Contracts.Security;
+
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Primitives;
 
 namespace ApiGateway.Security;
 
@@ -29,7 +32,7 @@ public sealed class HeaderUserIdentityResolver(
 {
     public async Task<ResolvedIdentity?> ResolveAsync(HttpRequest request, CancellationToken ct = default)
     {
-        var rawUserId = request.Headers.TryGetValue(InternalHeaders.DevUserId, out var headerVal)
+        string? rawUserId = request.Headers.TryGetValue(InternalHeaders.DevUserId, out StringValues headerVal)
             ? headerVal.ToString()
             : null;
         if (string.IsNullOrWhiteSpace(rawUserId) &&
@@ -39,19 +42,21 @@ public sealed class HeaderUserIdentityResolver(
             rawUserId = request.Query["devUserId"].ToString();
         }
 
-        if (!Guid.TryParse(rawUserId, out var userId))
+        if (!Guid.TryParse(rawUserId, out Guid userId))
         {
             return null;
         }
 
-        var client = httpClientFactory.CreateClient("OrgInternal");
+        HttpClient client = httpClientFactory.CreateClient("OrgInternal");
         using var req = new HttpRequestMessage(HttpMethod.Get, $"/internal/users/{userId}");
         req.Headers.Add(InternalHeaders.GatewaySecret,
             configuration["InternalGateway:Secret"] ?? throw new InvalidOperationException("InternalGateway:Secret missing"));
 
-        using var resp = await client.SendAsync(req, ct);
+        using HttpResponseMessage resp = await client.SendAsync(req, ct);
         if (!resp.IsSuccessStatusCode)
+        {
             return null;
+        }
 
         return await resp.Content.ReadFromJsonAsync<ResolvedIdentity>(cancellationToken: ct);
     }
@@ -66,13 +71,13 @@ public sealed class PluggableIdentityHandler(
 {
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        var identityData = await resolver.ResolveAsync(Request, Context.RequestAborted);
+        ResolvedIdentity? identityData = await resolver.ResolveAsync(Request, Context.RequestAborted);
         if (identityData is null)
         {
             return AuthenticateResult.NoResult();
         }
 
-        var claims = BuildClaims(identityData);
+        List<Claim> claims = BuildClaims(identityData);
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme.Name));
         return AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name));
     }

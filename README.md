@@ -19,6 +19,7 @@
 - [Design System](docs/DESIGN_SYSTEM.md)
 - [UX Wireframes](docs/UX_WIREFRAMES.md)
 - [Architecture Decision Log (ADRs)](docs/DECISION_LOG.md)
+- [Coding Standards](docs/CODING_STANDARDS.md)
 - [Executive HR Meeting Sheet](docs/PRANGYA_HR_MEETING_SHEET.md)
 - [Setup & Access Audit Log](docs/SETUP_AND_ACCESS_LOG.md)
 
@@ -33,6 +34,8 @@
    - **Web App:** `http://localhost:5173` (use the top-right **Dev QA** persona switcher to test Employee, L1 Manager, L2 Director, and HR workflows)
    - **Mailpit Email UI:** `http://localhost:8025`
    - **RabbitMQ Management:** `http://localhost:15672` (`guest` / `guest`)
+
+Edit `.env` to change runtime settings such as appraisal scoring weights and the compensation increment cap. Recreate containers to apply changes without rebuilding images: `docker compose -f infra/docker-compose.yml up -d`. The example values and `HardcodedSwitcher` authentication mode are for local development only; disable demo seeding and replace all development credentials and the internal gateway secret before deploying elsewhere.
 
 ## Local Verification Commands
 

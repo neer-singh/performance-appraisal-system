@@ -4,12 +4,23 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Clock, History, Plus, Save, Send, Target, Trash2 } from 'lucide-react';
-import { api, ApiError } from '../lib/api';
-import { useAuth } from '../context/AuthContext';
-import { StatusPill } from '../components/ui/StatusPill';
-import { Modal } from '../components/ui/Modal';
-import { Drawer } from '../components/ui/Drawer';
-import type { GoalPlanDto } from '../types/api';
+import { api } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
+import { isGoalEditable } from '@/lib/appraisalUtils';
+import { formatDateTime, formatPercent, getErrorMessage, roundTo } from '@/lib/utils';
+import { GoalStatus } from '@/types/enums';
+import {
+  AlertBanner,
+  Drawer,
+  FieldError,
+  Flex,
+  Grid,
+  LoadingSkeleton,
+  Modal,
+  StatusPill,
+} from '@/components/ui';
+import type { GoalPlanDto } from '@/types/api';
+import { Button } from '@/components/ui/Button';
 
 const kpiSchema = z.object({
   metricName: z.string().trim().min(1, 'KPI metric name is required').max(200),
@@ -43,6 +54,42 @@ const goalPlanFormSchema = z
 
 type GoalPlanFormValues = z.infer<typeof goalPlanFormSchema>;
 
+function RemoveKpiButton({ index, onRemove }: { index: number; onRemove: (idx: number) => void }) {
+  const handleRemoveKpiRow = () => {
+    onRemove(index);
+  };
+
+  return (
+    <Button
+      type="button"
+      onClick={handleRemoveKpiRow}
+      aria-label="Remove KPI"
+      className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+      variant="ghost"
+    >
+      <Trash2 className="h-3.5 w-3.5" />
+    </Button>
+  );
+}
+
+function RemoveKraButton({ index, onRemove }: { index: number; onRemove: (idx: number) => void }) {
+  const handleRemoveKraCard = () => {
+    onRemove(index);
+  };
+
+  return (
+    <Button
+      type="button"
+      onClick={handleRemoveKraCard}
+      aria-label={`Delete KRA ${index + 1}`}
+      className="mt-5 rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600"
+      variant="ghost"
+    >
+      <Trash2 className="h-4 w-4" />
+    </Button>
+  );
+}
+
 function KpiRows({
   kraIndex,
   control,
@@ -63,32 +110,43 @@ function KpiRows({
 
   const kraErrors = errors.kras?.[kraIndex];
 
+  const handleAppendKpiRow = () => {
+    append({ metricName: '', targetValue: '', unit: '%', measurementMethod: '' });
+  };
+
+  const handleRemoveKpiAt = (kpiIndex: number) => {
+    remove(kpiIndex);
+  };
+
   return (
-    <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
-      <div className="mb-2.5 flex items-center justify-between">
+    <Flex direction="col" className="mt-4 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+      <Flex align="center" justify="between" className="mb-2.5">
         <span className="text-xs font-semibold tracking-wide text-slate-600 uppercase">
           Measurable KPIs ({fields.length})
         </span>
         {!readOnly && (
-          <button
+          <Button
             type="button"
-            onClick={() => append({ metricName: '', targetValue: '', unit: '%', measurementMethod: '' })}
+            onClick={handleAppendKpiRow}
             className="inline-flex min-h-[34px] items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50"
+            variant="ghost"
           >
             <Plus className="h-3.5 w-3.5" /> Add KPI
-          </button>
+          </Button>
         )}
-      </div>
+      </Flex>
 
-      <div className="space-y-2.5">
+      <Flex className="space-y-2.5" direction="col">
         {fields.map((kpiField, kpiIdx) => {
           const kpiErr = kraErrors?.kpis?.[kpiIdx];
           return (
-            <div
+            <Grid
               key={kpiField.id}
-              className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-white p-2.5 sm:grid-cols-12"
+              cols="1"
+              gap="2"
+              className="rounded-lg border border-slate-200 bg-white p-2.5 sm:grid-cols-12"
             >
-              <div className="sm:col-span-4">
+              <Flex direction="col" className="sm:col-span-4">
                 <input
                   {...register(`kras.${kraIndex}.kpis.${kpiIdx}.metricName`)}
                   disabled={readOnly}
@@ -96,11 +154,9 @@ function KpiRows({
                   aria-label={`KRA ${kraIndex + 1} KPI ${kpiIdx + 1} metric name`}
                   className="w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs focus:border-blue-500 focus:outline-none disabled:bg-slate-50"
                 />
-                {kpiErr?.metricName && (
-                  <p className="mt-0.5 text-[11px] text-red-600">{kpiErr.metricName.message}</p>
-                )}
-              </div>
-              <div className="sm:col-span-2">
+                <FieldError message={kpiErr?.metricName?.message} />
+              </Flex>
+              <Flex direction="col" className="sm:col-span-2">
                 <input
                   {...register(`kras.${kraIndex}.kpis.${kpiIdx}.targetValue`)}
                   disabled={readOnly}
@@ -108,11 +164,9 @@ function KpiRows({
                   aria-label={`KRA ${kraIndex + 1} KPI ${kpiIdx + 1} target`}
                   className="w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs focus:border-blue-500 focus:outline-none disabled:bg-slate-50"
                 />
-                {kpiErr?.targetValue && (
-                  <p className="mt-0.5 text-[11px] text-red-600">{kpiErr.targetValue.message}</p>
-                )}
-              </div>
-              <div className="sm:col-span-2">
+                <FieldError message={kpiErr?.targetValue?.message} />
+              </Flex>
+              <Flex className="sm:col-span-2">
                 <input
                   {...register(`kras.${kraIndex}.kpis.${kpiIdx}.unit`)}
                   disabled={readOnly}
@@ -120,8 +174,8 @@ function KpiRows({
                   aria-label={`KRA ${kraIndex + 1} KPI ${kpiIdx + 1} unit`}
                   className="w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs focus:border-blue-500 focus:outline-none disabled:bg-slate-50"
                 />
-              </div>
-              <div className="flex items-start gap-1.5 sm:col-span-4">
+              </Flex>
+              <Flex align="start" gap="1.5" className="sm:col-span-4">
                 <input
                   {...register(`kras.${kraIndex}.kpis.${kpiIdx}.measurementMethod`)}
                   disabled={readOnly}
@@ -130,22 +184,15 @@ function KpiRows({
                   className="w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs focus:border-blue-500 focus:outline-none disabled:bg-slate-50"
                 />
                 {!readOnly && fields.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => remove(kpiIdx)}
-                    aria-label="Remove KPI"
-                    className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <RemoveKpiButton index={kpiIdx} onRemove={handleRemoveKpiAt} />
                 )}
-              </div>
-            </div>
+              </Flex>
+            </Grid>
           );
         })}
-      </div>
+      </Flex>
       {kraErrors?.kpis?.message && <p className="mt-1.5 text-xs text-red-600">{kraErrors.kpis.message}</p>}
-    </div>
+    </Flex>
   );
 }
 
@@ -154,8 +201,8 @@ export function MyGoalsEditor({
   cycleName,
   employeeId,
   initialPlan,
-  onSaveDraft,
-  onSubmitPlan,
+  handleSaveDraft,
+  handleSubmitPlan,
   isSaving,
   isSubmitting,
   actionError,
@@ -164,8 +211,8 @@ export function MyGoalsEditor({
   cycleName: string;
   employeeId: string;
   initialPlan: GoalPlanDto;
-  onSaveDraft: (kras: GoalPlanFormValues['kras']) => Promise<void>;
-  onSubmitPlan: (kras: GoalPlanFormValues['kras']) => Promise<void>;
+  handleSaveDraft: (kras: GoalPlanFormValues['kras']) => Promise<void>;
+  handleSubmitPlan: (kras: GoalPlanFormValues['kras']) => Promise<void>;
   isSaving: boolean;
   isSubmitting: boolean;
   actionError: string | null;
@@ -174,7 +221,7 @@ export function MyGoalsEditor({
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
-  const canEdit = initialPlan.status === 'Draft' || initialPlan.status === 'ChangesRequested';
+  const canEdit = isGoalEditable(initialPlan.status);
   const readOnly = !canEdit;
 
   const {
@@ -226,10 +273,12 @@ export function MyGoalsEditor({
   });
 
   const watchedKras = useWatch({ control, name: 'kras' }) ?? [];
-  const totalWeightage =
-    Math.round(watchedKras.reduce((sum, k) => sum + (Number(k?.weightage) || 0), 0) * 100) / 100;
+  const totalWeightage = roundTo(
+    watchedKras.reduce((sum, k) => sum + (Number(k?.weightage) || 0), 0),
+    2,
+  );
   const isWeightage100 = totalWeightage === 100 && watchedKras.length > 0;
-  const remaining = Math.round((100 - totalWeightage) * 100) / 100;
+  const remaining = roundTo(100 - totalWeightage, 2);
 
   const timelineQuery = useQuery({
     queryKey: ['timeline', cycleId, employeeId],
@@ -237,82 +286,114 @@ export function MyGoalsEditor({
     enabled: timelineOpen && Boolean(employeeId),
   });
 
-  const handleSaveOnly = handleSubmit(async (data) => {
+  const handleSaveGoalDraft = async (data: GoalPlanFormValues) => {
     setSavedNotice(null);
-    await onSaveDraft(data.kras);
+    await handleSaveDraft(data.kras);
     setSavedNotice('Draft saved successfully.');
-  });
+  };
 
-  const handleConfirmSubmit = handleSubmit(async (data) => {
+  const handleConfirmGoalSubmit = async (data: GoalPlanFormValues) => {
     setConfirmOpen(false);
-    await onSubmitPlan(data.kras);
-  });
+    await handleSubmitPlan(data.kras);
+  };
+
+  const handleOpenTimelineDrawer = () => {
+    setTimelineOpen(true);
+  };
+
+  const handleCloseTimelineDrawer = () => {
+    setTimelineOpen(false);
+  };
+
+  const handleOpenSubmitConfirmModal = () => {
+    setConfirmOpen(true);
+  };
+
+  const handleCloseSubmitConfirmModal = () => {
+    setConfirmOpen(false);
+  };
+
+  const handleAppendKraCard = () => {
+    appendKra({
+      title: '',
+      description: '',
+      weightage: remaining > 0 ? remaining : 10,
+      kpis: [{ metricName: '', targetValue: '', unit: '%', measurementMethod: '' }],
+    });
+  };
+
+  const handleAppendFirstKraCard = () => {
+    appendKra({
+      title: '',
+      description: '',
+      weightage: 50,
+      kpis: [{ metricName: '', targetValue: '', unit: '%', measurementMethod: '' }],
+    });
+  };
+
+  const handleRemoveKraAt = (kraIndex: number) => {
+    removeKra(kraIndex);
+  };
 
   const latestChangeRequest = initialPlan.reviews.find(
-    (r) => r.decision === 'ChangesRequested' || r.decision === 'Unlocked',
+    (r) => r.decision === GoalStatus.ChangesRequested || r.decision === 'Unlocked',
   );
 
   return (
-    <div className="space-y-5">
+    <Flex data-testid="my-goals-page" className="space-y-5" direction="col">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2.5">
+      <Flex direction="row" align="center" justify="between" wrap="wrap" gap="3">
+        <Flex direction="col">
+          <Flex direction="row" align="center" gap="2.5">
             <h1 className="text-xl font-semibold tracking-tight text-slate-900">My Goals (KRA / KPI)</h1>
             <StatusPill status={initialPlan.status} />
-          </div>
+          </Flex>
           <p className="mt-1 text-sm text-slate-500">
             {cycleName} &bull; Define measurable outcomes totaling exactly 100.00% weightage.
           </p>
-        </div>
+        </Flex>
 
-        <button
+        <Button
           type="button"
-          onClick={() => setTimelineOpen(true)}
+          onClick={handleOpenTimelineDrawer}
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          variant="ghost"
         >
           <History className="h-4 w-4 text-slate-500" />
           Activity &amp; Feedback ({initialPlan.reviews.length})
-        </button>
-      </div>
+        </Button>
+      </Flex>
 
       {/* Feedback Banner if Changes Requested / Unlocked */}
-      {initialPlan.status === 'ChangesRequested' && latestChangeRequest && (
-        <div
-          role="alert"
-          className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
-        >
+      {initialPlan.status === GoalStatus.ChangesRequested && latestChangeRequest && (
+        <AlertBanner tone="warning" className="flex items-start gap-3 p-4">
           <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
-          <div>
-            <div className="font-semibold">
+          <Flex direction="col">
+            <Flex direction="row" className="font-semibold">
               {latestChangeRequest.decision === 'Unlocked'
                 ? 'Unlocked by HR'
                 : 'Changes Requested by Manager'}{' '}
               ({latestChangeRequest.reviewerName})
-            </div>
+            </Flex>
             <p className="mt-0.5 text-amber-800">{latestChangeRequest.comment}</p>
-          </div>
-        </div>
+          </Flex>
+        </AlertBanner>
       )}
 
-      {actionError && (
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700">
-          {actionError}
-        </div>
-      )}
+      {actionError && <AlertBanner tone="error">{actionError}</AlertBanner>}
 
       {savedNotice && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+        <AlertBanner tone="success" className="flex items-center gap-2 p-3">
           <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           {savedNotice}
-        </div>
+        </AlertBanner>
       )}
 
       {/* Sticky 100% Weightage Progress Bar */}
-      <div className="sticky top-16 z-20 rounded-xl border border-slate-200 bg-white/95 p-4 shadow-sm backdrop-blur">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center justify-between text-xs font-medium">
+      <Flex className="sticky top-16 z-20 rounded-xl border border-slate-200 bg-white/95 p-4 shadow-sm backdrop-blur">
+        <Flex direction="col-lg-row" gap="4" className="lg:items-center lg:justify-between">
+          <Flex direction="col" className="min-w-0 flex-1">
+            <Flex direction="row" align="center" justify="between" className="text-xs font-medium">
               <span className="text-slate-600">Total KRA Weightage Allocation</span>
               <span
                 className={`tabular-nums font-semibold ${
@@ -323,106 +404,105 @@ export function MyGoalsEditor({
                       : 'text-amber-700'
                 }`}
               >
-                {totalWeightage.toFixed(2)}% / 100.00%
+                {formatPercent(totalWeightage)} / 100.00%
               </span>
-            </div>
-            <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-              <div
+            </Flex>
+            <Flex className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+              <Flex
                 className={`h-full transition-all duration-300 ${
                   isWeightage100 ? 'bg-emerald-500' : totalWeightage > 100 ? 'bg-red-500' : 'bg-amber-500'
                 }`}
                 style={{ width: `${Math.min(Math.max(totalWeightage, 0), 100)}%` }}
               />
-            </div>
+            </Flex>
             <p className="mt-1.5 text-xs text-slate-500">
               {isWeightage100
                 ? 'Weightage is balanced at 100.00% and ready for manager approval.'
                 : remaining > 0
-                  ? `Add ${remaining.toFixed(2)}% more weightage to enable goal submission.`
-                  : `Reduce weightage by ${Math.abs(remaining).toFixed(2)}% to match 100.00%.`}
+                  ? `Add ${formatPercent(remaining)} more weightage to enable goal submission.`
+                  : `Reduce weightage by ${formatPercent(Math.abs(remaining))} to match 100.00%.`}
             </p>
-          </div>
+          </Flex>
 
           {canEdit && (
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-              <button
+            <Grid className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+              <Button
                 type="button"
-                onClick={() =>
-                  appendKra({
-                    title: '',
-                    description: '',
-                    weightage: remaining > 0 ? remaining : 10,
-                    kpis: [{ metricName: '', targetValue: '', unit: '%', measurementMethod: '' }],
-                  })
-                }
+                onClick={handleAppendKraCard}
                 className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                variant="ghost"
               >
                 <Plus className="h-3.5 w-3.5" /> Add KRA
-              </button>
+              </Button>
 
-              <button
+              <Button
                 type="button"
-                onClick={handleSaveOnly}
+                onClick={handleSubmit(handleSaveGoalDraft)}
                 disabled={isSaving || isSubmitting}
                 className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+                variant="ghost"
               >
                 <Save className="h-3.5 w-3.5" /> {isSaving ? 'Saving...' : 'Save Draft'}
-              </button>
+              </Button>
 
-              <button
+              <Button
                 type="button"
-                onClick={() => setConfirmOpen(true)}
+                onClick={handleOpenSubmitConfirmModal}
                 disabled={!isWeightage100 || isSaving || isSubmitting}
                 className="col-span-2 inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-slate-300 sm:col-span-1"
+                variant="ghost"
               >
                 <Send className="h-3.5 w-3.5" />
                 {isSubmitting ? 'Submitting...' : 'Submit for Approval'}
-              </button>
-            </div>
+              </Button>
+            </Grid>
           )}
-        </div>
+        </Flex>
         {errors.kras?.root?.message && (
           <p className="mt-2 text-xs font-medium text-red-600">{errors.kras.root.message}</p>
         )}
-      </div>
+      </Flex>
 
       {/* Empty State or KRA Cards */}
       {kraFields.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-600">
+        <Flex
+          direction="col"
+          align="center"
+          justify="center"
+          className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center"
+        >
+          <Flex align="center" justify="center" className="h-12 w-12 rounded-full bg-red-50 text-red-600">
             <Target className="h-6 w-6" />
-          </div>
+          </Flex>
           <h3 className="mt-4 text-base font-semibold text-slate-900">Start setting your cycle goals</h3>
           <p className="mt-1.5 max-w-md text-sm text-slate-500">
             Break your role responsibilities into 3–5 Key Result Areas (KRAs) with measurable KPIs totaling
             100%.
           </p>
           {canEdit && (
-            <button
+            <Button
               type="button"
-              onClick={() =>
-                appendKra({
-                  title: '',
-                  description: '',
-                  weightage: 50,
-                  kpis: [{ metricName: '', targetValue: '', unit: '%', measurementMethod: '' }],
-                })
-              }
+              onClick={handleAppendFirstKraCard}
               className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
+              variant="ghost"
             >
               <Plus className="h-4 w-4" /> Add First KRA
-            </button>
+            </Button>
           )}
-        </div>
+        </Flex>
       ) : (
-        <div className="space-y-4">
+        <Flex className="space-y-4" direction="col">
           {kraFields.map((kraField, idx) => {
             const kraErr = errors.kras?.[idx];
             return (
-              <div key={kraField.id} className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="min-w-[240px] flex-1 space-y-3">
-                    <div className="flex items-center gap-2">
+              <Flex
+                direction="col"
+                key={kraField.id}
+                className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
+              >
+                <Flex direction="row" align="start" justify="between" wrap="wrap" gap="4">
+                  <Flex className="min-w-[240px] flex-1 space-y-3" direction="col">
+                    <Flex direction="row" align="center" gap="2">
                       <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-slate-100 text-xs font-semibold text-slate-600">
                         {idx + 1}
                       </span>
@@ -433,7 +513,7 @@ export function MyGoalsEditor({
                         aria-label={`KRA ${idx + 1} title`}
                         className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-900 focus:border-blue-500 focus:outline-none disabled:bg-slate-50"
                       />
-                    </div>
+                    </Flex>
                     {kraErr?.title && <p className="text-xs text-red-600">{kraErr.title.message}</p>}
 
                     <textarea
@@ -444,10 +524,10 @@ export function MyGoalsEditor({
                       aria-label={`KRA ${idx + 1} description`}
                       className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-700 focus:border-blue-500 focus:outline-none disabled:bg-slate-50"
                     />
-                  </div>
+                  </Flex>
 
-                  <div className="flex items-center gap-2">
-                    <div className="w-28">
+                  <Flex align="center" gap="2">
+                    <Flex direction="col" className="w-28">
                       <label className="block text-[11px] font-medium text-slate-500">Weightage (%)</label>
                       <input
                         type="number"
@@ -457,22 +537,11 @@ export function MyGoalsEditor({
                         aria-label={`KRA ${idx + 1} weightage`}
                         className="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-right text-sm font-semibold tabular-nums focus:border-blue-500 focus:outline-none disabled:bg-slate-50"
                       />
-                      {kraErr?.weightage && (
-                        <p className="mt-0.5 text-[11px] text-red-600">{kraErr.weightage.message}</p>
-                      )}
-                    </div>
-                    {!readOnly && (
-                      <button
-                        type="button"
-                        onClick={() => removeKra(idx)}
-                        aria-label={`Delete KRA ${idx + 1}`}
-                        className="mt-5 rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
-                </div>
+                      <FieldError message={kraErr?.weightage?.message} />
+                    </Flex>
+                    {!readOnly && <RemoveKraButton index={idx} onRemove={handleRemoveKraAt} />}
+                  </Flex>
+                </Flex>
 
                 <KpiRows
                   kraIndex={idx}
@@ -481,116 +550,120 @@ export function MyGoalsEditor({
                   errors={errors}
                   readOnly={readOnly}
                 />
-              </div>
+              </Flex>
             );
           })}
-        </div>
+        </Flex>
       )}
 
       {/* Submit Confirmation Modal */}
       <Modal
         open={confirmOpen}
-        onClose={() => setConfirmOpen(false)}
+        onClose={handleCloseSubmitConfirmModal}
         title="Submit Goals for L1 Approval?"
         description="Once submitted, your KRAs become read-only until your manager approves them or requests changes."
       >
-        <div className="space-y-4">
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-sm">
-            <div className="flex justify-between">
+        <Flex className="space-y-4" direction="col">
+          <Flex direction="col" className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-sm">
+            <Flex direction="row" justify="between">
               <span className="text-slate-600">KRAs Defined</span>
               <span className="font-semibold text-slate-900">{watchedKras.length}</span>
-            </div>
-            <div className="mt-1.5 flex justify-between">
+            </Flex>
+            <Flex direction="row" justify="between" className="mt-1.5">
               <span className="text-slate-600">Total Weightage</span>
               <span className="font-semibold text-emerald-700 tabular-nums">
-                {totalWeightage.toFixed(2)}%
+                {formatPercent(totalWeightage)}
               </span>
-            </div>
+            </Flex>
             {isDirty && (
               <p className="mt-2 text-xs text-blue-700">
                 Unsaved edits will be saved automatically before submission.
               </p>
             )}
-          </div>
+          </Flex>
 
-          <div className="flex justify-end gap-2">
-            <button
+          <Flex direction="row" justify="end" gap="2">
+            <Button
               type="button"
-              onClick={() => setConfirmOpen(false)}
+              onClick={handleCloseSubmitConfirmModal}
               className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              variant="ghost"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              onClick={handleConfirmSubmit}
+              onClick={handleSubmit(handleConfirmGoalSubmit)}
               className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
+              variant="ghost"
             >
               Confirm &amp; Submit
-            </button>
-          </div>
-        </div>
+            </Button>
+          </Flex>
+        </Flex>
       </Modal>
 
       {/* Activity & Feedback Drawer */}
       <Drawer
         open={timelineOpen}
-        onClose={() => setTimelineOpen(false)}
+        onClose={handleCloseTimelineDrawer}
         title="Activity & Feedback Timeline"
         subtitle="Immutable review comments and audit history"
       >
-        <div className="space-y-6">
-          <div>
+        <Flex className="space-y-6" direction="col">
+          <Flex>
             <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
               Manager &amp; HR Reviews
             </h3>
             {initialPlan.reviews.length === 0 ? (
               <p className="mt-2 text-sm text-slate-500">No review comments recorded yet.</p>
             ) : (
-              <div className="mt-3 space-y-3">
+              <Flex className="mt-3 space-y-3" direction="col">
                 {initialPlan.reviews.map((rev) => (
-                  <div key={rev.id} className="rounded-lg border border-slate-200 p-3.5 text-sm">
-                    <div className="flex items-center justify-between">
+                  <Flex
+                    direction="col"
+                    key={rev.id}
+                    className="rounded-lg border border-slate-200 p-3.5 text-sm"
+                  >
+                    <Flex direction="row" align="center" justify="between">
                       <span className="font-medium text-slate-900">
                         {rev.reviewerName} ({rev.reviewerRole})
                       </span>
                       <span className="text-xs font-semibold text-blue-700">{rev.decision}</span>
-                    </div>
+                    </Flex>
                     {rev.comment && <p className="mt-1.5 text-slate-600">{rev.comment}</p>}
-                    <div className="mt-1.5 text-[11px] text-slate-400">
-                      {new Date(rev.createdAtUtc).toLocaleString()}
-                    </div>
-                  </div>
+                    <Flex className="mt-1.5 text-[11px] text-slate-400">
+                      {formatDateTime(rev.createdAtUtc)}
+                    </Flex>
+                  </Flex>
                 ))}
-              </div>
+              </Flex>
             )}
-          </div>
+          </Flex>
 
-          <div>
+          <Flex direction="col">
             <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">Audit Trail</h3>
             {timelineQuery.isLoading ? (
               <p className="mt-2 text-xs text-slate-500">Loading audit events...</p>
             ) : (
-              <div className="mt-3 space-y-2.5">
+              <Flex className="mt-3 space-y-2.5" direction="col">
                 {(timelineQuery.data ?? []).map((ev) => (
-                  <div key={ev.id} className="flex items-start gap-2.5 text-xs">
+                  <Flex direction="row" key={ev.id} align="start" gap="2.5" className="text-xs">
                     <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
-                    <div>
+                    <Flex direction="col">
                       <span className="font-semibold text-slate-800">{ev.action}</span>{' '}
                       <span className="text-slate-500">by {ev.actorRole}</span>
                       {ev.reason && <p className="mt-0.5 text-slate-600">&ldquo;{ev.reason}&rdquo;</p>}
-                      <div className="text-[11px] text-slate-400">
-                        {new Date(ev.createdAtUtc).toLocaleString()}
-                      </div>
-                    </div>
-                  </div>
+                      <Flex className="text-[11px] text-slate-400">{formatDateTime(ev.createdAtUtc)}</Flex>
+                    </Flex>
+                  </Flex>
                 ))}
-              </div>
+              </Flex>
             )}
-          </div>
-        </div>
+          </Flex>
+        </Flex>
       </Drawer>
-    </div>
+    </Flex>
   );
 }
 
@@ -614,7 +687,7 @@ export function MyGoalsPage() {
       queryClient.invalidateQueries({ queryKey: ['my-goals', cycleId] });
     },
     onError: (err) => {
-      setActionError(err instanceof ApiError ? err.message : 'Failed to save draft.');
+      setActionError(getErrorMessage(err, 'Failed to save draft.'));
     },
   });
 
@@ -629,16 +702,16 @@ export function MyGoalsPage() {
       queryClient.invalidateQueries({ queryKey: ['team-goals', cycleId] });
     },
     onError: (err) => {
-      setActionError(err instanceof ApiError ? err.message : 'Failed to submit goals.');
+      setActionError(getErrorMessage(err, 'Failed to submit goals.'));
     },
   });
 
   if (!activeCycle || !currentUser || (!isPreviewMode && goalsQuery.isLoading)) {
     return (
-      <div className="space-y-4">
-        <div className="h-24 animate-pulse rounded-2xl bg-zinc-200/70" />
-        <div className="h-48 animate-pulse rounded-2xl bg-zinc-200/70" />
-      </div>
+      <Flex className="space-y-4" direction="col">
+        <LoadingSkeleton className="h-24" />
+        <LoadingSkeleton className="h-48" />
+      </Flex>
     );
   }
 
@@ -647,7 +720,7 @@ export function MyGoalsPage() {
         id: `preview-${currentUser.id}`,
         cycleId,
         employeeId: currentUser.id,
-        status: currentUser.employeeCode === 'EMP-005' ? 'Approved' : 'Draft',
+        status: currentUser.employeeCode === 'EMP-005' ? GoalStatus.Approved : GoalStatus.Draft,
         totalWeightage: 100,
         kras: [
           {
@@ -716,11 +789,41 @@ export function MyGoalsPage() {
 
   if (!isPreviewMode && (goalsQuery.isError || !resolvedPlan)) {
     return (
-      <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+      <AlertBanner tone="error">
         Unable to load your goal plan right now. Please verify the API Gateway is running.
-      </div>
+      </AlertBanner>
     );
   }
+
+  const handleSaveGoalPlanDraft = async (kras: GoalPlanFormValues['kras']) => {
+    if (isPreviewMode) {
+      const total = roundTo(
+        kras.reduce((a, b) => a + Number(b.weightage || 0), 0),
+        2,
+      );
+      setPreviewOverrides((prev) => ({
+        ...prev,
+        [currentUser.id]: { ...resolvedPlan!, status: GoalStatus.Draft, totalWeightage: total, kras },
+      }));
+      return;
+    }
+    await saveMutation.mutateAsync(kras);
+  };
+
+  const handleSubmitGoalPlan = async (kras: GoalPlanFormValues['kras']) => {
+    if (isPreviewMode) {
+      const total = roundTo(
+        kras.reduce((a, b) => a + Number(b.weightage || 0), 0),
+        2,
+      );
+      setPreviewOverrides((prev) => ({
+        ...prev,
+        [currentUser.id]: { ...resolvedPlan!, status: GoalStatus.Submitted, totalWeightage: total, kras },
+      }));
+      return;
+    }
+    await submitMutation.mutateAsync(kras);
+  };
 
   return (
     <MyGoalsEditor
@@ -728,28 +831,8 @@ export function MyGoalsPage() {
       cycleName={activeCycle.name}
       employeeId={currentUser.id}
       initialPlan={resolvedPlan!}
-      onSaveDraft={async (kras) => {
-        if (isPreviewMode) {
-          const total = kras.reduce((a, b) => a + Number(b.weightage || 0), 0);
-          setPreviewOverrides((prev) => ({
-            ...prev,
-            [currentUser.id]: { ...resolvedPlan!, status: 'Draft', totalWeightage: total, kras },
-          }));
-          return;
-        }
-        await saveMutation.mutateAsync(kras);
-      }}
-      onSubmitPlan={async (kras) => {
-        if (isPreviewMode) {
-          const total = kras.reduce((a, b) => a + Number(b.weightage || 0), 0);
-          setPreviewOverrides((prev) => ({
-            ...prev,
-            [currentUser.id]: { ...resolvedPlan!, status: 'Submitted', totalWeightage: total, kras },
-          }));
-          return;
-        }
-        await submitMutation.mutateAsync(kras);
-      }}
+      handleSaveDraft={handleSaveGoalPlanDraft}
+      handleSubmitPlan={handleSubmitGoalPlan}
       isSaving={saveMutation.isPending}
       isSubmitting={submitMutation.isPending}
       actionError={actionError}

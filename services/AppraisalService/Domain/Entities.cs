@@ -21,8 +21,8 @@ public class GoalPlan
     public DateTime? LockedAtUtc { get; set; }
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 
-    public ICollection<Kra> Kras { get; set; } = new List<Kra>();
-    public ICollection<KraReview> Reviews { get; set; } = new List<KraReview>();
+    public ICollection<Kra> Kras { get; set; } = [];
+    public ICollection<KraReview> Reviews { get; set; } = [];
 }
 
 public class Kra
@@ -35,7 +35,7 @@ public class Kra
     public decimal Weightage { get; set; }
     public int SortOrder { get; set; }
 
-    public ICollection<Kpi> Kpis { get; set; } = new List<Kpi>();
+    public ICollection<Kpi> Kpis { get; set; } = [];
 }
 
 public class Kpi
@@ -117,10 +117,10 @@ public class AppraisalReview
     public string? L1GrowthAreas { get; set; }
     public string? L2Strengths { get; set; }
     public string? L2GrowthAreas { get; set; }
-    public ICollection<GoalSelfRating> GoalSelfRatings { get; set; } = new List<GoalSelfRating>();
-    public ICollection<ManagerKraRating> ManagerKraRatings { get; set; } = new List<ManagerKraRating>();
-    public ICollection<CompetencyRating> CompetencyRatings { get; set; } = new List<CompetencyRating>();
-    public ICollection<L2PrivateNote> L2PrivateNotes { get; set; } = new List<L2PrivateNote>();
+    public ICollection<GoalSelfRating> GoalSelfRatings { get; set; } = [];
+    public ICollection<ManagerKraRating> ManagerKraRatings { get; set; } = [];
+    public ICollection<CompetencyRating> CompetencyRatings { get; set; } = [];
+    public ICollection<L2PrivateNote> L2PrivateNotes { get; set; } = [];
 }
 
 public class GoalSelfRating
@@ -143,7 +143,7 @@ public class CompetencyFramework
     public string? Role { get; set; }
     public Guid? DepartmentId { get; set; }
     public bool IsActive { get; set; } = true;
-    public ICollection<CompetencyItem> Items { get; set; } = new List<CompetencyItem>();
+    public ICollection<CompetencyItem> Items { get; set; } = [];
 }
 
 public class CompetencyItem
@@ -293,8 +293,8 @@ public class PipPlan
     public Guid? CosignedById { get; set; }
     public DateTime? CosignedAtUtc { get; set; }
     public int Version { get; set; }
-    public ICollection<PipMilestone> Milestones { get; set; } = new List<PipMilestone>();
-    public ICollection<PipAuditEntry> AuditEntries { get; set; } = new List<PipAuditEntry>();
+    public ICollection<PipMilestone> Milestones { get; set; } = [];
+    public ICollection<PipAuditEntry> AuditEntries { get; set; } = [];
 }
 
 public class PipMilestone

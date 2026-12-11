@@ -1,12 +1,26 @@
-import { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Shield } from 'lucide-react';
-import { Badge } from '../components/ui/Badge';
-import { Button } from '../components/ui/Button';
-import { BentoStatCard, Card, CardDescription, CardHeader, CardTitle } from '../components/ui/Card';
-import { useAuth } from '../context/AuthContext';
-import { api } from '../lib/api';
-import type { CompensationRecommendationDto } from '../types/api';
+import { useAuth } from '@/context/AuthContext';
+import { api } from '@/lib/api';
+import { isManagerOrAdmin } from '@/lib/appraisalUtils';
+import { clampNumber, getErrorMessage } from '@/lib/utils';
+import { AppraisalReviewStatus, BadgeTone, UserRole } from '@/types/enums';
+import {
+  AlertBanner,
+  Badge,
+  BentoStatCard,
+  Button,
+  Card,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Flex,
+  Grid,
+  LoadingSkeleton,
+  PageHeader,
+} from '@/components/ui';
+import type { AppraisalReviewDto, CompensationRecommendationDto, TeamGoalRowDto } from '@/types/api';
 
 interface CompRow {
   id: string;
@@ -63,6 +77,121 @@ export function CompensationPage() {
   return isPreviewMode ? <PreviewCompensationPage /> : <LiveCompensationPage />;
 }
 
+function PreviewMobileCompCard({
+  row,
+  selected,
+  onToggleSelect,
+}: {
+  row: CompRow;
+  selected: boolean;
+  onToggleSelect: (id: string) => void;
+}) {
+  const handleToggleCompRowCheckbox = () => {
+    onToggleSelect(row.id);
+  };
+
+  return (
+    <Flex className="space-y-3 p-4" direction="col">
+      <Flex direction="row" align="start" justify="between" gap="2">
+        <Flex direction="row" align="start" gap="2.5">
+          <input
+            type="checkbox"
+            aria-label={`Select ${row.name}`}
+            disabled={row.status === 'Admin Approved'}
+            checked={selected}
+            onChange={handleToggleCompRowCheckbox}
+            className="mt-1 h-4 w-4 accent-[#E9292D]"
+          />
+          <Flex direction="col">
+            <Flex className="text-sm font-bold text-[#09090B]">{row.name}</Flex>
+            <Flex className="text-xs text-[#52525B]">{row.title}</Flex>
+          </Flex>
+        </Flex>
+        <Badge tone={row.status === 'Admin Approved' ? BadgeTone.Emerald : BadgeTone.Cobalt}>
+          {row.status}
+        </Badge>
+      </Flex>
+      <Flex align="center" justify="between" wrap="wrap" gap="2" className="text-xs">
+        <span className="font-mono text-[#52525B]">
+          Rating: {row.rating.toFixed(1)} · Guide: {row.guide}
+        </span>
+        {row.promotion && <Badge tone={BadgeTone.Emerald}>Promo → {row.promotion}</Badge>}
+      </Flex>
+      <Flex direction="row" align="center" justify="between" gap="2">
+        <span className="text-xs text-[#52525B]">{row.rationale}</span>
+        <span className="font-mono text-sm font-bold text-[#09090B]">{row.incrementPct.toFixed(1)}%</span>
+      </Flex>
+    </Flex>
+  );
+}
+
+function PreviewDesktopCompRow({
+  row,
+  selected,
+  onToggleSelect,
+  onUpdatePct,
+}: {
+  row: CompRow;
+  selected: boolean;
+  onToggleSelect: (id: string) => void;
+  onUpdatePct: (id: string, nextValue: number) => void;
+}) {
+  const handleToggleCompSelection = () => {
+    onToggleSelect(row.id);
+  };
+
+  const handleCompIncrementChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    onUpdatePct(row.id, parseFloat(event.target.value));
+  };
+
+  return (
+    <tr className="hover:bg-[#F4F5F7]/50">
+      <td className="px-4 py-3.5">
+        <input
+          type="checkbox"
+          aria-label={`Select ${row.name}`}
+          disabled={row.status === 'Admin Approved'}
+          checked={selected}
+          onChange={handleToggleCompSelection}
+          className="h-4 w-4 accent-[#E9292D]"
+        />
+      </td>
+      <td className="px-4 py-3.5">
+        <Flex className="font-semibold text-[#09090B]">{row.name}</Flex>
+        <Flex className="text-xs text-[#52525B]">{row.title}</Flex>
+      </td>
+      <td className="px-4 py-3.5 font-mono font-semibold tabular-nums">{row.rating.toFixed(1)}</td>
+      <td className="px-4 py-3.5 font-mono text-xs text-[#52525B]">{row.guide}</td>
+      <td className="px-4 py-3.5">
+        <input
+          type="number"
+          step="0.5"
+          max="11"
+          min="0"
+          aria-label={`Increment percentage for ${row.name}`}
+          disabled={row.status === 'Admin Approved'}
+          value={row.incrementPct}
+          onChange={handleCompIncrementChange}
+          className="w-20 rounded-lg border border-[#E4E4E7] px-2.5 py-1 font-mono text-xs font-bold tabular-nums focus:border-[#E9292D] focus:outline-none disabled:bg-[#F4F5F7]"
+        />
+      </td>
+      <td className="px-4 py-3.5">
+        {row.promotion ? (
+          <Badge tone={BadgeTone.Emerald}>{row.promotion}</Badge>
+        ) : (
+          <span className="text-xs text-[#71717A]">None</span>
+        )}
+      </td>
+      <td className="px-4 py-3.5 text-xs text-[#52525B]">{row.rationale}</td>
+      <td className="px-4 py-3.5 text-right">
+        <Badge tone={row.status === 'Admin Approved' ? BadgeTone.Emerald : BadgeTone.Cobalt}>
+          {row.status}
+        </Badge>
+      </td>
+    </tr>
+  );
+}
+
 function PreviewCompensationPage() {
   const [rows, setRows] = useState<CompRow[]>(INITIAL_COMP);
   const [selectedIds, setSelectedIds] = useState<string[]>(['emp-kavita', 'emp-aarav']);
@@ -74,48 +203,49 @@ function PreviewCompensationPage() {
 
   const promoCount = rows.filter((r) => Boolean(r.promotion)).length;
 
-  const toggleSelect = (id: string) => {
+  const handleTogglePreviewSelection = (id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
-  const approveSelected = () => {
+  const handleApproveSelectedRecommendations = () => {
     setRows((prev) => prev.map((r) => (selectedIds.includes(r.id) ? { ...r, status: 'Admin Approved' } : r)));
     setSelectedIds([]);
   };
 
-  const updatePct = (id: string, val: number) => {
-    const clamped = Math.min(11.0, Math.max(0, Number.isNaN(val) ? 0 : val));
+  const handleUpdatePreviewIncrement = (id: string, val: number) => {
+    const clamped = clampNumber(Number.isNaN(val) ? 0 : val, 0, 11.0);
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, incrementPct: clamped } : r)));
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-[#09090B]">Compensation &amp; Promos</h1>
-          <p className="text-sm text-[#52525B]">
-            Merit increment % &amp; promotion recommendations against the 11.0% pool cap.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone="emerald">
-            <Shield className="h-3 w-3" />
-            <span>% Only · Zero Raw CTC</span>
-          </Badge>
-          <Badge tone="crimson">Budget Avg: {avgIncrement}%</Badge>
-        </div>
-      </div>
+    <Flex data-testid="compensation-page" className="space-y-6" direction="col">
+      <PageHeader
+        title="Compensation & Promos"
+        subtitle="Merit increment % & promotion recommendations against the 11.0% pool cap."
+        actions={
+          <>
+            <Badge tone={BadgeTone.Emerald}>
+              <Shield className="h-3 w-3" />
+              <span>% Only · Zero Raw CTC</span>
+            </Badge>
+            <Badge tone={BadgeTone.Crimson}>Budget Avg: {avgIncrement}%</Badge>
+          </>
+        }
+      />
 
       {/* 4-Step Approval Stepper */}
       <Card className="p-4">
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <Grid cols="2" gap="2.5" className="sm:grid-cols-4">
           {STEPS.map((step, i) => {
             const done = i < 2;
             const active = i === 2;
             return (
-              <div
+              <Flex
+                direction="row"
                 key={step}
-                className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold ${
+                align="center"
+                gap="2"
+                className={`rounded-xl border px-3 py-2.5 text-xs font-semibold ${
                   active
                     ? 'border-[#E9292D] bg-red-50 text-[#B91C1C]'
                     : done
@@ -135,13 +265,13 @@ function PreviewCompensationPage() {
                   {i + 1}
                 </span>
                 <span>{step}</span>
-              </div>
+              </Flex>
             );
           })}
-        </div>
+        </Grid>
       </Card>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <Grid cols="1-sm-2" gap="4" className="lg:grid-cols-4">
         <BentoStatCard label="Engineering Pool" value="11.0%" subtext="Max cycle guideline cap" />
         <BentoStatCard
           label="Recommended Avg"
@@ -160,59 +290,34 @@ function PreviewCompensationPage() {
           value={`+${(11.0 - Number(avgIncrement)).toFixed(1)}%`}
           subtext="Available buffer"
         />
-      </div>
+      </Grid>
 
       <Card>
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
-          <div>
+          <Flex direction="col">
             <CardTitle>Merit &amp; Promotion Nominations</CardTitle>
             <CardDescription>Review pending L2 recommendations before final HR sign-off.</CardDescription>
-          </div>
-          <Button disabled={selectedIds.length === 0} onClick={approveSelected}>
+          </Flex>
+          <Button disabled={selectedIds.length === 0} onClick={handleApproveSelectedRecommendations}>
             <CheckCircle2 className="h-4 w-4" />
             <span>Approve Selected ({selectedIds.length})</span>
           </Button>
         </CardHeader>
 
         {/* Mobile Stacked Cards */}
-        <div className="divide-y divide-[#F4F4F5] md:hidden">
+        <Flex direction="col" className="divide-y divide-[#F4F4F5] md:hidden">
           {rows.map((r) => (
-            <div key={r.id} className="space-y-3 p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-start gap-2.5">
-                  <input
-                    type="checkbox"
-                    aria-label={`Select ${r.name}`}
-                    disabled={r.status === 'Admin Approved'}
-                    checked={selectedIds.includes(r.id)}
-                    onChange={() => toggleSelect(r.id)}
-                    className="mt-1 h-4 w-4 accent-[#E9292D]"
-                  />
-                  <div>
-                    <div className="text-sm font-bold text-[#09090B]">{r.name}</div>
-                    <div className="text-xs text-[#52525B]">{r.title}</div>
-                  </div>
-                </div>
-                <Badge tone={r.status === 'Admin Approved' ? 'emerald' : 'cobalt'}>{r.status}</Badge>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-mono text-[#52525B]">
-                  Rating: {r.rating.toFixed(1)} · Guide: {r.guide}
-                </span>
-                {r.promotion && <Badge tone="emerald">Promo → {r.promotion}</Badge>}
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-[#52525B]">{r.rationale}</span>
-                <span className="font-mono text-sm font-bold text-[#09090B]">
-                  {r.incrementPct.toFixed(1)}%
-                </span>
-              </div>
-            </div>
+            <PreviewMobileCompCard
+              key={r.id}
+              row={r}
+              selected={selectedIds.includes(r.id)}
+              onToggleSelect={handleTogglePreviewSelection}
+            />
           ))}
-        </div>
+        </Flex>
 
         {/* Desktop Table */}
-        <div className="hidden overflow-x-auto md:block">
+        <Flex className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-sm">
             <thead className="bg-[#F4F5F7] font-mono text-[11px] font-semibold text-[#52525B] uppercase">
               <tr>
@@ -228,54 +333,216 @@ function PreviewCompensationPage() {
             </thead>
             <tbody className="divide-y divide-[#F4F4F5]">
               {rows.map((r) => (
-                <tr key={r.id} className="hover:bg-[#F4F5F7]/50">
-                  <td className="px-4 py-3.5">
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${r.name}`}
-                      disabled={r.status === 'Admin Approved'}
-                      checked={selectedIds.includes(r.id)}
-                      onChange={() => toggleSelect(r.id)}
-                      className="h-4 w-4 accent-[#E9292D]"
-                    />
-                  </td>
-                  <td className="px-4 py-3.5">
-                    <div className="font-semibold text-[#09090B]">{r.name}</div>
-                    <div className="text-xs text-[#52525B]">{r.title}</div>
-                  </td>
-                  <td className="px-4 py-3.5 font-mono font-semibold tabular-nums">{r.rating.toFixed(1)}</td>
-                  <td className="px-4 py-3.5 font-mono text-xs text-[#52525B]">{r.guide}</td>
-                  <td className="px-4 py-3.5">
-                    <input
-                      type="number"
-                      step="0.5"
-                      max="11"
-                      min="0"
-                      aria-label={`Increment percentage for ${r.name}`}
-                      disabled={r.status === 'Admin Approved'}
-                      value={r.incrementPct}
-                      onChange={(e) => updatePct(r.id, parseFloat(e.target.value))}
-                      className="w-20 rounded-lg border border-[#E4E4E7] px-2.5 py-1 font-mono text-xs font-bold tabular-nums focus:border-[#E9292D] focus:outline-none disabled:bg-[#F4F5F7]"
-                    />
-                  </td>
-                  <td className="px-4 py-3.5">
-                    {r.promotion ? (
-                      <Badge tone="emerald">{r.promotion}</Badge>
-                    ) : (
-                      <span className="text-xs text-[#71717A]">None</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3.5 text-xs text-[#52525B]">{r.rationale}</td>
-                  <td className="px-4 py-3.5 text-right">
-                    <Badge tone={r.status === 'Admin Approved' ? 'emerald' : 'cobalt'}>{r.status}</Badge>
-                  </td>
-                </tr>
+                <PreviewDesktopCompRow
+                  key={r.id}
+                  row={r}
+                  selected={selectedIds.includes(r.id)}
+                  onToggleSelect={handleTogglePreviewSelection}
+                  onUpdatePct={handleUpdatePreviewIncrement}
+                />
               ))}
             </tbody>
           </table>
-        </div>
+        </Flex>
       </Card>
-    </div>
+    </Flex>
+  );
+}
+
+function LiveCompensationEmployeeRow({
+  person,
+  review,
+  recommendation,
+  isCompensationLoading,
+  isL1,
+  canManagerApprove,
+  canAdminApprove,
+  form,
+  decisionReason,
+  isRecommendPending,
+  isDecisionPending,
+  onUpdateForm,
+  onUpdateDecisionReason,
+  onRecommend,
+  onDecide,
+}: {
+  person: TeamGoalRowDto;
+  review?: AppraisalReviewDto;
+  recommendation?: CompensationRecommendationDto;
+  isCompensationLoading: boolean;
+  isL1: boolean;
+  canManagerApprove: boolean;
+  canAdminApprove: boolean;
+  form: { increment: string; promotion: boolean; reason: string };
+  decisionReason: string;
+  isRecommendPending: boolean;
+  isDecisionPending: boolean;
+  onUpdateForm: (
+    employeeId: string,
+    patch: Partial<{ increment: string; promotion: boolean; reason: string }>,
+  ) => void;
+  onUpdateDecisionReason: (recommendationId: string, reason: string) => void;
+  onRecommend: (input: {
+    employeeId: string;
+    incrementPercent: number;
+    promotionRecommended: boolean;
+    reason: string;
+  }) => void;
+  onDecide: (input: {
+    recommendationId: string;
+    stage: 'manager' | 'admin';
+    decision: 'Approve' | 'Reject';
+    reason: string;
+  }) => void;
+}) {
+  const handleDecisionReasonInput = (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (recommendation) {
+      onUpdateDecisionReason(recommendation.id, event.target.value);
+    }
+  };
+
+  const handleApproveCompDecision = () => {
+    if (!recommendation) return;
+    onDecide({
+      recommendationId: recommendation.id,
+      stage: canAdminApprove ? 'admin' : 'manager',
+      decision: 'Approve',
+      reason: decisionReason,
+    });
+  };
+
+  const handleRejectCompDecision = () => {
+    if (!recommendation) return;
+    onDecide({
+      recommendationId: recommendation.id,
+      stage: canAdminApprove ? 'admin' : 'manager',
+      decision: 'Reject',
+      reason: decisionReason,
+    });
+  };
+
+  const handleIncrementInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    onUpdateForm(person.employeeId, { increment: event.target.value });
+  };
+
+  const handlePromotionCheckboxChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    onUpdateForm(person.employeeId, { promotion: event.target.checked });
+  };
+
+  const handleRecommendationReasonChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    onUpdateForm(person.employeeId, { reason: event.target.value });
+  };
+
+  const handleSubmitCompRecommendation = () => {
+    onRecommend({
+      employeeId: person.employeeId,
+      incrementPercent: Number(form.increment),
+      promotionRecommended: form.promotion,
+      reason: form.reason,
+    });
+  };
+
+  return (
+    <Flex className="space-y-3 p-4" direction="col">
+      <Flex direction="row" align="start" justify="between" wrap="wrap" gap="3">
+        <Flex direction="col">
+          <Flex className="font-semibold text-zinc-900">{person.fullName}</Flex>
+          <Flex className="text-xs text-zinc-500">
+            {person.designation} · {person.departmentName}
+          </Flex>
+        </Flex>
+        <Flex direction="row" wrap="wrap" gap="2">
+          <Badge
+            tone={
+              recommendation?.status === 'Approved'
+                ? BadgeTone.Emerald
+                : recommendation
+                  ? BadgeTone.Cobalt
+                  : BadgeTone.Slate
+            }
+          >
+            {recommendation?.status ?? (isCompensationLoading ? 'Loading' : 'No Recommendation')}
+          </Badge>
+          <Badge tone={BadgeTone.Slate}>Review: {review?.status ?? 'Unavailable'}</Badge>
+        </Flex>
+      </Flex>
+
+      {recommendation ? (
+        <Grid className="grid gap-3 rounded-lg bg-zinc-50 p-3 text-sm md:grid-cols-[1fr_1fr_2fr_auto] md:items-center">
+          <span>
+            Increment: <strong>{recommendation.incrementPercent.toFixed(2)}%</strong>
+          </span>
+          <span>
+            Promotion: <strong>{recommendation.promotionRecommended ? 'Recommended' : 'No'}</strong>
+          </span>
+          <span className="text-xs text-zinc-600">{recommendation.reason}</span>
+          {(canManagerApprove || canAdminApprove) && (
+            <Flex direction="row" align="center" wrap="wrap" gap="2">
+              <input
+                aria-label={`Approval reason for ${person.fullName}`}
+                value={decisionReason}
+                onChange={handleDecisionReasonInput}
+                placeholder="Approval reason *"
+                className="min-h-9 min-w-36 rounded-lg border border-zinc-200 px-2 text-xs"
+              />
+              <Button
+                size="sm"
+                disabled={!decisionReason.trim() || isDecisionPending}
+                onClick={handleApproveCompDecision}
+              >
+                Approve
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={!decisionReason.trim() || isDecisionPending}
+                onClick={handleRejectCompDecision}
+              >
+                Reject
+              </Button>
+            </Flex>
+          )}
+        </Grid>
+      ) : isL1 && !isCompensationLoading ? (
+        <Grid className="grid gap-2 rounded-lg border border-zinc-200 p-3 md:grid-cols-[0.7fr_auto_2fr_auto] md:items-center">
+          <label className="text-xs">
+            Increment % (max 11)
+            <input
+              type="number"
+              min="0"
+              max="11"
+              step="0.01"
+              value={form.increment}
+              onChange={handleIncrementInputChange}
+              className="mt-1 min-h-9 w-full rounded-lg border border-zinc-200 px-2"
+            />
+          </label>
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" checked={form.promotion} onChange={handlePromotionCheckboxChange} />
+            Promotion
+          </label>
+          <input
+            aria-label={`Recommendation reason for ${person.fullName}`}
+            value={form.reason}
+            onChange={handleRecommendationReasonChange}
+            placeholder="Recommendation rationale *"
+            className="min-h-9 rounded-lg border border-zinc-200 px-2 text-xs"
+          />
+          <Button
+            size="sm"
+            disabled={
+              review?.status !== AppraisalReviewStatus.Calibrated || !form.reason.trim() || isRecommendPending
+            }
+            onClick={handleSubmitCompRecommendation}
+          >
+            Recommend
+          </Button>
+          {review?.status !== AppraisalReviewStatus.Calibrated && (
+            <span className="text-xs text-amber-700">Requires a calibrated review.</span>
+          )}
+        </Grid>
+      ) : null}
+    </Flex>
   );
 }
 
@@ -283,7 +550,7 @@ function LiveCompensationPage() {
   const { currentUser, activeCycle, selectedUserId } = useAuth();
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
-  const canAccessCompensation = currentUser?.role === 'Manager' || currentUser?.role === 'Admin';
+  const canAccessCompensation = isManagerOrAdmin(currentUser?.role);
   const [values, setValues] = useState<
     Record<string, { increment: string; promotion: boolean; reason: string }>
   >({});
@@ -331,6 +598,42 @@ function LiveCompensationPage() {
       }),
     onSuccess: invalidate,
   });
+
+  const handleUpdateRecommendationForm = (
+    employeeId: string,
+    patch: Partial<{ increment: string; promotion: boolean; reason: string }>,
+  ) => {
+    setValues((previous) => {
+      const current = previous[employeeId] ?? { increment: '0', promotion: false, reason: '' };
+      return {
+        ...previous,
+        [employeeId]: { ...current, ...patch },
+      };
+    });
+  };
+
+  const handleUpdateCompDecisionReason = (recommendationId: string, reason: string) => {
+    setDecisionReasons((previous) => ({ ...previous, [recommendationId]: reason }));
+  };
+
+  const handleRecommendCompensation = (input: {
+    employeeId: string;
+    incrementPercent: number;
+    promotionRecommended: boolean;
+    reason: string;
+  }) => {
+    recommendMutation.mutate(input);
+  };
+
+  const handleDecideCompensation = (input: {
+    recommendationId: string;
+    stage: 'manager' | 'admin';
+    decision: 'Approve' | 'Reject';
+    reason: string;
+  }) => {
+    decisionMutation.mutate(input);
+  };
+
   const reviewById = new Map(people.map((person, index) => [person.employeeId, reviewQueries[index]?.data]));
   const recommendationById = new Map<string, CompensationRecommendationDto>();
   for (const item of compensationQuery.data ?? []) {
@@ -349,42 +652,30 @@ function LiveCompensationPage() {
     : '0.0';
   const promoCount = allRecommendations.filter((item) => item.promotionRecommended).length;
 
-  if (!cycleId)
-    return (
-      <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
-        No active appraisal cycle is available.
-      </div>
-    );
-  if (teamQuery.isLoading) return <div className="h-80 animate-pulse rounded-2xl bg-zinc-200/70" />;
-  if (teamQuery.isError)
-    return (
-      <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-        Unable to load compensation review scope.
-      </div>
-    );
+  if (!cycleId) {
+    return <AlertBanner tone="warning">No active appraisal cycle is available.</AlertBanner>;
+  }
+  if (teamQuery.isLoading) return <LoadingSkeleton />;
+  if (teamQuery.isError) {
+    return <AlertBanner tone="error">Unable to load compensation review scope.</AlertBanner>;
+  }
   if (!canAccessCompensation) {
-    return (
-      <div className="rounded-xl border border-zinc-200 bg-white p-5 text-sm text-zinc-600">
-        Compensation recommendations are available to managers and HR.
-      </div>
-    );
+    return <AlertBanner>Compensation recommendations are available to managers and HR.</AlertBanner>;
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-[#09090B]">Compensation &amp; Promos</h1>
-          <p className="text-sm text-[#52525B]">
-            Persisted, role-gated approvals; compensation is stored as percentages only.
-          </p>
-        </div>
-        <Badge tone="emerald">
-          <Shield className="h-3 w-3" />
-          <span>% Only · Zero Raw CTC</span>
-        </Badge>
-      </div>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <Flex data-testid="compensation-page" className="space-y-6" direction="col">
+      <PageHeader
+        title="Compensation & Promos"
+        subtitle="Persisted, role-gated approvals; compensation is stored as percentages only."
+        actions={
+          <Badge tone={BadgeTone.Emerald}>
+            <Shield className="h-3 w-3" />
+            <span>% Only · Zero Raw CTC</span>
+          </Badge>
+        }
+      />
+      <Grid cols="1-sm-2" gap="4" className="lg:grid-cols-4">
         <BentoStatCard label="Increment Cap" value="11.0%" subtext="Maximum allowed recommendation" />
         <BentoStatCard
           label="Recommended Avg"
@@ -403,21 +694,17 @@ function LiveCompensationPage() {
           value={`+${Math.max(0, 11 - Number(avgIncrement)).toFixed(1)}%`}
           subtext="Based on current average"
         />
-      </div>
+      </Grid>
 
       {recommendMutation.isError && (
-        <div role="alert" className="text-sm text-red-700">
-          {recommendMutation.error instanceof Error
-            ? recommendMutation.error.message
-            : 'Unable to save recommendation.'}
-        </div>
+        <AlertBanner tone="error">
+          {getErrorMessage(recommendMutation.error, 'Unable to save recommendation.')}
+        </AlertBanner>
       )}
       {decisionMutation.isError && (
-        <div role="alert" className="text-sm text-red-700">
-          {decisionMutation.error instanceof Error
-            ? decisionMutation.error.message
-            : 'Unable to save approval.'}
-        </div>
+        <AlertBanner tone="error">
+          {getErrorMessage(decisionMutation.error, 'Unable to save approval.')}
+        </AlertBanner>
       )}
 
       <Card>
@@ -428,169 +715,38 @@ function LiveCompensationPage() {
             Admin reviewers.
           </CardDescription>
         </CardHeader>
-        <div className="divide-y divide-zinc-100">
-          {rows.map(({ person, review, recommendation }) => {
-            const form = values[person.employeeId] ?? { increment: '0', promotion: false, reason: '' };
-            const isL1 = currentUser.role === 'Manager' && person.l1ManagerId === currentUser.id;
-            const canManagerApprove =
-              currentUser.role === 'Manager' &&
-              recommendation?.status === 'PendingManager' &&
-              recommendation.recommendedById !== currentUser.id;
-            const canAdminApprove = currentUser.role === 'Admin' && recommendation?.status === 'PendingAdmin';
-            return (
-              <div key={person.employeeId} className="space-y-3 p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="font-semibold text-zinc-900">{person.fullName}</div>
-                    <div className="text-xs text-zinc-500">
-                      {person.designation} · {person.departmentName}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Badge
-                      tone={
-                        recommendation?.status === 'Approved'
-                          ? 'emerald'
-                          : recommendation
-                            ? 'cobalt'
-                            : 'slate'
-                      }
-                    >
-                      {recommendation?.status ??
-                        (compensationQuery.isLoading ? 'Loading' : 'No Recommendation')}
-                    </Badge>
-                    <Badge tone="slate">Review: {review?.status ?? 'Unavailable'}</Badge>
-                  </div>
-                </div>
-
-                {recommendation ? (
-                  <div className="grid gap-3 rounded-lg bg-zinc-50 p-3 text-sm md:grid-cols-[1fr_1fr_2fr_auto] md:items-center">
-                    <span>
-                      Increment: <strong>{recommendation.incrementPercent.toFixed(2)}%</strong>
-                    </span>
-                    <span>
-                      Promotion: <strong>{recommendation.promotionRecommended ? 'Recommended' : 'No'}</strong>
-                    </span>
-                    <span className="text-xs text-zinc-600">{recommendation.reason}</span>
-                    {(canManagerApprove || canAdminApprove) && (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <input
-                          aria-label={`Approval reason for ${person.fullName}`}
-                          value={decisionReasons[recommendation.id] ?? ''}
-                          onChange={(event) =>
-                            setDecisionReasons((previous) => ({
-                              ...previous,
-                              [recommendation.id]: event.target.value,
-                            }))
-                          }
-                          placeholder="Approval reason *"
-                          className="min-h-9 min-w-36 rounded-lg border border-zinc-200 px-2 text-xs"
-                        />
-                        <Button
-                          size="sm"
-                          disabled={!decisionReasons[recommendation.id]?.trim() || decisionMutation.isPending}
-                          onClick={() =>
-                            decisionMutation.mutate({
-                              recommendationId: recommendation.id,
-                              stage: canAdminApprove ? 'admin' : 'manager',
-                              decision: 'Approve',
-                              reason: decisionReasons[recommendation.id],
-                            })
-                          }
-                        >
-                          Approve
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          disabled={!decisionReasons[recommendation.id]?.trim() || decisionMutation.isPending}
-                          onClick={() =>
-                            decisionMutation.mutate({
-                              recommendationId: recommendation.id,
-                              stage: canAdminApprove ? 'admin' : 'manager',
-                              decision: 'Reject',
-                              reason: decisionReasons[recommendation.id],
-                            })
-                          }
-                        >
-                          Reject
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                ) : isL1 && !compensationQuery.isLoading ? (
-                  <div className="grid gap-2 rounded-lg border border-zinc-200 p-3 md:grid-cols-[0.7fr_auto_2fr_auto] md:items-center">
-                    <label className="text-xs">
-                      Increment % (max 11)
-                      <input
-                        type="number"
-                        min="0"
-                        max="11"
-                        step="0.01"
-                        value={form.increment}
-                        onChange={(event) =>
-                          setValues((previous) => ({
-                            ...previous,
-                            [person.employeeId]: { ...form, increment: event.target.value },
-                          }))
-                        }
-                        className="mt-1 min-h-9 w-full rounded-lg border border-zinc-200 px-2"
-                      />
-                    </label>
-                    <label className="flex items-center gap-2 text-xs">
-                      <input
-                        type="checkbox"
-                        checked={form.promotion}
-                        onChange={(event) =>
-                          setValues((previous) => ({
-                            ...previous,
-                            [person.employeeId]: { ...form, promotion: event.target.checked },
-                          }))
-                        }
-                      />
-                      Promotion
-                    </label>
-                    <input
-                      aria-label={`Recommendation reason for ${person.fullName}`}
-                      value={form.reason}
-                      onChange={(event) =>
-                        setValues((previous) => ({
-                          ...previous,
-                          [person.employeeId]: { ...form, reason: event.target.value },
-                        }))
-                      }
-                      placeholder="Recommendation rationale *"
-                      className="min-h-9 rounded-lg border border-zinc-200 px-2 text-xs"
-                    />
-                    <Button
-                      size="sm"
-                      disabled={
-                        review?.status !== 'Calibrated' || !form.reason.trim() || recommendMutation.isPending
-                      }
-                      onClick={() =>
-                        recommendMutation.mutate({
-                          employeeId: person.employeeId,
-                          incrementPercent: Number(form.increment),
-                          promotionRecommended: form.promotion,
-                          reason: form.reason,
-                        })
-                      }
-                    >
-                      Recommend
-                    </Button>
-                    {review?.status !== 'Calibrated' && (
-                      <span className="text-xs text-amber-700">Requires a calibrated review.</span>
-                    )}
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
+        <Flex direction="col" className="divide-y divide-zinc-100">
+          {rows.map(({ person, review, recommendation }) => (
+            <LiveCompensationEmployeeRow
+              key={person.employeeId}
+              person={person}
+              review={review}
+              recommendation={recommendation}
+              isCompensationLoading={compensationQuery.isLoading}
+              isL1={currentUser?.role === UserRole.Manager && person.l1ManagerId === currentUser.id}
+              canManagerApprove={
+                currentUser?.role === UserRole.Manager &&
+                recommendation?.status === 'PendingManager' &&
+                recommendation.recommendedById !== currentUser.id
+              }
+              canAdminApprove={
+                currentUser?.role === UserRole.Admin && recommendation?.status === 'PendingAdmin'
+              }
+              form={values[person.employeeId] ?? { increment: '0', promotion: false, reason: '' }}
+              decisionReason={recommendation ? (decisionReasons[recommendation.id] ?? '') : ''}
+              isRecommendPending={recommendMutation.isPending}
+              isDecisionPending={decisionMutation.isPending}
+              onUpdateForm={handleUpdateRecommendationForm}
+              onUpdateDecisionReason={handleUpdateCompDecisionReason}
+              onRecommend={handleRecommendCompensation}
+              onDecide={handleDecideCompensation}
+            />
+          ))}
           {!rows.length && (
-            <div className="p-5 text-sm text-zinc-500">No employees in your review scope.</div>
+            <Flex className="p-5 text-sm text-zinc-500">No employees in your review scope.</Flex>
           )}
-        </div>
+        </Flex>
       </Card>
-    </div>
+    </Flex>
   );
 }

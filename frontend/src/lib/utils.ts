@@ -5,3 +5,49 @@ import { twMerge } from 'tailwind-merge';
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
+
+/** Rounds a numeric value to the requested decimal places using epsilon compensation. */
+export function roundTo(value: number, decimals = 2): number {
+  const factor = 10 ** decimals;
+  return Math.round((value + Number.EPSILON) * factor) / factor;
+}
+
+/** Formats a numeric score (default 2 decimals) or returns an em-dash placeholder. */
+export function formatScore(value: number | null | undefined, decimals = 2): string {
+  if (value === null || value === undefined || Number.isNaN(value)) {
+    return '—';
+  }
+  return roundTo(value, decimals).toFixed(decimals);
+}
+
+/** Formats a percentage value with fixed decimal places. */
+export function formatPercent(value: number | null | undefined, decimals = 2): string {
+  if (value === null || value === undefined || Number.isNaN(value)) {
+    return '0.00%';
+  }
+  return `${roundTo(value, decimals).toFixed(decimals)}%`;
+}
+
+/** Clamps a number inclusively between min and max bounds. */
+export function clampNumber(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+/** Formats an ISO timestamp into a short readable local date/time string. */
+export function formatDateTime(value: string | null | undefined): string {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
+}
+
+/** Formats an ISO timestamp into a short date string. */
+export function formatShortDate(value: string | null | undefined): string {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString();
+}
+
+/** Safely extracts a user-facing message from an unknown error instance. */
+export function getErrorMessage(error: unknown, fallback = 'Something went wrong.'): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}

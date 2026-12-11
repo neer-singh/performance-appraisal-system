@@ -1,17 +1,38 @@
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Lock, Plus } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { Badge } from '../components/ui/Badge';
-import { Button } from '../components/ui/Button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/Card';
-import { Modal } from '../components/ui/Modal';
-import { SegmentedTabs } from '../components/ui/Tabs';
-import { useAuth } from '../context/AuthContext';
-import { api } from '../lib/api';
-import type { PipPlanDto } from '../types/api';
+import { useAuth } from '@/context/AuthContext';
+import { api } from '@/lib/api';
+import { isManagerOrAdmin } from '@/lib/appraisalUtils';
+import { formatDateTime, formatShortDate, getErrorMessage } from '@/lib/utils';
+import { BadgeTone, PipMilestoneStatus, PipStatus, UserRole } from '@/types/enums';
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  FieldError,
+  Flex,
+  Grid,
+  LoadingSkeleton,
+  Modal,
+  PageHeader,
+  SegmentedTabs,
+} from '@/components/ui';
+import type { PipMilestoneDto, PipPlanDto } from '@/types/api';
+
+enum PreviewPipTab {
+  Milestones = 'milestones',
+  Checkins = 'checkins',
+  Access = 'access',
+}
 
 interface Milestone {
   id: string;
@@ -85,12 +106,28 @@ export function GrowthPipPage() {
 }
 
 function PreviewGrowthPipPage() {
-  const [mobileTab, setMobileTab] = useState<'milestones' | 'checkins' | 'access'>('milestones');
+  const [mobileTab, setMobileTab] = useState<PreviewPipTab>(PreviewPipTab.Milestones);
   const [notes, setNotes] = useState<CheckInNote[]>(INITIAL_NOTES);
   const [logOpen, setLogOpen] = useState(false);
   const [newNote, setNewNote] = useState('');
 
-  const addNote = () => {
+  const handleOpenPreviewCheckInModal = () => {
+    setLogOpen(true);
+  };
+
+  const handleClosePreviewCheckInModal = () => {
+    setLogOpen(false);
+  };
+
+  const handleSelectPreviewPipTab = (nextTab: PreviewPipTab) => {
+    setMobileTab(nextTab);
+  };
+
+  const handlePreviewCheckInNoteChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setNewNote(event.target.value);
+  };
+
+  const handleSavePreviewCheckInNote = () => {
     if (!newNote.trim()) return;
     setNotes((prev) => [
       { id: `n-${Date.now()}`, date: 'Today', author: 'Kavita Rao', note: newNote.trim() },
@@ -101,31 +138,34 @@ function PreviewGrowthPipPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-[#09090B]">Growth &amp; Coaching Plan (PIP)</h1>
-          <p className="text-sm text-[#52525B]">Active 60-Day Coaching Case · Confidential Workflow</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Badge tone="amber">Confidential</Badge>
-          <Button onClick={() => setLogOpen(true)}>
-            <Plus className="h-4 w-4" />
-            <span>Log Check-In</span>
-          </Button>
-        </div>
-      </div>
+    <Flex data-testid="growth-pip-page" className="space-y-6" direction="col">
+      <PageHeader
+        title="Growth & Coaching Plan (PIP)"
+        subtitle="Active 60-Day Coaching Case · Confidential Workflow"
+        actions={
+          <>
+            <Badge tone={BadgeTone.Amber}>Confidential</Badge>
+            <Button onClick={handleOpenPreviewCheckInModal}>
+              <Plus className="h-4 w-4" />
+              <span>Log Check-In</span>
+            </Button>
+          </>
+        }
+      />
 
-      {/* 5-Stage Horizontal Case Stepper (single number badge per pill, zero redundant prefixes) */}
+      {/* 5-Stage Horizontal Case Stepper */}
       <Card className="p-4">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
+        <Grid cols="1" gap="2" className="sm:grid-cols-5">
           {STAGES.map((stage, i) => {
             const done = i < 2;
             const active = i === 2;
             return (
-              <div
+              <Flex
+                direction="row"
                 key={stage}
-                className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold ${
+                align="center"
+                gap="2"
+                className={`rounded-xl border px-3 py-2 text-xs font-semibold ${
                   active
                     ? 'border-[#E9292D] bg-[#E9292D] text-white'
                     : done
@@ -145,113 +185,145 @@ function PreviewGrowthPipPage() {
                   {i + 1}
                 </span>
                 <span className="truncate">{stage}</span>
-              </div>
+              </Flex>
             );
           })}
-        </div>
+        </Grid>
       </Card>
 
       {/* Mobile Tabs */}
-      <div className="lg:hidden">
+      <Flex className="lg:hidden">
         <SegmentedTabs
           value={mobileTab}
-          onChange={setMobileTab}
+          onChange={handleSelectPreviewPipTab}
           options={[
-            { id: 'milestones', label: `Milestones (${MILESTONES.length})` },
-            { id: 'checkins', label: `Check-Ins (${notes.length})` },
-            { id: 'access', label: 'Access' },
+            { id: PreviewPipTab.Milestones, label: `Milestones (${MILESTONES.length})` },
+            { id: PreviewPipTab.Checkins, label: `Check-Ins (${notes.length})` },
+            { id: PreviewPipTab.Access, label: 'Access' },
           ]}
         />
-      </div>
+      </Flex>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <Grid cols="1" gap="6" className="lg:grid-cols-12">
         {/* Left: Milestone Action Plan */}
-        <Card className={`lg:col-span-8 ${mobileTab !== 'milestones' ? 'hidden lg:block' : ''}`}>
+        <Card className={`lg:col-span-8 ${mobileTab !== PreviewPipTab.Milestones ? 'hidden lg:block' : ''}`}>
           <CardHeader>
             <CardTitle>Milestone Action Plan (60-Day Coaching Plan)</CardTitle>
             <CardDescription>Weekly progress tracked against SMART deliverables.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {MILESTONES.map((m) => (
-              <div key={m.id} className="rounded-xl border border-[#E4E4E7] bg-[#F4F5F7]/50 p-4">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="text-sm font-bold text-[#09090B]">{m.title}</div>
-                  <Badge tone={m.status === 'Met' ? 'emerald' : m.status === 'On Track' ? 'blue' : 'slate'}>
+              <Flex
+                direction="col"
+                key={m.id}
+                className="rounded-xl border border-[#E4E4E7] bg-[#F4F5F7]/50 p-4"
+              >
+                <Flex direction="row" align="start" justify="between" wrap="wrap" gap="2">
+                  <Flex className="text-sm font-bold text-[#09090B]">{m.title}</Flex>
+                  <Badge
+                    tone={
+                      m.status === 'Met'
+                        ? BadgeTone.Emerald
+                        : m.status === 'On Track'
+                          ? BadgeTone.Blue
+                          : BadgeTone.Slate
+                    }
+                  >
                     {m.status}
                   </Badge>
-                </div>
+                </Flex>
                 <p className="mt-1.5 text-xs leading-relaxed text-[#52525B]">{m.description}</p>
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E4E4E7] pt-2.5 text-xs text-[#71717A]">
+                <Flex
+                  direction="row"
+                  align="center"
+                  justify="between"
+                  wrap="wrap"
+                  gap="2"
+                  className="mt-3 border-t border-[#E4E4E7] pt-2.5 text-xs text-[#71717A]"
+                >
                   <span>Owner: {m.owner}</span>
                   <span className="whitespace-nowrap font-mono font-medium text-[#09090B]">
                     {m.dateLabel}
                   </span>
-                </div>
-              </div>
+                </Flex>
+              </Flex>
             ))}
           </CardContent>
         </Card>
 
         {/* Right: Check-In Log + Access Control */}
-        <div className="space-y-5 lg:col-span-4">
-          <Card className={mobileTab !== 'checkins' ? 'hidden lg:block' : ''}>
+        <Flex className="space-y-5 lg:col-span-4" direction="col">
+          <Card className={mobileTab !== PreviewPipTab.Checkins ? 'hidden lg:block' : ''}>
             <CardHeader>
               <CardTitle>Weekly 1:1 Check-In Log</CardTitle>
               <CardDescription>Timestamped coaching observations</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               {notes.map((n) => (
-                <div key={n.id} className="rounded-xl border border-[#E4E4E7] bg-[#F4F5F7]/60 p-3">
-                  <div className="flex items-center justify-between text-[11px] font-semibold text-[#52525B]">
+                <Flex
+                  direction="col"
+                  key={n.id}
+                  className="rounded-xl border border-[#E4E4E7] bg-[#F4F5F7]/60 p-3"
+                >
+                  <Flex
+                    direction="row"
+                    align="center"
+                    justify="between"
+                    className="text-[11px] font-semibold text-[#52525B]"
+                  >
                     <span>{n.author}</span>
                     <span className="font-mono">{n.date}</span>
-                  </div>
+                  </Flex>
                   <p className="mt-1.5 text-xs leading-relaxed text-[#09090B]">{n.note}</p>
-                </div>
+                </Flex>
               ))}
             </CardContent>
           </Card>
 
-          <Card className={mobileTab !== 'access' ? 'hidden lg:block' : ''}>
+          <Card className={mobileTab !== PreviewPipTab.Access ? 'hidden lg:block' : ''}>
             <CardContent className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+              <Flex
+                align="center"
+                justify="center"
+                className="h-9 w-9 shrink-0 rounded-xl bg-amber-50 text-amber-700"
+              >
                 <Lock className="h-4 w-4" />
-              </div>
-              <div>
-                <div className="text-xs font-bold text-[#09090B]">Privacy &amp; Access Notice</div>
+              </Flex>
+              <Flex direction="col">
+                <Flex className="text-xs font-bold text-[#09090B]">Privacy &amp; Access Notice</Flex>
                 <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
                   Strictly restricted to the Employee, L1 Manager (Kavita Rao), L2 Director (Niraj Singh), and
                   Admin (Prangya Mishra). Peers and unrelated managers never see PIP flags.
                 </p>
-              </div>
+              </Flex>
             </CardContent>
           </Card>
-        </div>
-      </div>
+        </Flex>
+      </Grid>
 
       <Modal
         open={logOpen}
-        onClose={() => setLogOpen(false)}
+        onClose={handleClosePreviewCheckInModal}
         title="Log Coaching 1:1 Check-In"
         description="Check-ins append to the confidential coaching record."
       >
-        <div className="space-y-3">
+        <Flex className="space-y-3" direction="col">
           <textarea
             rows={4}
             value={newNote}
-            onChange={(e) => setNewNote(e.target.value)}
+            onChange={handlePreviewCheckInNoteChange}
             placeholder="Summarize milestone progress, blockers removed, and next sprint expectations..."
             className="w-full rounded-xl border border-[#E4E4E7] p-3 text-sm focus:border-[#E9292D] focus:outline-none"
           />
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setLogOpen(false)}>
+          <Flex direction="row" justify="end" gap="2">
+            <Button variant="secondary" onClick={handleClosePreviewCheckInModal}>
               Cancel
             </Button>
-            <Button onClick={addNote}>Save Check-In</Button>
-          </div>
-        </div>
+            <Button onClick={handleSavePreviewCheckInNote}>Save Check-In</Button>
+          </Flex>
+        </Flex>
       </Modal>
-    </div>
+    </Flex>
   );
 }
 
@@ -287,6 +359,253 @@ const checkInSchema = z.object({
 
 type CheckInFormValues = z.infer<typeof checkInSchema>;
 
+function PipMilestoneRow({
+  planId,
+  planStatus,
+  milestone,
+  isPending,
+  handleChangeStatus,
+}: {
+  planId: string;
+  planStatus: PipStatus;
+  milestone: PipMilestoneDto;
+  isPending: boolean;
+  handleChangeStatus: (planId: string, milestoneId: string, status: PipMilestoneStatus) => void;
+}) {
+  const handleMilestoneStatusChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    handleChangeStatus(planId, milestone.id, event.target.value as PipMilestoneStatus);
+  };
+
+  return (
+    <Grid className="grid gap-2 rounded-xl border border-zinc-200 p-3 md:grid-cols-[auto_1fr_auto] md:items-center">
+      <Badge tone={BadgeTone.Slate}>Day {milestone.dayNumber}</Badge>
+      <Flex direction="col">
+        <Flex className="text-sm font-medium">{milestone.objective}</Flex>
+        <Flex className="text-xs text-zinc-500">Due {formatShortDate(milestone.dueAtUtc)}</Flex>
+      </Flex>
+      <select
+        aria-label={`Day ${milestone.dayNumber} status`}
+        value={milestone.status}
+        disabled={planStatus !== PipStatus.Active || isPending}
+        onChange={handleMilestoneStatusChange}
+        className="min-h-9 rounded-lg border border-zinc-200 bg-white px-2 text-xs"
+      >
+        <option value={PipMilestoneStatus.Pending}>Pending</option>
+        <option value={PipMilestoneStatus.InProgress}>In Progress</option>
+        <option value={PipMilestoneStatus.Completed}>Completed</option>
+      </select>
+    </Grid>
+  );
+}
+
+function LivePipPlanCard({
+  plan,
+  employeeName,
+  currentUserId,
+  canCosign,
+  canClose,
+  acknowledgement,
+  closeReason,
+  isAckPending,
+  isCosignPending,
+  isMilestonePending,
+  isClosePending,
+  onAcknowledgementChange,
+  onAcknowledge,
+  onCosign,
+  handleMilestoneStatusChange,
+  onOpenCheckIn,
+  onCloseReasonChange,
+  onClosePlan,
+}: {
+  plan: PipPlanDto;
+  employeeName: string;
+  currentUserId?: string;
+  canCosign: boolean;
+  canClose: boolean;
+  acknowledgement: string;
+  closeReason: string;
+  isAckPending: boolean;
+  isCosignPending: boolean;
+  isMilestonePending: boolean;
+  isClosePending: boolean;
+  onAcknowledgementChange: (planId: string, value: string) => void;
+  onAcknowledge: (planId: string, acknowledgement: string) => void;
+  onCosign: (planId: string) => void;
+  handleMilestoneStatusChange: (planId: string, milestoneId: string, status: PipMilestoneStatus) => void;
+  onOpenCheckIn: (planId: string) => void;
+  onCloseReasonChange: (planId: string, reason: string) => void;
+  onClosePlan: (planId: string, action: 'complete' | 'cancel', reason: string) => void;
+}) {
+  const isEmployee = currentUserId === plan.employeeId;
+
+  const handleAcknowledgementInput = (event: React.ChangeEvent<HTMLInputElement>) => {
+    onAcknowledgementChange(plan.id, event.target.value);
+  };
+
+  const handleAcknowledgePlan = () => {
+    onAcknowledge(plan.id, acknowledgement);
+  };
+
+  const handleCosignPlan = () => {
+    onCosign(plan.id);
+  };
+
+  const handleOpenPlanCheckIn = () => {
+    onOpenCheckIn(plan.id);
+  };
+
+  const handleCloseReasonInput = (event: React.ChangeEvent<HTMLInputElement>) => {
+    onCloseReasonChange(plan.id, event.target.value);
+  };
+
+  const handleCompletePipPlan = () => {
+    onClosePlan(plan.id, 'complete', closeReason);
+  };
+
+  const handleCancelPipPlan = () => {
+    onClosePlan(plan.id, 'cancel', closeReason);
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <Flex direction="row" align="start" justify="between" wrap="wrap" gap="3">
+          <Flex direction="col">
+            <CardTitle>{plan.goal}</CardTitle>
+            <CardDescription>
+              {employeeName} · Started {formatShortDate(plan.startedAtUtc)}
+            </CardDescription>
+          </Flex>
+          <Badge
+            tone={
+              plan.status === PipStatus.Active
+                ? BadgeTone.Emerald
+                : plan.status === PipStatus.PendingApprovals
+                  ? BadgeTone.Amber
+                  : BadgeTone.Slate
+            }
+          >
+            {plan.status}
+          </Badge>
+        </Flex>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        <Flex direction="row" className="rounded-xl bg-zinc-50 p-3 text-sm">
+          <strong>Success criteria:</strong> {plan.successCriteria}
+        </Flex>
+        {plan.status === PipStatus.PendingApprovals && (
+          <Grid cols="1-md-2" gap="3" className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+            <Flex direction="col" className="text-sm">
+              <Flex className="font-semibold">Employee acknowledgement</Flex>
+              <Flex className="text-xs">{plan.employeeAcknowledgedAtUtc ? 'Acknowledged' : 'Pending'}</Flex>
+              {isEmployee && !plan.employeeAcknowledgedAtUtc && (
+                <Flex direction="row" gap="2" className="mt-2">
+                  <input
+                    aria-label="PIP acknowledgement"
+                    value={acknowledgement}
+                    onChange={handleAcknowledgementInput}
+                    placeholder="I acknowledge receipt"
+                    className="min-h-9 min-w-0 flex-1 rounded-lg border border-zinc-200 px-2 text-xs"
+                  />
+                  <Button
+                    size="sm"
+                    disabled={!acknowledgement.trim() || isAckPending}
+                    onClick={handleAcknowledgePlan}
+                  >
+                    Acknowledge
+                  </Button>
+                </Flex>
+              )}
+            </Flex>
+            <Flex direction="col" className="text-sm">
+              <Flex className="font-semibold">HR/Admin co-sign</Flex>
+              <Flex className="text-xs">{plan.cosignedAtUtc ? 'Co-signed' : 'Pending'}</Flex>
+              {canCosign && (
+                <Button size="sm" className="mt-2" disabled={isCosignPending} onClick={handleCosignPlan}>
+                  HR Co-sign
+                </Button>
+              )}
+            </Flex>
+          </Grid>
+        )}
+        <Flex direction="col">
+          <h3 className="mb-2 text-sm font-semibold">Milestones</h3>
+          <Flex className="space-y-2" direction="col">
+            {plan.milestones.map((milestone) => (
+              <PipMilestoneRow
+                key={milestone.id}
+                planId={plan.id}
+                planStatus={plan.status}
+                milestone={milestone}
+                isPending={isMilestonePending}
+                handleChangeStatus={handleMilestoneStatusChange}
+              />
+            ))}
+          </Flex>
+        </Flex>
+        {plan.status === PipStatus.Active && (
+          <Flex direction="col">
+            <Flex direction="row" align="center" justify="between" wrap="wrap" gap="2">
+              <h3 className="text-sm font-semibold">Coaching Check-Ins</h3>
+              <Button size="sm" variant="secondary" onClick={handleOpenPlanCheckIn}>
+                <Plus className="h-4 w-4" />
+                Log Check-In
+              </Button>
+            </Flex>
+            <Flex className="mt-2 space-y-2" direction="col">
+              {plan.checkIns.map((entry) => (
+                <Flex
+                  direction="col"
+                  key={entry.id}
+                  className="rounded-xl border border-zinc-200 p-3 text-sm"
+                >
+                  <Flex direction="row" justify="between" className="mb-1 text-xs text-zinc-500">
+                    <span>{entry.authorId === currentUserId ? 'You' : 'Authorized participant'}</span>
+                    <span>{formatDateTime(entry.createdAtUtc)}</span>
+                  </Flex>
+                  <p>{entry.note}</p>
+                </Flex>
+              ))}
+              {plan.checkIns.length === 0 && <p className="text-xs text-zinc-500">No check-ins recorded.</p>}
+            </Flex>
+          </Flex>
+        )}
+        {canClose && (
+          <Flex direction="row" align="center" wrap="wrap" gap="2" className="border-t border-zinc-100 pt-3">
+            <input
+              aria-label="PIP close reason"
+              value={closeReason}
+              onChange={handleCloseReasonInput}
+              placeholder="Reason to close PIP"
+              className="min-h-9 min-w-56 flex-1 rounded-lg border border-zinc-200 px-2 text-xs"
+            />
+            <Button
+              size="sm"
+              disabled={
+                !closeReason.trim() ||
+                isClosePending ||
+                plan.milestones.some((milestone) => milestone.status !== PipMilestoneStatus.Completed)
+              }
+              onClick={handleCompletePipPlan}
+            >
+              Complete
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={!closeReason.trim() || isClosePending}
+              onClick={handleCancelPipPlan}
+            >
+              Cancel PIP
+            </Button>
+          </Flex>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function LiveGrowthPipPage() {
   const { activeCycle, currentUser, selectedUserId } = useAuth();
   const queryClient = useQueryClient();
@@ -312,7 +631,7 @@ function LiveGrowthPipPage() {
     mode: 'onChange',
     defaultValues: { note: '' },
   });
-  const canManagePips = currentUser?.role === 'Manager' || currentUser?.role === 'Admin';
+  const canManagePips = isManagerOrAdmin(currentUser?.role);
   const teamQuery = useQuery({
     queryKey: ['team-goals', cycleId, selectedUserId],
     queryFn: () => api.getTeamGoals(cycleId),
@@ -320,7 +639,9 @@ function LiveGrowthPipPage() {
   });
   const reports = teamQuery.data ?? [];
   const employeeId =
-    selectedEmployeeId || (currentUser?.role === 'Employee' ? currentUser.id : reports[0]?.employeeId) || '';
+    selectedEmployeeId ||
+    (currentUser?.role === UserRole.Employee ? currentUser.id : reports[0]?.employeeId) ||
+    '';
   const plansQuery = useQuery({
     queryKey: ['employee-pips', cycleId, employeeId, selectedUserId],
     queryFn: () => api.getEmployeePips(cycleId, employeeId),
@@ -347,8 +668,15 @@ function LiveGrowthPipPage() {
     onSuccess: refreshPlans,
   });
   const milestoneMutation = useMutation({
-    mutationFn: ({ planId, milestoneId, status }: { planId: string; milestoneId: string; status: string }) =>
-      api.updatePipMilestone(cycleId, planId, milestoneId, { status }),
+    mutationFn: ({
+      planId,
+      milestoneId,
+      status,
+    }: {
+      planId: string;
+      milestoneId: string;
+      status: PipMilestoneStatus;
+    }) => api.updatePipMilestone(cycleId, planId, milestoneId, { status }),
     onSuccess: refreshPlans,
   });
   const checkInMutation = useMutation({
@@ -376,26 +704,72 @@ function LiveGrowthPipPage() {
     onSuccess: refreshPlans,
   });
 
-  if (!cycleId)
-    return (
-      <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
-        No active appraisal cycle is available.
-      </div>
-    );
-  if (canManagePips && teamQuery.isLoading)
-    return <div className="h-72 animate-pulse rounded-2xl bg-zinc-200/70" />;
-  if (canManagePips && teamQuery.isError)
-    return (
-      <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-        Unable to load PIP access scope.
-      </div>
-    );
-  if (!employeeId)
-    return (
-      <div className="rounded-xl border border-zinc-200 bg-white p-5 text-sm text-zinc-600">
-        No employees are available in your authorized PIP scope.
-      </div>
-    );
+  const handleOpenCreatePipModal = () => {
+    setCreateOpen(true);
+  };
+
+  const handleCloseCreatePipModal = () => {
+    setCreateOpen(false);
+    createForm.reset();
+  };
+
+  const handleSelectPipEmployee = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    setSelectedEmployeeId(event.target.value);
+  };
+
+  const handleSubmitCreatePipForm = (values: CreatePipFormValues) => {
+    createMutation.mutate(values);
+  };
+
+  const handleOpenCheckInModal = (planId: string) => {
+    setCheckInPlanId(planId);
+  };
+
+  const handleCloseCheckInModal = () => {
+    setCheckInPlanId(null);
+    checkInForm.reset();
+  };
+
+  const handleSubmitCheckInForm = (values: CheckInFormValues) => {
+    if (checkInPlanId) {
+      checkInMutation.mutate({ planId: checkInPlanId, note: values.note });
+    }
+  };
+
+  const handleUpdateAcknowledgementText = (planId: string, value: string) => {
+    setAcknowledgements((previous) => ({ ...previous, [planId]: value }));
+  };
+
+  const handleAcknowledgeEmployeePip = (planId: string, acknowledgement: string) => {
+    acknowledgeMutation.mutate({ planId, acknowledgement });
+  };
+
+  const handleCosignEmployeePip = (planId: string) => {
+    cosignMutation.mutate(planId);
+  };
+
+  const handleUpdateMilestoneStatus = (planId: string, milestoneId: string, status: PipMilestoneStatus) => {
+    milestoneMutation.mutate({ planId, milestoneId, status });
+  };
+
+  const handleUpdateCloseReasonText = (planId: string, reason: string) => {
+    setCloseReasons((previous) => ({ ...previous, [planId]: reason }));
+  };
+
+  const handleClosePipPlan = (planId: string, action: 'complete' | 'cancel', reason: string) => {
+    closeMutation.mutate({ planId, action, reason });
+  };
+
+  if (!cycleId) {
+    return <AlertBanner tone="warning">No active appraisal cycle is available.</AlertBanner>;
+  }
+  if (canManagePips && teamQuery.isLoading) return <LoadingSkeleton className="h-72" />;
+  if (canManagePips && teamQuery.isError) {
+    return <AlertBanner tone="error">Unable to load PIP access scope.</AlertBanner>;
+  }
+  if (!employeeId) {
+    return <AlertBanner>No employees are available in your authorized PIP scope.</AlertBanner>;
+  }
 
   const plans = plansQuery.data ?? [];
   const mutationError = [
@@ -406,29 +780,29 @@ function LiveGrowthPipPage() {
     checkInMutation.error,
     closeMutation.error,
   ].find((error) => error !== null);
-  const activePlan = plans.some((plan) => plan.status === 'Active');
+  const activePlan = plans.some((plan) => plan.status === PipStatus.Active);
   const employeeName =
-    currentUser?.role === 'Employee'
+    currentUser?.role === UserRole.Employee
       ? currentUser.fullName
       : (reports.find((person) => person.employeeId === employeeId)?.fullName ?? 'Employee');
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-[#09090B]">Growth &amp; Coaching Plan (PIP)</h1>
-          <p className="text-sm text-[#52525B]">Confidential, cycle-scoped plans and check-ins.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Badge tone="amber">Confidential</Badge>
-          {canManagePips && (
-            <Button onClick={() => setCreateOpen(true)}>
-              <Plus className="h-4 w-4" />
-              <span>Create PIP</span>
-            </Button>
-          )}
-        </div>
-      </div>
+    <Flex data-testid="growth-pip-page" className="space-y-6" direction="col">
+      <PageHeader
+        title="Growth & Coaching Plan (PIP)"
+        subtitle="Confidential, cycle-scoped plans and check-ins."
+        actions={
+          <>
+            <Badge tone={BadgeTone.Amber}>Confidential</Badge>
+            {canManagePips && (
+              <Button onClick={handleOpenCreatePipModal}>
+                <Plus className="h-4 w-4" />
+                <span>Create PIP</span>
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {canManagePips && (
         <label className="block max-w-lg text-xs font-semibold text-zinc-600">
@@ -436,7 +810,7 @@ function LiveGrowthPipPage() {
           <select
             aria-label="Select PIP employee"
             value={employeeId}
-            onChange={(event) => setSelectedEmployeeId(event.target.value)}
+            onChange={handleSelectPipEmployee}
             className="mt-1 min-h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm"
           >
             {reports.map((person) => (
@@ -447,256 +821,72 @@ function LiveGrowthPipPage() {
           </select>
         </label>
       )}
-      {plansQuery.isLoading && <div className="h-48 animate-pulse rounded-2xl bg-zinc-200/70" />}
-      {plansQuery.isError && (
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-          Unable to load confidential PIP records.
-        </div>
-      )}
+      {plansQuery.isLoading && <LoadingSkeleton className="h-48" />}
+      {plansQuery.isError && <AlertBanner tone="error">Unable to load confidential PIP records.</AlertBanner>}
       {!plansQuery.isLoading && !plansQuery.isError && !activePlan && plans.length === 0 && (
-        <div className="rounded-xl border border-zinc-200 bg-white p-4 text-sm text-zinc-600">
-          {currentUser?.role === 'Employee'
+        <AlertBanner>
+          {currentUser?.role === UserRole.Employee
             ? 'No PIP is associated with your account.'
             : `No PIP plans for ${employeeName}.`}
-        </div>
+        </AlertBanner>
       )}
       {mutationError && (
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          {mutationError.message}
-        </div>
+        <AlertBanner tone="error">{getErrorMessage(mutationError, 'PIP operation failed.')}</AlertBanner>
       )}
 
-      {plans.map((plan: PipPlanDto) => {
-        const isEmployee = currentUser?.id === plan.employeeId;
-        const canCosign =
-          currentUser?.role === 'Admin' && currentUser.id !== plan.createdById && !plan.cosignedAtUtc;
-        const canClose = canManagePips && plan.status === 'Active';
-        return (
-          <Card key={plan.id}>
-            <CardHeader>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <CardTitle>{plan.goal}</CardTitle>
-                  <CardDescription>
-                    {employeeName} · Started {new Date(plan.startedAtUtc).toLocaleDateString()}
-                  </CardDescription>
-                </div>
-                <Badge
-                  tone={
-                    plan.status === 'Active'
-                      ? 'emerald'
-                      : plan.status === 'PendingApprovals'
-                        ? 'amber'
-                        : 'slate'
-                  }
-                >
-                  {plan.status}
-                </Badge>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-5">
-              <div className="rounded-xl bg-zinc-50 p-3 text-sm">
-                <strong>Success criteria:</strong> {plan.successCriteria}
-              </div>
-              {plan.status === 'PendingApprovals' && (
-                <div className="grid gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 md:grid-cols-2">
-                  <div className="text-sm">
-                    <div className="font-semibold">Employee acknowledgement</div>
-                    <div className="text-xs">
-                      {plan.employeeAcknowledgedAtUtc ? 'Acknowledged' : 'Pending'}
-                    </div>
-                    {isEmployee && !plan.employeeAcknowledgedAtUtc && (
-                      <div className="mt-2 flex gap-2">
-                        <input
-                          aria-label="PIP acknowledgement"
-                          value={acknowledgements[plan.id] ?? ''}
-                          onChange={(event) =>
-                            setAcknowledgements((previous) => ({
-                              ...previous,
-                              [plan.id]: event.target.value,
-                            }))
-                          }
-                          placeholder="I acknowledge receipt"
-                          className="min-h-9 min-w-0 flex-1 rounded-lg border border-zinc-200 px-2 text-xs"
-                        />
-                        <Button
-                          size="sm"
-                          disabled={!acknowledgements[plan.id]?.trim() || acknowledgeMutation.isPending}
-                          onClick={() =>
-                            acknowledgeMutation.mutate({
-                              planId: plan.id,
-                              acknowledgement: acknowledgements[plan.id],
-                            })
-                          }
-                        >
-                          Acknowledge
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                  <div className="text-sm">
-                    <div className="font-semibold">HR/Admin co-sign</div>
-                    <div className="text-xs">{plan.cosignedAtUtc ? 'Co-signed' : 'Pending'}</div>
-                    {canCosign && (
-                      <Button
-                        size="sm"
-                        className="mt-2"
-                        disabled={cosignMutation.isPending}
-                        onClick={() => cosignMutation.mutate(plan.id)}
-                      >
-                        HR Co-sign
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              )}
-              <div>
-                <h3 className="mb-2 text-sm font-semibold">Milestones</h3>
-                <div className="space-y-2">
-                  {plan.milestones.map((milestone) => (
-                    <div
-                      key={milestone.id}
-                      className="grid gap-2 rounded-xl border border-zinc-200 p-3 md:grid-cols-[auto_1fr_auto] md:items-center"
-                    >
-                      <Badge tone="slate">Day {milestone.dayNumber}</Badge>
-                      <div>
-                        <div className="text-sm font-medium">{milestone.objective}</div>
-                        <div className="text-xs text-zinc-500">
-                          Due {new Date(milestone.dueAtUtc).toLocaleDateString()}
-                        </div>
-                      </div>
-                      <select
-                        aria-label={`Day ${milestone.dayNumber} status`}
-                        value={milestone.status}
-                        disabled={plan.status !== 'Active' || milestoneMutation.isPending}
-                        onChange={(event) =>
-                          milestoneMutation.mutate({
-                            planId: plan.id,
-                            milestoneId: milestone.id,
-                            status: event.target.value,
-                          })
-                        }
-                        className="min-h-9 rounded-lg border border-zinc-200 bg-white px-2 text-xs"
-                      >
-                        <option value="Pending">Pending</option>
-                        <option value="InProgress">In Progress</option>
-                        <option value="Completed">Completed</option>
-                      </select>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              {plan.status === 'Active' && (
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold">Coaching Check-Ins</h3>
-                    <Button size="sm" variant="secondary" onClick={() => setCheckInPlanId(plan.id)}>
-                      <Plus className="h-4 w-4" />
-                      Log Check-In
-                    </Button>
-                  </div>
-                  <div className="mt-2 space-y-2">
-                    {plan.checkIns.map((entry) => (
-                      <div key={entry.id} className="rounded-xl border border-zinc-200 p-3 text-sm">
-                        <div className="mb-1 flex justify-between text-xs text-zinc-500">
-                          <span>{entry.authorId === currentUser?.id ? 'You' : 'Authorized participant'}</span>
-                          <span>{new Date(entry.createdAtUtc).toLocaleString()}</span>
-                        </div>
-                        <p>{entry.note}</p>
-                      </div>
-                    ))}
-                    {plan.checkIns.length === 0 && (
-                      <p className="text-xs text-zinc-500">No check-ins recorded.</p>
-                    )}
-                  </div>
-                </div>
-              )}
-              {canClose && (
-                <div className="flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-3">
-                  <input
-                    aria-label="PIP close reason"
-                    value={closeReasons[plan.id] ?? ''}
-                    onChange={(event) =>
-                      setCloseReasons((previous) => ({ ...previous, [plan.id]: event.target.value }))
-                    }
-                    placeholder="Reason to close PIP"
-                    className="min-h-9 min-w-56 flex-1 rounded-lg border border-zinc-200 px-2 text-xs"
-                  />
-                  <Button
-                    size="sm"
-                    disabled={
-                      !closeReasons[plan.id]?.trim() ||
-                      closeMutation.isPending ||
-                      plan.milestones.some((milestone) => milestone.status !== 'Completed')
-                    }
-                    onClick={() =>
-                      closeMutation.mutate({
-                        planId: plan.id,
-                        action: 'complete',
-                        reason: closeReasons[plan.id],
-                      })
-                    }
-                  >
-                    Complete
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={!closeReasons[plan.id]?.trim() || closeMutation.isPending}
-                    onClick={() =>
-                      closeMutation.mutate({
-                        planId: plan.id,
-                        action: 'cancel',
-                        reason: closeReasons[plan.id],
-                      })
-                    }
-                  >
-                    Cancel PIP
-                  </Button>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        );
-      })}
+      {plans.map((plan: PipPlanDto) => (
+        <LivePipPlanCard
+          key={plan.id}
+          plan={plan}
+          employeeName={employeeName}
+          currentUserId={currentUser?.id}
+          canCosign={
+            currentUser?.role === UserRole.Admin && currentUser.id !== plan.createdById && !plan.cosignedAtUtc
+          }
+          canClose={canManagePips && plan.status === PipStatus.Active}
+          acknowledgement={acknowledgements[plan.id] ?? ''}
+          closeReason={closeReasons[plan.id] ?? ''}
+          isAckPending={acknowledgeMutation.isPending}
+          isCosignPending={cosignMutation.isPending}
+          isMilestonePending={milestoneMutation.isPending}
+          isClosePending={closeMutation.isPending}
+          onAcknowledgementChange={handleUpdateAcknowledgementText}
+          onAcknowledge={handleAcknowledgeEmployeePip}
+          onCosign={handleCosignEmployeePip}
+          handleMilestoneStatusChange={handleUpdateMilestoneStatus}
+          onOpenCheckIn={handleOpenCheckInModal}
+          onCloseReasonChange={handleUpdateCloseReasonText}
+          onClosePlan={handleClosePipPlan}
+        />
+      ))}
 
       <Card>
         <CardContent className="flex items-start gap-3">
           <Lock className="mt-1 h-4 w-4 text-amber-700" />
-          <div>
-            <div className="text-xs font-bold">Privacy &amp; Access Notice</div>
+          <Flex direction="col">
+            <Flex className="text-xs font-bold">Privacy &amp; Access Notice</Flex>
             <p className="mt-1 text-xs text-zinc-600">
               PIP records are available only to the employee, assigned L1/L2 managers, and HR/Admin. Access is
               enforced by the service.
             </p>
-          </div>
+          </Flex>
         </CardContent>
       </Card>
 
       <Modal
         open={createOpen}
-        onClose={() => {
-          setCreateOpen(false);
-          createForm.reset();
-        }}
+        onClose={handleCloseCreatePipModal}
         title={`Create PIP for ${employeeName}`}
         description="All three milestone objectives are required. The plan activates only after employee acknowledgement and HR co-sign."
       >
-        <form
-          className="space-y-3"
-          onSubmit={createForm.handleSubmit((values) => createMutation.mutate(values))}
-        >
+        <form className="space-y-3" onSubmit={createForm.handleSubmit(handleSubmitCreatePipForm)}>
           <label className="block text-xs font-semibold">
             PIP Goal
             <input
               {...createForm.register('goal')}
               className="mt-1 min-h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm"
             />
-            {createForm.formState.errors.goal && (
-              <span className="mt-1 block text-[11px] font-normal text-red-600">
-                {createForm.formState.errors.goal.message}
-              </span>
-            )}
+            <FieldError message={createForm.formState.errors.goal?.message} />
           </label>
           <label className="block text-xs font-semibold">
             Success Criteria
@@ -704,11 +894,7 @@ function LiveGrowthPipPage() {
               {...createForm.register('successCriteria')}
               className="mt-1 w-full rounded-lg border border-zinc-200 p-3 text-sm"
             />
-            {createForm.formState.errors.successCriteria && (
-              <span className="mt-1 block text-[11px] font-normal text-red-600">
-                {createForm.formState.errors.successCriteria.message}
-              </span>
-            )}
+            <FieldError message={createForm.formState.errors.successCriteria?.message} />
           </label>
           {([30, 60, 90] as const).map((day) => {
             const key = `day${day}Objective` as const;
@@ -720,74 +906,46 @@ function LiveGrowthPipPage() {
                   {...createForm.register(key)}
                   className="mt-1 min-h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm"
                 />
-                {fieldError && (
-                  <span className="mt-1 block text-[11px] font-normal text-red-600">
-                    {fieldError.message}
-                  </span>
-                )}
+                <FieldError message={fieldError?.message} />
               </label>
             );
           })}
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => {
-                setCreateOpen(false);
-                createForm.reset();
-              }}
-            >
+          <Flex direction="row" justify="end" gap="2">
+            <Button type="button" variant="secondary" onClick={handleCloseCreatePipModal}>
               Cancel
             </Button>
             <Button type="submit" disabled={!createForm.formState.isValid || createMutation.isPending}>
               Create PIP
             </Button>
-          </div>
+          </Flex>
         </form>
       </Modal>
       <Modal
         open={checkInPlanId !== null}
-        onClose={() => {
-          setCheckInPlanId(null);
-          checkInForm.reset();
-        }}
+        onClose={handleCloseCheckInModal}
         title="Log Coaching Check-In"
         description="This confidential note is visible only to authorized PIP participants."
       >
-        <form
-          className="space-y-3"
-          onSubmit={checkInForm.handleSubmit((values) => {
-            if (checkInPlanId) checkInMutation.mutate({ planId: checkInPlanId, note: values.note });
-          })}
-        >
-          <div>
+        <form className="space-y-3" onSubmit={checkInForm.handleSubmit(handleSubmitCheckInForm)}>
+          <Flex direction="col">
             <textarea
               {...checkInForm.register('note')}
               rows={4}
               placeholder="Record progress, support provided, blockers, and next steps."
               className="w-full rounded-xl border border-zinc-200 p-3 text-sm"
             />
-            {checkInForm.formState.errors.note && (
-              <p className="mt-1 text-[11px] text-red-600">{checkInForm.formState.errors.note.message}</p>
-            )}
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => {
-                setCheckInPlanId(null);
-                checkInForm.reset();
-              }}
-            >
+            <FieldError message={checkInForm.formState.errors.note?.message} />
+          </Flex>
+          <Flex direction="row" justify="end" gap="2">
+            <Button type="button" variant="secondary" onClick={handleCloseCheckInModal}>
               Cancel
             </Button>
             <Button type="submit" disabled={!checkInForm.formState.isValid || checkInMutation.isPending}>
               Save Check-In
             </Button>
-          </div>
+          </Flex>
         </form>
       </Modal>
-    </div>
+    </Flex>
   );
 }

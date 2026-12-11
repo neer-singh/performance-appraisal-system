@@ -1,5 +1,6 @@
 using MailKit.Net.Smtp;
 using MailKit.Security;
+
 using MimeKit;
 
 namespace NotificationService.Services;
@@ -19,10 +20,10 @@ public sealed class MailKitEmailSender(IConfiguration configuration, ILogger<Mai
             return;
         }
 
-        var host = configuration["Smtp:Host"] ?? "localhost";
-        var port = configuration.GetValue("Smtp:Port", 1025);
-        var fromEmail = configuration["Smtp:FromEmail"] ?? "appraisals@internal.company.local";
-        var fromName = configuration["Smtp:FromName"] ?? "PeoplePulse Appraisals";
+        string host = configuration["Smtp:Host"] ?? "localhost";
+        int port = configuration.GetValue("Smtp:Port", 1025);
+        string fromEmail = configuration["Smtp:FromEmail"] ?? "appraisals@internal.company.local";
+        string fromName = configuration["Smtp:FromName"] ?? "PeoplePulse Appraisals";
 
         var message = new MimeMessage();
         message.From.Add(new MailboxAddress(fromName, fromEmail));

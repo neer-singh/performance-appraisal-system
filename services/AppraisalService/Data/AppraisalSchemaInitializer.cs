@@ -244,25 +244,39 @@ public static class AppraisalSchemaInitializer
     public static async Task EnsurePhase2Async(AppraisalDbContext db, CancellationToken ct = default)
     {
         if (!string.Equals(db.Database.ProviderName, "Npgsql.EntityFrameworkCore.PostgreSQL", StringComparison.Ordinal))
+        {
             return;
+        }
 
-        foreach (var statement in Phase2Statements)
+        foreach (string statement in Phase2Statements)
+        {
             await db.Database.ExecuteSqlRawAsync(statement, ct);
+        }
     }
 
     public static async Task EnsurePhase3Async(AppraisalDbContext db, CancellationToken ct = default)
     {
         if (!string.Equals(db.Database.ProviderName, "Npgsql.EntityFrameworkCore.PostgreSQL", StringComparison.Ordinal))
+        {
             return;
-        foreach (var statement in Phase3Statements)
+        }
+
+        foreach (string statement in Phase3Statements)
+        {
             await db.Database.ExecuteSqlRawAsync(statement, ct);
+        }
     }
 
     public static async Task EnsurePhase4Async(AppraisalDbContext db, CancellationToken ct = default)
     {
         if (!string.Equals(db.Database.ProviderName, "Npgsql.EntityFrameworkCore.PostgreSQL", StringComparison.Ordinal))
+        {
             return;
-        foreach (var statement in Phase4Statements)
+        }
+
+        foreach (string statement in Phase4Statements)
+        {
             await db.Database.ExecuteSqlRawAsync(statement, ct);
+        }
     }
 }

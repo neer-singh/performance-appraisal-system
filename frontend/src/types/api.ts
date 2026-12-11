@@ -1,6 +1,22 @@
-export type UserRole = 'Admin' | 'Manager' | 'Employee';
+import {
+  AppraisalReviewStatus,
+  CycleStatus,
+  GoalStatus,
+  PipMilestoneStatus,
+  PipStatus,
+  ReviewLevel,
+  UserRole,
+} from '@/types/enums';
 
-export type GoalStatus = 'NotStarted' | 'Draft' | 'Submitted' | 'ChangesRequested' | 'Approved' | 'Locked';
+export {
+  AppraisalReviewStatus,
+  CycleStatus,
+  GoalStatus,
+  PipMilestoneStatus,
+  PipStatus,
+  ReviewLevel,
+  UserRole,
+};
 
 export interface DepartmentDto {
   id: string;
@@ -40,7 +56,7 @@ export interface AppraisalCycle {
   id: string;
   name: string;
   fiscalYear: string;
-  status: 'Draft' | 'Active' | 'Closed';
+  status: CycleStatus;
   goalSettingStart: string;
   goalSettingEnd: string;
   minKras: number;
@@ -137,9 +153,6 @@ export interface GoalsAnalyticsSummary {
   }>;
 }
 
-export type AppraisalReviewStatus =
-  'NotStarted' | 'SelfDraft' | 'SelfSubmitted' | 'L1Submitted' | 'L2Submitted' | 'Calibrated';
-
 export interface GoalSelfRatingDto {
   kraId: string;
   achievementSummary: string;
@@ -150,7 +163,7 @@ export interface GoalSelfRatingDto {
 export interface ManagerKraRatingDto {
   kraId: string;
   reviewerId: string;
-  level: 'L1' | 'L2';
+  level: ReviewLevel.L1 | ReviewLevel.L2;
   score: number;
   comment?: string | null;
 }
@@ -158,7 +171,7 @@ export interface ManagerKraRatingDto {
 export interface CompetencyRatingDto {
   competencyItemId: string;
   reviewerId: string;
-  level: 'Self' | 'L1' | 'L2';
+  level: ReviewLevel;
   score: number;
   comment?: string | null;
 }
@@ -281,7 +294,7 @@ export interface PipMilestoneDto {
   dayNumber: number;
   dueAtUtc: string;
   objective: string;
-  status: 'Pending' | 'InProgress' | 'Completed';
+  status: PipMilestoneStatus;
   completedAtUtc?: string | null;
 }
 
@@ -300,7 +313,7 @@ export interface PipPlanDto {
   createdById: string;
   goal: string;
   successCriteria: string;
-  status: 'PendingApprovals' | 'Active' | 'Completed' | 'Cancelled';
+  status: PipStatus;
   startedAtUtc: string;
   activatedAtUtc?: string | null;
   employeeAcknowledgedAtUtc?: string | null;

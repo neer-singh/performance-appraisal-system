@@ -1,9 +1,13 @@
 using System.Text.Json;
+
 using AppraisalService.Contracts;
 using AppraisalService.Data;
 using AppraisalService.Domain;
+
 using Contracts.Security;
+
 using MassTransit;
+
 using Microsoft.EntityFrameworkCore;
 
 namespace AppraisalService.Services;
@@ -20,10 +24,19 @@ public sealed class AppraisalReviewService(
     public async Task<ServiceResult<List<CompetencyFrameworkDto>>> GetFrameworksAsync(
         Guid? departmentId, string? role, CancellationToken ct)
     {
-        var frameworks = await db.CompetencyFrameworks.Include(x => x.Items)
+        string? normalizedRole = string.IsNullOrWhiteSpace(role) ? null : role.Trim();
+        if (role is { Length: > 64 } ||
+            (normalizedRole is not null &&
+             !new[] { AppRoles.Employee, AppRoles.Manager, AppRoles.Admin }
+                 .Contains(normalizedRole, StringComparer.OrdinalIgnoreCase)))
+        {
+            return Bad<List<CompetencyFrameworkDto>>("Role must be Employee, Manager, Admin, or empty.");
+        }
+
+        List<CompetencyFramework> frameworks = await db.CompetencyFrameworks.Include(x => x.Items)
             .Where(x => x.IsActive &&
                         (x.DepartmentId == null || x.DepartmentId == departmentId) &&
-                        (x.Role == null || x.Role == role))
+                        (x.Role == null || x.Role == normalizedRole))
             .OrderBy(x => x.Name).ToListAsync(ct);
         return Ok(frameworks.Select(ToDto).ToList());
     }
@@ -31,30 +44,73 @@ public sealed class AppraisalReviewService(
     public async Task<ServiceResult<CompetencyFrameworkDto>> SaveFrameworkAsync(
         Guid actorId, IReadOnlyCollection<string> roles, SaveCompetencyFrameworkRequest request, CancellationToken ct)
     {
-        if (!IsAdmin(roles)) return Forbidden<CompetencyFrameworkDto>("Only HR/Admin can manage competency frameworks.");
-        if (string.IsNullOrWhiteSpace(request.Name) || request.Items is null || request.Items.Count is < 4 or > 6)
-            return Bad<CompetencyFrameworkDto>("A framework needs a name and 4 to 6 competency items.");
-        if (request.Items.Any(x => string.IsNullOrWhiteSpace(x.Name) || string.IsNullOrWhiteSpace(x.BehavioralAnchors)))
-            return Bad<CompetencyFrameworkDto>("Each competency needs a name and behavioral anchors.");
+        if (!IsAdmin(roles))
+        {
+            return Forbidden<CompetencyFrameworkDto>("Only HR/Admin can manage competency frameworks.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Length > 160 ||
+            request.Items is null || request.Items.Count is < 4 or > 6)
+        {
+            return Bad<CompetencyFrameworkDto>("A framework needs a name of at most 160 characters and 4 to 6 competency items.");
+        }
+
+        if (request.Role is { Length: > 64 } ||
+            (!string.IsNullOrWhiteSpace(request.Role) &&
+             !new[] { AppRoles.Employee, AppRoles.Manager, AppRoles.Admin }
+                 .Contains(request.Role.Trim(), StringComparer.OrdinalIgnoreCase)))
+        {
+            return Bad<CompetencyFrameworkDto>("Role must be Employee, Manager, Admin, or empty.");
+        }
+
+        if (request.Items.Any(x => x is null ||
+                                   string.IsNullOrWhiteSpace(x.Name) || x.Name.Length > 160 ||
+                                   (x.Description?.Length ?? 0) > 2000 ||
+                                   string.IsNullOrWhiteSpace(x.BehavioralAnchors) || x.BehavioralAnchors.Length > 4000))
+        {
+            return Bad<CompetencyFrameworkDto>(
+                "Each competency needs a name of at most 160 characters and behavioral anchors of at most 4000 characters; descriptions cannot exceed 2000 characters.");
+        }
+
+        if (request.DepartmentId.HasValue &&
+            await orgClient.GetDepartmentAsync(request.DepartmentId.Value, ct) is null)
+        {
+            return Bad<CompetencyFrameworkDto>("Department does not exist.");
+        }
 
         var framework = new CompetencyFramework
         {
-            Id = Guid.NewGuid(), Name = request.Name.Trim(), Role = request.Role?.Trim(),
-            DepartmentId = request.DepartmentId, IsActive = request.IsActive
+            Id = Guid.NewGuid(),
+            Name = request.Name.Trim(),
+            Role = string.IsNullOrWhiteSpace(request.Role) ? null : request.Role.Trim(),
+            DepartmentId = request.DepartmentId,
+            IsActive = request.IsActive
         };
-        var order = 0;
-        foreach (var item in request.Items.OrderBy(x => x.SortOrder))
+        int order = 0;
+        foreach (CompetencyItemInput? item in request.Items.OrderBy(x => x.SortOrder))
+        {
             framework.Items.Add(new CompetencyItem
             {
-                Id = Guid.NewGuid(), Name = item.Name.Trim(), Description = item.Description?.Trim() ?? "",
-                BehavioralAnchors = item.BehavioralAnchors.Trim(), SortOrder = order++
+                Id = Guid.NewGuid(),
+                Name = item.Name.Trim(),
+                Description = item.Description?.Trim() ?? "",
+                BehavioralAnchors = item.BehavioralAnchors.Trim(),
+                SortOrder = order++
             });
+        }
+
         db.CompetencyFrameworks.Add(framework);
         db.AuditLogs.Add(new AuditLog
         {
-            Id = Guid.NewGuid(), ActorId = actorId, ActorRole = AppRoles.Admin, Action = "CompetencyFrameworkCreated",
-            EntityType = nameof(CompetencyFramework), EntityId = framework.Id, CycleId = Guid.Empty,
-            EmployeeId = Guid.Empty, AfterJson = JsonSerializer.Serialize(new { framework.Name, ItemCount = framework.Items.Count })
+            Id = Guid.NewGuid(),
+            ActorId = actorId,
+            ActorRole = AppRoles.Admin,
+            Action = "CompetencyFrameworkCreated",
+            EntityType = nameof(CompetencyFramework),
+            EntityId = framework.Id,
+            CycleId = Guid.Empty,
+            EmployeeId = Guid.Empty,
+            AfterJson = JsonSerializer.Serialize(new { framework.Name, ItemCount = framework.Items.Count })
         });
         await db.SaveChangesAsync(ct);
         return Ok(ToDto(framework));
@@ -63,9 +119,13 @@ public sealed class AppraisalReviewService(
     public async Task<ServiceResult<AppraisalReviewDto>> GetReviewAsync(
         Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> roles, CancellationToken ct)
     {
-        var access = await CheckReviewAccessAsync(employeeId, actorId, roles, cycleId, ct);
-        if (access is not null) return access;
-        var review = await LoadReviewAsync(cycleId, employeeId, ct);
+        ServiceResult<AppraisalReviewDto>? access = await CheckReviewAccessAsync(employeeId, actorId, roles, cycleId, ct);
+        if (access is not null)
+        {
+            return access;
+        }
+
+        AppraisalReview? review = await LoadReviewAsync(cycleId, employeeId, ct);
         if (review is null)
         {
             return new ServiceResult<AppraisalReviewDto>(true, StatusCodes.Status200OK,
@@ -74,7 +134,7 @@ public sealed class AppraisalReviewService(
         }
 
         // Redact uncalibrated manager scores & narrative feedback from the employee until HR finalizes Calibration
-        var redactForEmployee = employeeId == actorId && !IsAdmin(roles) && review.Status != AppraisalReviewStatus.Calibrated;
+        bool redactForEmployee = employeeId == actorId && !IsAdmin(roles) && review.Status != AppraisalReviewStatus.Calibrated;
         return Ok(ToDto(review, redactForEmployee));
     }
 
@@ -82,26 +142,52 @@ public sealed class AppraisalReviewService(
         Guid cycleId, Guid employeeId, Guid actorId, string actorRole, string correlationId,
         SaveSelfAppraisalRequest request, CancellationToken ct)
     {
-        if (employeeId != actorId) return Forbidden<AppraisalReviewDto>("Only the employee can edit their self-appraisal.");
-        var plan = await db.GoalPlans.Include(x => x.Kras)
+        if (employeeId != actorId)
+        {
+            return Forbidden<AppraisalReviewDto>("Only the employee can edit their self-appraisal.");
+        }
+
+        if (request.Ratings is null || request.Ratings.Any(x =>
+                x is null || string.IsNullOrWhiteSpace(x.AchievementSummary) ||
+                x.AchievementSummary.Length > 4000 || (x.EvidenceLinks?.Length ?? 0) > 4000))
+        {
+            return Bad<AppraisalReviewDto>(
+                "Each KRA needs an achievement summary of at most 4000 characters; evidence links cannot exceed 4000 characters.");
+        }
+
+        if (request.CompetencyRatings?.Any(x => x is null || (x.Comment?.Length ?? 0) > 2000) == true)
+        {
+            return Bad<AppraisalReviewDto>("Competency comments cannot exceed 2000 characters.");
+        }
+
+        GoalPlan? plan = await db.GoalPlans.Include(x => x.Kras)
             .FirstOrDefaultAsync(x => x.CycleId == cycleId && x.EmployeeId == employeeId, ct);
         if (plan is null || plan.Status is not (GoalPlanStatus.Approved or GoalPlanStatus.Locked))
+        {
             return Conflict<AppraisalReviewDto>("Self-appraisal requires approved goals.");
-        var employee = await orgClient.GetUserAsync(employeeId, ct);
-        if (employee is null) return NotFound<AppraisalReviewDto>("Employee not found.");
+        }
 
-        var competencyIds = await db.CompetencyItems
+        OrgUserDto? employee = await orgClient.GetUserAsync(employeeId, ct);
+        if (employee is null)
+        {
+            return NotFound<AppraisalReviewDto>("Employee not found.");
+        }
+
+        List<Guid> competencyIds = await db.CompetencyItems
             .Where(i => i.CompetencyFramework!.IsActive &&
                 (i.CompetencyFramework.DepartmentId == null || i.CompetencyFramework.DepartmentId == employee.DepartmentId) &&
                 (i.CompetencyFramework.Role == null || i.CompetencyFramework.Role == employee.Role))
             .Select(i => i.Id).ToListAsync(ct);
-        var competencyRatings = request.CompetencyRatings ?? [];
+        List<CompetencyRatingInput> competencyRatings = request.CompetencyRatings ?? [];
         if (competencyRatings.Count != competencyIds.Count ||
+            competencyRatings.Any(x => x is null) ||
             competencyRatings.Select(x => x.CompetencyItemId).Distinct().Count() != competencyRatings.Count ||
             competencyRatings.Any(x => !competencyIds.Contains(x.CompetencyItemId) || !ValidScore(x.Score)))
+        {
             return Bad<AppraisalReviewDto>("Provide a 1-5 self-rating for every applicable competency.");
+        }
 
-        var review = await LoadReviewAsync(cycleId, employeeId, ct);
+        AppraisalReview? review = await LoadReviewAsync(cycleId, employeeId, ct);
         if (review is null)
         {
             if (plan.Status == GoalPlanStatus.Approved)
@@ -114,7 +200,10 @@ public sealed class AppraisalReviewService(
             }
             review = new AppraisalReview
             {
-                Id = Guid.NewGuid(), CycleId = cycleId, EmployeeId = employeeId, GoalPlanId = plan.Id,
+                Id = Guid.NewGuid(),
+                CycleId = cycleId,
+                EmployeeId = employeeId,
+                GoalPlanId = plan.Id,
                 Status = AppraisalReviewStatus.SelfDraft
             };
             db.AppraisalReviews.Add(review);
@@ -122,16 +211,22 @@ public sealed class AppraisalReviewService(
                 review.Status.ToString(), correlationId);
         }
         if (review.Status != AppraisalReviewStatus.SelfDraft)
+        {
             return Conflict<AppraisalReviewDto>("Self-appraisal is locked after submission.");
-        if (request.Ratings is null || request.Ratings.Count != plan.Kras.Count ||
+        }
+
+        if (request.Ratings.Count != plan.Kras.Count ||
+            request.Ratings.Any(x => x is null) ||
             request.Ratings.Select(x => x.KraId).Distinct().Count() != request.Ratings.Count ||
             request.Ratings.Any(x => plan.Kras.All(k => k.Id != x.KraId) || !ValidScore(x.Score) ||
                                      string.IsNullOrWhiteSpace(x.AchievementSummary)))
-            return Bad<AppraisalReviewDto>("Provide exactly one 1-5 self-rating for each approved KRA.");
-
-        foreach (var input in request.Ratings)
         {
-            var rating = review.GoalSelfRatings.FirstOrDefault(x => x.KraId == input.KraId);
+            return Bad<AppraisalReviewDto>("Provide exactly one 1-5 self-rating for each approved KRA.");
+        }
+
+        foreach (GoalSelfRatingInput input in request.Ratings)
+        {
+            GoalSelfRating? rating = review.GoalSelfRatings.FirstOrDefault(x => x.KraId == input.KraId);
             if (rating is null)
             {
                 rating = new GoalSelfRating { Id = Guid.NewGuid(), AppraisalReviewId = review.Id, KraId = input.KraId };
@@ -142,16 +237,18 @@ public sealed class AppraisalReviewService(
             rating.Score = input.Score;
             rating.UpdatedAtUtc = DateTime.UtcNow;
         }
-        foreach (var input in competencyRatings)
+        foreach (CompetencyRatingInput input in competencyRatings)
         {
-            var rating = review.CompetencyRatings.FirstOrDefault(x =>
+            CompetencyRating? rating = review.CompetencyRatings.FirstOrDefault(x =>
                 x.CompetencyItemId == input.CompetencyItemId && x.Level == ReviewLevel.Self);
             if (rating is null)
             {
                 rating = new CompetencyRating
                 {
-                    Id = Guid.NewGuid(), AppraisalReviewId = review.Id,
-                    CompetencyItemId = input.CompetencyItemId, Level = ReviewLevel.Self
+                    Id = Guid.NewGuid(),
+                    AppraisalReviewId = review.Id,
+                    CompetencyItemId = input.CompetencyItemId,
+                    Level = ReviewLevel.Self
                 };
                 review.CompetencyRatings.Add(rating);
             }
@@ -170,31 +267,52 @@ public sealed class AppraisalReviewService(
     public async Task<ServiceResult<AppraisalReviewDto>> SubmitSelfAsync(
         Guid cycleId, Guid employeeId, Guid actorId, string actorRole, string correlationId, CancellationToken ct)
     {
-        if (employeeId != actorId) return Forbidden<AppraisalReviewDto>("Only the employee can submit their self-appraisal.");
-        var review = await LoadReviewAsync(cycleId, employeeId, ct);
-        if (review is null) return NotFound<AppraisalReviewDto>("Start and save the self-appraisal before submitting.");
+        if (employeeId != actorId)
+        {
+            return Forbidden<AppraisalReviewDto>("Only the employee can submit their self-appraisal.");
+        }
+
+        AppraisalReview? review = await LoadReviewAsync(cycleId, employeeId, ct);
+        if (review is null)
+        {
+            return NotFound<AppraisalReviewDto>("Start and save the self-appraisal before submitting.");
+        }
+
         if (review.Status != AppraisalReviewStatus.SelfDraft)
+        {
             return Conflict<AppraisalReviewDto>("Self-appraisal is not in draft.");
-        var kraCount = await db.Kras.CountAsync(x => x.GoalPlanId == review.GoalPlanId, ct);
+        }
+
+        int kraCount = await db.Kras.CountAsync(x => x.GoalPlanId == review.GoalPlanId, ct);
         if (review.GoalSelfRatings.Count != kraCount || review.GoalSelfRatings.Any(x => string.IsNullOrWhiteSpace(x.AchievementSummary)))
+        {
             return Bad<AppraisalReviewDto>("Every KRA needs an achievement summary and self-rating.");
-        var employee = await orgClient.GetUserAsync(employeeId, ct);
-        if (employee is null) return NotFound<AppraisalReviewDto>("Employee not found.");
-        var competencyIds = await db.CompetencyItems
+        }
+
+        OrgUserDto? employee = await orgClient.GetUserAsync(employeeId, ct);
+        if (employee is null)
+        {
+            return NotFound<AppraisalReviewDto>("Employee not found.");
+        }
+
+        List<Guid> competencyIds = await db.CompetencyItems
             .Where(i => i.CompetencyFramework!.IsActive &&
                 (i.CompetencyFramework.DepartmentId == null || i.CompetencyFramework.DepartmentId == employee.DepartmentId) &&
                 (i.CompetencyFramework.Role == null || i.CompetencyFramework.Role == employee.Role))
             .Select(i => i.Id).ToListAsync(ct);
         var selfCompetencies = review.CompetencyRatings.Where(x => x.Level == ReviewLevel.Self).ToList();
         if (selfCompetencies.Count != competencyIds.Count || selfCompetencies.Any(x => !competencyIds.Contains(x.CompetencyItemId)))
+        {
             return Bad<AppraisalReviewDto>("Every applicable competency needs a self-rating.");
+        }
+
         review.Status = AppraisalReviewStatus.SelfSubmitted;
         review.SelfSubmittedAtUtc = review.UpdatedAtUtc = DateTime.UtcNow;
         AddAudit(actorId, actorRole, "SelfAppraisalSubmitted", review.Id, cycleId, employeeId,
             AppraisalReviewStatus.SelfDraft.ToString(), review.Status.ToString(), correlationId);
         await db.SaveChangesAsync(ct);
 
-        var corr = Guid.TryParse(correlationId, out var cid) ? cid : Guid.NewGuid();
+        Guid corr = Guid.TryParse(correlationId, out Guid cid) ? cid : Guid.NewGuid();
         await NotificationHelper.SendAsync(
             publishEndpoint,
             employee.L1ManagerEmail,
@@ -214,54 +332,106 @@ public sealed class AppraisalReviewService(
         ReviewLevel level, SubmitManagerReviewRequest request, CancellationToken ct)
     {
         if (!roles.Contains(AppRoles.Manager, StringComparer.OrdinalIgnoreCase))
+        {
             return Forbidden<AppraisalReviewDto>("Manager role required.");
-        if (actorId == employeeId) return Forbidden<AppraisalReviewDto>("Self-review is not permitted.");
-        var employee = await orgClient.GetUserAsync(employeeId, ct);
-        if (employee is null) return NotFound<AppraisalReviewDto>("Employee not found.");
-        var relationship = await orgClient.CanManageAsync(actorId, employeeId, cycleId, ct);
+        }
+
+        if (actorId == employeeId)
+        {
+            return Forbidden<AppraisalReviewDto>("Self-review is not permitted.");
+        }
+
+        if (request.KraRatings is null || request.CompetencyRatings is null ||
+            request.KraRatings.Any(x => x is null || (x.Comment?.Length ?? 0) > 2000) ||
+            request.CompetencyRatings.Any(x => x is null || (x.Comment?.Length ?? 0) > 2000) ||
+            (request.Strengths?.Length ?? 0) > 4000 ||
+            (request.GrowthAreas?.Length ?? 0) > 4000 ||
+            (request.PrivateNote?.Length ?? 0) > 4000)
+        {
+            return Bad<AppraisalReviewDto>(
+                "Review comments cannot exceed 2000 characters; strengths, growth areas, and private notes cannot exceed 4000 characters.");
+        }
+
+        OrgUserDto? employee = await orgClient.GetUserAsync(employeeId, ct);
+        if (employee is null)
+        {
+            return NotFound<AppraisalReviewDto>("Employee not found.");
+        }
+
+        CanManageDto relationship = await orgClient.CanManageAsync(actorId, employeeId, cycleId, ct);
         if (!relationship.CanManage ||
             !string.Equals(relationship.Relationship, level.ToString(), StringComparison.OrdinalIgnoreCase))
+        {
             return Forbidden<AppraisalReviewDto>($"Only the assigned {level} manager may review this employee.");
-        var reportingTree = await orgClient.GetReportingTreeAsync(actorId, cycleId, includeAllForAdmin: false, ct);
-        var cycleEmployee = reportingTree.FirstOrDefault(x => x.Id == employeeId);
-        if (cycleEmployee is null)
-            return Forbidden<AppraisalReviewDto>("Employee is not in this cycle's reporting snapshot.");
-        var review = await LoadReviewAsync(cycleId, employeeId, ct);
-        if (review is null) return NotFound<AppraisalReviewDto>("Self-appraisal not found.");
-        var requiredStatus = level == ReviewLevel.L1 ? AppraisalReviewStatus.SelfSubmitted : AppraisalReviewStatus.L1Submitted;
-        if (review.Status != requiredStatus)
-            return Conflict<AppraisalReviewDto>($"Review must be in '{requiredStatus}' state before {level} review.");
+        }
 
-        var kras = await db.Kras.Where(x => x.GoalPlanId == review.GoalPlanId).Select(x => x.Id).ToListAsync(ct);
+        List<OrgUserDto> reportingTree = await orgClient.GetReportingTreeAsync(actorId, cycleId, includeAllForAdmin: false, ct);
+        OrgUserDto? cycleEmployee = reportingTree.FirstOrDefault(x => x.Id == employeeId);
+        if (cycleEmployee is null)
+        {
+            return Forbidden<AppraisalReviewDto>("Employee is not in this cycle's reporting snapshot.");
+        }
+
+        AppraisalReview? review = await LoadReviewAsync(cycleId, employeeId, ct);
+        if (review is null)
+        {
+            return NotFound<AppraisalReviewDto>("Self-appraisal not found.");
+        }
+
+        AppraisalReviewStatus requiredStatus = level == ReviewLevel.L1 ? AppraisalReviewStatus.SelfSubmitted : AppraisalReviewStatus.L1Submitted;
+        if (review.Status != requiredStatus)
+        {
+            return Conflict<AppraisalReviewDto>($"Review must be in '{requiredStatus}' state before {level} review.");
+        }
+
+        List<Guid> kras = await db.Kras.Where(x => x.GoalPlanId == review.GoalPlanId).Select(x => x.Id).ToListAsync(ct);
         if (request.KraRatings is null || request.CompetencyRatings is null ||
             request.KraRatings.Count != kras.Count ||
+            request.KraRatings.Any(x => x is null) ||
             request.KraRatings.Select(x => x.KraId).Distinct().Count() != request.KraRatings.Count ||
             request.KraRatings.Any(x => !kras.Contains(x.KraId) || !ValidScore(x.Score)))
+        {
             return Bad<AppraisalReviewDto>("Provide exactly one 1-5 rating for every KRA.");
-        if (request.CompetencyRatings.Any(x => !ValidScore(x.Score)))
+        }
+
+        if (request.CompetencyRatings.Any(x => x is null || !ValidScore(x.Score)))
+        {
             return Bad<AppraisalReviewDto>("Competency scores must be between 1 and 5.");
-        var frameworkItemIds = await db.CompetencyItems
+        }
+
+        List<Guid> frameworkItemIds = await db.CompetencyItems
             .Where(i => i.CompetencyFramework!.IsActive &&
                 (i.CompetencyFramework.DepartmentId == null || i.CompetencyFramework.DepartmentId == employee!.DepartmentId) &&
                 (i.CompetencyFramework.Role == null || i.CompetencyFramework.Role == employee!.Role))
             .Select(i => i.Id).ToListAsync(ct);
         if (request.CompetencyRatings.Any(x => !frameworkItemIds.Contains(x.CompetencyItemId)) ||
             request.CompetencyRatings.Select(x => x.CompetencyItemId).Distinct().Count() != request.CompetencyRatings.Count)
-            return Bad<AppraisalReviewDto>("Ratings must reference unique items in the employee's competency framework.");
-        var expectedCompetencyCount = frameworkItemIds.Count;
-        if (expectedCompetencyCount > 0 && request.CompetencyRatings.Count != expectedCompetencyCount)
-            return Bad<AppraisalReviewDto>("Provide a rating for every applicable competency.");
-        if (level == ReviewLevel.L2 && string.IsNullOrWhiteSpace(request.PrivateNote))
-            return Bad<AppraisalReviewDto>("An L2 private note is required.");
-
-        foreach (var input in request.KraRatings)
         {
-            var existing = review.ManagerKraRatings.FirstOrDefault(x => x.KraId == input.KraId && x.Level == level);
+            return Bad<AppraisalReviewDto>("Ratings must reference unique items in the employee's competency framework.");
+        }
+
+        int expectedCompetencyCount = frameworkItemIds.Count;
+        if (expectedCompetencyCount > 0 && request.CompetencyRatings.Count != expectedCompetencyCount)
+        {
+            return Bad<AppraisalReviewDto>("Provide a rating for every applicable competency.");
+        }
+
+        if (level == ReviewLevel.L2 && string.IsNullOrWhiteSpace(request.PrivateNote))
+        {
+            return Bad<AppraisalReviewDto>("An L2 private note is required.");
+        }
+
+        foreach (ManagerKraRatingInput input in request.KraRatings)
+        {
+            ManagerKraRating? existing = review.ManagerKraRatings.FirstOrDefault(x => x.KraId == input.KraId && x.Level == level);
             if (existing is null)
             {
                 existing = new ManagerKraRating
                 {
-                    Id = Guid.NewGuid(), AppraisalReviewId = review.Id, KraId = input.KraId, Level = level
+                    Id = Guid.NewGuid(),
+                    AppraisalReviewId = review.Id,
+                    KraId = input.KraId,
+                    Level = level
                 };
                 review.ManagerKraRatings.Add(existing);
             }
@@ -270,14 +440,17 @@ public sealed class AppraisalReviewService(
             existing.Comment = input.Comment?.Trim();
             existing.UpdatedAtUtc = DateTime.UtcNow;
         }
-        foreach (var input in request.CompetencyRatings)
+        foreach (CompetencyRatingInput input in request.CompetencyRatings)
         {
-            var existing = review.CompetencyRatings.FirstOrDefault(x => x.CompetencyItemId == input.CompetencyItemId && x.Level == level);
+            CompetencyRating? existing = review.CompetencyRatings.FirstOrDefault(x => x.CompetencyItemId == input.CompetencyItemId && x.Level == level);
             if (existing is null)
             {
                 existing = new CompetencyRating
                 {
-                    Id = Guid.NewGuid(), AppraisalReviewId = review.Id, CompetencyItemId = input.CompetencyItemId, Level = level
+                    Id = Guid.NewGuid(),
+                    AppraisalReviewId = review.Id,
+                    CompetencyItemId = input.CompetencyItemId,
+                    Level = level
                 };
                 review.CompetencyRatings.Add(existing);
             }
@@ -287,7 +460,7 @@ public sealed class AppraisalReviewService(
             existing.UpdatedAtUtc = DateTime.UtcNow;
         }
 
-        var previousStatus = review.Status;
+        AppraisalReviewStatus previousStatus = review.Status;
         if (level == ReviewLevel.L1)
         {
             review.Status = cycleEmployee.L2ManagerId is null ? AppraisalReviewStatus.L2Submitted : AppraisalReviewStatus.L1Submitted;
@@ -303,7 +476,10 @@ public sealed class AppraisalReviewService(
             review.L2GrowthAreas = request.GrowthAreas?.Trim();
             db.L2PrivateNotes.Add(new L2PrivateNote
             {
-                Id = Guid.NewGuid(), AppraisalReviewId = review.Id, AuthorId = actorId, Note = request.PrivateNote!.Trim()
+                Id = Guid.NewGuid(),
+                AppraisalReviewId = review.Id,
+                AuthorId = actorId,
+                Note = request.PrivateNote!.Trim()
             });
         }
         await UpdateCompositeAsync(review, ct);
@@ -312,10 +488,10 @@ public sealed class AppraisalReviewService(
             previousStatus.ToString(), JsonSerializer.Serialize(new { Status = review.Status.ToString(), request.KraRatings, request.CompetencyRatings }), correlationId);
         await db.SaveChangesAsync(ct);
 
-        var mgrCorr = Guid.TryParse(correlationId, out var mgrCid) ? mgrCid : Guid.NewGuid();
+        Guid mgrCorr = Guid.TryParse(correlationId, out Guid mgrCid) ? mgrCid : Guid.NewGuid();
         if (review.Status == AppraisalReviewStatus.L1Submitted && employee!.L2ManagerId.HasValue)
         {
-            var l2 = await orgClient.GetUserAsync(employee.L2ManagerId.Value, ct);
+            OrgUserDto? l2 = await orgClient.GetUserAsync(employee.L2ManagerId.Value, ct);
             await NotificationHelper.SendAsync(
                 publishEndpoint,
                 l2?.Email,
@@ -348,19 +524,28 @@ public sealed class AppraisalReviewService(
     public async Task<ServiceResult<List<L2PrivateNoteDto>>> GetPrivateNotesAsync(
         Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> roles, CancellationToken ct)
     {
-        var review = await LoadReviewAsync(cycleId, employeeId, ct);
-        if (review is null) return NotFound<List<L2PrivateNoteDto>>("Appraisal review not found.");
+        AppraisalReview? review = await LoadReviewAsync(cycleId, employeeId, ct);
+        if (review is null)
+        {
+            return NotFound<List<L2PrivateNoteDto>>("Appraisal review not found.");
+        }
+
         if (!IsAdmin(roles))
         {
             if (!roles.Contains(AppRoles.Manager, StringComparer.OrdinalIgnoreCase) || actorId == employeeId)
+            {
                 return Forbidden<List<L2PrivateNoteDto>>("L2/HR access required.");
-            var employee = await orgClient.GetUserAsync(employeeId, ct);
-            var relationship = await orgClient.CanManageAsync(actorId, employeeId, cycleId, ct);
+            }
+
+            OrgUserDto? employee = await orgClient.GetUserAsync(employeeId, ct);
+            CanManageDto relationship = await orgClient.CanManageAsync(actorId, employeeId, cycleId, ct);
             if (!relationship.CanManage ||
                 !string.Equals(relationship.Relationship, "L2", StringComparison.OrdinalIgnoreCase))
+            {
                 return Forbidden<List<L2PrivateNoteDto>>("Only the assigned L2 manager or HR/Admin may view private notes.");
+            }
         }
-        var notes = await db.L2PrivateNotes.Where(x => x.AppraisalReviewId == review.Id)
+        List<L2PrivateNoteDto> notes = await db.L2PrivateNotes.Where(x => x.AppraisalReviewId == review.Id)
             .OrderBy(x => x.CreatedAtUtc)
             .Select(x => new L2PrivateNoteDto(x.Id, x.AuthorId, x.Note, x.CreatedAtUtc)).ToListAsync(ct);
         return Ok(notes);
@@ -369,20 +554,31 @@ public sealed class AppraisalReviewService(
     public async Task<ServiceResult<AppraisalReviewDto>> CalibrateAsync(
         Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> roles, string correlationId, CancellationToken ct)
     {
-        if (!IsAdmin(roles)) return Forbidden<AppraisalReviewDto>("Only HR/Admin can calibrate reviews.");
-        var review = await LoadReviewAsync(cycleId, employeeId, ct);
-        if (review is null) return NotFound<AppraisalReviewDto>("Appraisal review not found.");
+        if (!IsAdmin(roles))
+        {
+            return Forbidden<AppraisalReviewDto>("Only HR/Admin can calibrate reviews.");
+        }
+
+        AppraisalReview? review = await LoadReviewAsync(cycleId, employeeId, ct);
+        if (review is null)
+        {
+            return NotFound<AppraisalReviewDto>("Appraisal review not found.");
+        }
+
         if (review.Status != AppraisalReviewStatus.L2Submitted)
+        {
             return Conflict<AppraisalReviewDto>("Only completed L2 reviews can be calibrated.");
-        var before = review.Status;
+        }
+
+        AppraisalReviewStatus before = review.Status;
         review.Status = AppraisalReviewStatus.Calibrated;
         review.CalibratedAtUtc = review.UpdatedAtUtc = DateTime.UtcNow;
         AddAudit(actorId, AppRoles.Admin, "AppraisalCalibrated", review.Id, cycleId, employeeId,
             before.ToString(), review.Status.ToString(), correlationId);
         await db.SaveChangesAsync(ct);
 
-        var emp = await orgClient.GetUserAsync(employeeId, ct);
-        var calCorr = Guid.TryParse(correlationId, out var calCid) ? calCid : Guid.NewGuid();
+        OrgUserDto? emp = await orgClient.GetUserAsync(employeeId, ct);
+        Guid calCorr = Guid.TryParse(correlationId, out Guid calCid) ? calCid : Guid.NewGuid();
         await NotificationHelper.SendAsync(
             publishEndpoint,
             emp?.Email,
@@ -400,10 +596,17 @@ public sealed class AppraisalReviewService(
     private async Task<ServiceResult<AppraisalReviewDto>?> CheckReviewAccessAsync(
         Guid employeeId, Guid actorId, IReadOnlyCollection<string> roles, Guid cycleId, CancellationToken ct)
     {
-        if (employeeId == actorId || IsAdmin(roles)) return null;
+        if (employeeId == actorId || IsAdmin(roles))
+        {
+            return null;
+        }
+
         if (!roles.Contains(AppRoles.Manager, StringComparer.OrdinalIgnoreCase))
+        {
             return Forbidden<AppraisalReviewDto>("Access denied.");
-        var access = await orgClient.CanManageAsync(actorId, employeeId, cycleId, ct);
+        }
+
+        CanManageDto access = await orgClient.CanManageAsync(actorId, employeeId, cycleId, ct);
         return access.CanManage ? null : Forbidden<AppraisalReviewDto>("Access denied.");
     }
 
@@ -416,32 +619,44 @@ public sealed class AppraisalReviewService(
 
     private async Task UpdateCompositeAsync(AppraisalReview review, CancellationToken ct)
     {
-        var latestLevel = review.ManagerKraRatings.Any(x => x.Level == ReviewLevel.L2)
+        ReviewLevel latestLevel = review.ManagerKraRatings.Any(x => x.Level == ReviewLevel.L2)
             ? ReviewLevel.L2 : ReviewLevel.L1;
         var ratings = review.ManagerKraRatings.Where(x => x.Level == latestLevel).ToList();
-        var kraWeights = await db.Kras.Where(k => k.GoalPlanId == review.GoalPlanId)
+        Dictionary<Guid, decimal> kraWeights = await db.Kras.Where(k => k.GoalPlanId == review.GoalPlanId)
             .ToDictionaryAsync(k => k.Id, k => k.Weightage, ct);
-        var totalWeight = ratings.Sum(x => kraWeights.GetValueOrDefault(x.KraId));
+        decimal totalWeight = ratings.Sum(x => kraWeights.GetValueOrDefault(x.KraId));
         review.KraCompositeScore = totalWeight == 0 ? null :
             Math.Round(ratings.Sum(x => x.Score * kraWeights.GetValueOrDefault(x.KraId)) / totalWeight, 2);
         var compRatings = review.CompetencyRatings.Where(x => x.Level == latestLevel).ToList();
         review.CompetencyCompositeScore = compRatings.Count == 0 ? null :
             Math.Round((decimal)compRatings.Sum(x => x.Score) / compRatings.Count, 2);
         if (review.KraCompositeScore is not null && review.CompetencyCompositeScore is not null)
+        {
             review.CompositeScore = Math.Round(
                 review.KraCompositeScore.Value * _kraWeight / 100m +
                 review.CompetencyCompositeScore.Value * _competencyWeight / 100m, 2);
-        else review.CompositeScore = review.KraCompositeScore;
+        }
+        else
+        {
+            review.CompositeScore = review.KraCompositeScore;
+        }
     }
 
     private void AddAudit(Guid actorId, string role, string action, Guid entityId, Guid cycleId, Guid employeeId,
         string? before, string? after, string correlationId) => db.AuditLogs.Add(new AuditLog
-    {
-        Id = Guid.NewGuid(), ActorId = actorId, ActorRole = role, Action = action, EntityType = nameof(AppraisalReview),
-        EntityId = entityId, CycleId = cycleId, EmployeeId = employeeId,
-        BeforeJson = before is null ? null : JsonSerializer.Serialize(new { Status = before }),
-        AfterJson = after, CorrelationId = correlationId
-    });
+        {
+            Id = Guid.NewGuid(),
+            ActorId = actorId,
+            ActorRole = role,
+            Action = action,
+            EntityType = nameof(AppraisalReview),
+            EntityId = entityId,
+            CycleId = cycleId,
+            EmployeeId = employeeId,
+            BeforeJson = before is null ? null : JsonSerializer.Serialize(new { Status = before }),
+            AfterJson = after,
+            CorrelationId = correlationId
+        });
 
     private AppraisalReviewDto ToDto(AppraisalReview x, bool redactManagerFeedback = false) => new(
         x.Id, x.CycleId, x.EmployeeId, x.GoalPlanId, x.Status.ToString(), x.SelfSubmittedAtUtc,
@@ -454,24 +669,26 @@ public sealed class AppraisalReviewService(
         redactManagerFeedback ? null : x.L2Strengths,
         redactManagerFeedback ? null : x.L2GrowthAreas,
         _kraWeight, _competencyWeight,
-        x.GoalSelfRatings.Select(r => new GoalSelfRatingDto(r.KraId, r.AchievementSummary, r.EvidenceLinks, r.Score)).ToList(),
+        [.. x.GoalSelfRatings.Select(r => new GoalSelfRatingDto(r.KraId, r.AchievementSummary, r.EvidenceLinks, r.Score))],
         redactManagerFeedback
             ? []
-            : x.ManagerKraRatings.Select(r => new ManagerKraRatingDto(r.KraId, r.ReviewerId, r.Level.ToString(), r.Score, r.Comment)).ToList(),
-        x.CompetencyRatings
+            : [.. x.ManagerKraRatings.Select(r => new ManagerKraRatingDto(r.KraId, r.ReviewerId, r.Level.ToString(), r.Score, r.Comment))],
+        [.. x.CompetencyRatings
             .Where(r => !redactManagerFeedback || r.Level == ReviewLevel.Self)
-            .Select(r => new CompetencyRatingDto(r.CompetencyItemId, r.ReviewerId, r.Level.ToString(), r.Score, r.Comment)).ToList());
+            .Select(r => new CompetencyRatingDto(r.CompetencyItemId, r.ReviewerId, r.Level.ToString(), r.Score, r.Comment))]);
 
     private static CompetencyFrameworkDto ToDto(CompetencyFramework x) =>
-        new(x.Id, x.Name, x.Role, x.DepartmentId, x.IsActive, x.Items.OrderBy(i => i.SortOrder)
-            .Select(i => new CompetencyItemDto(i.Id, i.Name, i.Description, i.BehavioralAnchors, i.SortOrder)).ToList());
+        new(x.Id, x.Name, x.Role, x.DepartmentId, x.IsActive, [.. x.Items.OrderBy(i => i.SortOrder).Select(i => new CompetencyItemDto(i.Id, i.Name, i.Description, i.BehavioralAnchors, i.SortOrder))]);
     private static bool ValidScore(int score) => score is >= 1 and <= 5;
     private static (decimal Kra, decimal Competency) ReadWeights(IConfiguration configuration)
     {
-        var kra = configuration.GetValue("AppraisalScoring:KraWeightPercent", 70m);
-        var competency = configuration.GetValue("AppraisalScoring:CompetencyWeightPercent", 30m);
+        decimal kra = configuration.GetValue("AppraisalScoring:KraWeightPercent", 70m);
+        decimal competency = configuration.GetValue("AppraisalScoring:CompetencyWeightPercent", 30m);
         if (kra < 0 || competency < 0 || kra + competency != 100m)
+        {
             throw new InvalidOperationException("Appraisal scoring weights must be non-negative and sum to 100.");
+        }
+
         return (kra, competency);
     }
     private static bool IsAdmin(IReadOnlyCollection<string> roles) => roles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase);

@@ -8,6 +8,7 @@ module.exports = {
   },
   transformIgnorePatterns: ['node_modules/(?!(lucide-react)/)'],
   moduleNameMapper: {
+    '^@/(.*)$': '<rootDir>/src/$1',
     '\\.(css|less|scss|sass)$': '<rootDir>/src/test/styleMock.ts',
   },
   testMatch: ['**/src/test/**/*.test.ts?(x)'],

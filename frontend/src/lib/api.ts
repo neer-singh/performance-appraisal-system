@@ -26,7 +26,7 @@ import type {
   SubmitManagerReviewRequest,
   TeamGoalRowDto,
   UserRole,
-} from '../types/api';
+} from '@/types/api';
 
 let activeUserId: string | null = null;
 

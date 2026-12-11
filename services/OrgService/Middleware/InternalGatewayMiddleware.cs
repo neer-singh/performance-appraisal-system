@@ -1,6 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
+
 using Contracts.Security;
+
+using Microsoft.Extensions.Primitives;
 
 namespace OrgService.Middleware;
 
@@ -17,7 +20,7 @@ public sealed class InternalGatewayMiddleware(RequestDelegate next, IConfigurati
             return;
         }
 
-        if (!context.Request.Headers.TryGetValue(InternalHeaders.GatewaySecret, out var provided) ||
+        if (!context.Request.Headers.TryGetValue(InternalHeaders.GatewaySecret, out StringValues provided) ||
             !CryptographicOperations.FixedTimeEquals(
                 Encoding.UTF8.GetBytes(provided.ToString()),
                 Encoding.UTF8.GetBytes(_expectedSecret)))

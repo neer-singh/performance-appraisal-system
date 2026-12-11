@@ -1,4 +1,7 @@
+using AppraisalService.Contracts;
 using AppraisalService.Domain;
+using AppraisalService.Validators;
+
 using FluentAssertions;
 
 namespace AppraisalService.Tests;
@@ -8,7 +11,7 @@ public class GoalStateMachineTests
     private static Kra MakeKra(string title, decimal weight, int kpiCount = 1)
     {
         var kra = new Kra { Id = Guid.NewGuid(), Title = title, Weightage = weight };
-        for (var i = 0; i < kpiCount; i++)
+        for (int i = 0; i < kpiCount; i++)
         {
             kra.Kpis.Add(new Kpi { Id = Guid.NewGuid(), MetricName = $"Metric {i}", TargetValue = "100", Unit = "%" });
         }
@@ -19,7 +22,7 @@ public class GoalStateMachineTests
     public void ValidateForSubmit_ShouldFail_WhenWeightageIsNot100()
     {
         var kras = new List<Kra> { MakeKra("KRA 1", 60.00m), MakeKra("KRA 2", 25.00m) };
-        var errors = GoalStateMachine.ValidateForSubmit(kras);
+        IReadOnlyList<string> errors = GoalStateMachine.ValidateForSubmit(kras);
         errors.Should().ContainSingle(e => e.Contains("100.00%"));
     }
 
@@ -32,7 +35,7 @@ public class GoalStateMachineTests
             MakeKra("KRA 2", 33.33m),
             MakeKra("KRA 3", 33.34m)
         };
-        var errors = GoalStateMachine.ValidateForSubmit(kras);
+        IReadOnlyList<string> errors = GoalStateMachine.ValidateForSubmit(kras);
         errors.Should().BeEmpty();
     }
 
@@ -40,7 +43,7 @@ public class GoalStateMachineTests
     public void ValidateForSubmit_ShouldFail_WhenKraHasNoKpis()
     {
         var kras = new List<Kra> { MakeKra("KRA 1", 100.00m, kpiCount: 0) };
-        var errors = GoalStateMachine.ValidateForSubmit(kras);
+        IReadOnlyList<string> errors = GoalStateMachine.ValidateForSubmit(kras);
         errors.Should().Contain(e => e.Contains("at least 1 measurable KPI"));
     }
 
@@ -59,5 +62,14 @@ public class GoalStateMachineTests
         GoalStateMachine.CanHrUnlock(GoalPlanStatus.Approved).Should().BeTrue();
         GoalStateMachine.CanHrUnlock(GoalPlanStatus.Locked).Should().BeTrue();
         GoalStateMachine.CanHrUnlock(GoalPlanStatus.Draft).Should().BeFalse();
+    }
+
+    [Fact]
+    public void SaveGoalPlanValidator_RejectsNullKraCollectionsAndItemsWithoutThrowing()
+    {
+        var validator = new SaveGoalPlanValidator();
+
+        validator.Validate(new SaveGoalPlanRequest(null!)).IsValid.Should().BeFalse();
+        validator.Validate(new SaveGoalPlanRequest([null!])).IsValid.Should().BeFalse();
     }
 }

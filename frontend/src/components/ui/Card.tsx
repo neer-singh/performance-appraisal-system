@@ -1,9 +1,11 @@
+import { Flex } from '@/components/ui/Layout';
 import React from 'react';
-import { cn } from '../../lib/utils';
+import { cn } from '@/lib/utils';
 
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div
+    <Flex
+      direction="col"
       className={cn(
         'rounded-2xl border border-[#E4E4E7] bg-white shadow-[0_1px_3px_rgba(16,24,40,0.04),0_8px_24px_-6px_rgba(16,24,40,0.05)]',
         className,
@@ -15,7 +17,7 @@ export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElemen
 
 export function CardHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn('flex flex-col gap-1 border-b border-[#F4F4F5] px-5 py-4', className)} {...props} />
+    <Flex direction="col" className={cn('gap-1 border-b border-[#F4F4F5] px-5 py-4', className)} {...props} />
   );
 }
 
@@ -28,7 +30,7 @@ export function CardDescription({ className, ...props }: React.HTMLAttributes<HT
 }
 
 export function CardContent({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('p-5', className)} {...props} />;
+  return <Flex direction="col" className={cn('p-5', className)} {...props} />;
 }
 
 export function BentoStatCard({
@@ -53,9 +55,9 @@ export function BentoStatCard({
 
   return (
     <Card className="p-4 sm:p-5">
-      <div className="text-[11px] font-semibold tracking-wider text-[#71717A] uppercase">{label}</div>
-      <div className={cn('mt-1.5 font-mono text-2xl font-bold tabular-nums', accentText)}>{value}</div>
-      {subtext && <div className="mt-1 text-xs font-medium text-[#52525B]">{subtext}</div>}
+      <Flex className="text-[11px] font-semibold tracking-wider text-[#71717A] uppercase">{label}</Flex>
+      <Flex className={cn('mt-1.5 font-mono text-2xl font-bold tabular-nums', accentText)}>{value}</Flex>
+      {subtext && <Flex className="mt-1 text-xs font-medium text-[#52525B]">{subtext}</Flex>}
     </Card>
   );
 }

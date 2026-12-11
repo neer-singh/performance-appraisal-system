@@ -25,12 +25,15 @@ public record OrgCycleDto(
     int MinKras,
     int MaxKras);
 
+public record OrgDepartmentDto(Guid Id, string Name, string Code);
+
 public record CanManageDto(bool CanManage, string Relationship);
 
 public interface IOrgClient
 {
     Task<OrgUserDto?> GetUserAsync(Guid userId, CancellationToken ct = default);
     Task<OrgCycleDto?> GetCycleAsync(Guid cycleId, CancellationToken ct = default);
+    Task<OrgDepartmentDto?> GetDepartmentAsync(Guid departmentId, CancellationToken ct = default);
     Task<CanManageDto> CanManageAsync(Guid managerId, Guid employeeId, Guid cycleId, CancellationToken ct = default);
     Task<List<OrgUserDto>> GetReportingTreeAsync(Guid actorId, Guid cycleId, bool includeAllForAdmin, CancellationToken ct = default);
 }
@@ -49,35 +52,64 @@ public sealed class OrgClient(HttpClient httpClient, IConfiguration configuratio
 
     public async Task<OrgUserDto?> GetUserAsync(Guid userId, CancellationToken ct = default)
     {
-        using var req = CreateRequest(HttpMethod.Get, $"/internal/users/{userId}");
-        using var resp = await httpClient.SendAsync(req, ct);
-        if (!resp.IsSuccessStatusCode) return null;
+        using HttpRequestMessage req = CreateRequest(HttpMethod.Get, $"/internal/users/{userId}");
+        using HttpResponseMessage resp = await httpClient.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode)
+        {
+            return null;
+        }
+
         return await resp.Content.ReadFromJsonAsync<OrgUserDto>(cancellationToken: ct);
     }
 
     public async Task<OrgCycleDto?> GetCycleAsync(Guid cycleId, CancellationToken ct = default)
     {
-        using var req = CreateRequest(HttpMethod.Get, $"/internal/cycles/{cycleId}");
-        using var resp = await httpClient.SendAsync(req, ct);
-        if (!resp.IsSuccessStatusCode) return null;
+        using HttpRequestMessage req = CreateRequest(HttpMethod.Get, $"/internal/cycles/{cycleId}");
+        using HttpResponseMessage resp = await httpClient.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode)
+        {
+            return null;
+        }
+
         return await resp.Content.ReadFromJsonAsync<OrgCycleDto>(cancellationToken: ct);
+    }
+
+    public async Task<OrgDepartmentDto?> GetDepartmentAsync(Guid departmentId, CancellationToken ct = default)
+    {
+        using HttpRequestMessage req = CreateRequest(HttpMethod.Get, $"/internal/departments/{departmentId}");
+        using HttpResponseMessage resp = await httpClient.SendAsync(req, ct);
+        if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        resp.EnsureSuccessStatusCode();
+        return await resp.Content.ReadFromJsonAsync<OrgDepartmentDto>(cancellationToken: ct);
     }
 
     public async Task<CanManageDto> CanManageAsync(Guid managerId, Guid employeeId, Guid cycleId, CancellationToken ct = default)
     {
-        using var req = CreateRequest(HttpMethod.Get, $"/internal/reporting/can-manage/{managerId}/{employeeId}?cycleId={cycleId}");
-        using var resp = await httpClient.SendAsync(req, ct);
-        if (!resp.IsSuccessStatusCode) return new CanManageDto(false, "None");
+        using HttpRequestMessage req = CreateRequest(HttpMethod.Get, $"/internal/reporting/can-manage/{managerId}/{employeeId}?cycleId={cycleId}");
+        using HttpResponseMessage resp = await httpClient.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode)
+        {
+            return new CanManageDto(false, "None");
+        }
+
         return await resp.Content.ReadFromJsonAsync<CanManageDto>(cancellationToken: ct)
                ?? new CanManageDto(false, "None");
     }
 
     public async Task<List<OrgUserDto>> GetReportingTreeAsync(Guid actorId, Guid cycleId, bool includeAllForAdmin, CancellationToken ct = default)
     {
-        using var req = CreateRequest(HttpMethod.Get,
+        using HttpRequestMessage req = CreateRequest(HttpMethod.Get,
             $"/internal/reporting/tree/{actorId}?cycleId={cycleId}&includeAllForAdmin={includeAllForAdmin.ToString().ToLowerInvariant()}");
-        using var resp = await httpClient.SendAsync(req, ct);
-        if (!resp.IsSuccessStatusCode) return [];
+        using HttpResponseMessage resp = await httpClient.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode)
+        {
+            return [];
+        }
+
         return await resp.Content.ReadFromJsonAsync<List<OrgUserDto>>(cancellationToken: ct) ?? [];
     }
 }

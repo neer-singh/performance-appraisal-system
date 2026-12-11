@@ -1,5 +1,6 @@
 using Contracts.Events;
 using Contracts.Security;
+
 using MassTransit;
 
 namespace AppraisalService.Services;
@@ -17,7 +18,10 @@ internal static class NotificationHelper
         Guid correlationId,
         CancellationToken ct)
     {
-        if (bus is null || string.IsNullOrWhiteSpace(email)) return;
+        if (bus is null || string.IsNullOrWhiteSpace(email))
+        {
+            return;
+        }
 
         await bus.Publish(new AppraisalNotificationEvent
         {
@@ -44,9 +48,13 @@ internal static class NotificationHelper
         Guid correlationId,
         CancellationToken ct)
     {
-        if (bus is null) return;
-        var users = await org.GetReportingTreeAsync(actorId, cycleId, includeAllForAdmin: true, ct);
-        foreach (var admin in users.Where(u =>
+        if (bus is null)
+        {
+            return;
+        }
+
+        List<OrgUserDto> users = await org.GetReportingTreeAsync(actorId, cycleId, includeAllForAdmin: true, ct);
+        foreach (OrgUserDto? admin in users.Where(u =>
                      string.Equals(u.Role, AppRoles.Admin, StringComparison.OrdinalIgnoreCase) &&
                      !string.IsNullOrWhiteSpace(u.Email)))
         {

@@ -1,19 +1,26 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { EChartsOption } from 'echarts';
-import { api } from '../lib/api';
-import { useAuth } from '../context/AuthContext';
-import { PREVIEW_ANALYTICS } from '../lib/previewData';
-import { EChartBox } from '../components/charts/EChartBox';
+import { api } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
+import { isManagerOrAdmin } from '@/lib/appraisalUtils';
+import { PREVIEW_ANALYTICS } from '@/lib/previewData';
+import { BadgeTone, UserRole } from '@/types/enums';
+import { EChartBox } from '@/components/charts/EChartBox';
 import {
+  AlertBanner,
+  Badge,
   BentoStatCard,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from '../components/ui/Card';
-import { Badge } from '../components/ui/Badge';
+  Flex,
+  Grid,
+  LoadingSkeleton,
+  PageHeader,
+} from '@/components/ui';
 
 const BELL_CURVE_LABELS = ['1 · Dev', '2 · Emg', '3 · Prof', '4 · Strg', '5 · Role'];
 const BELL_ACTUAL = [8, 14, 46, 22, 10];
@@ -22,7 +29,7 @@ const BELL_TARGET = [10, 15, 45, 20, 10];
 export function AnalyticsPage() {
   const { activeCycle, currentUser, isPreviewMode } = useAuth();
   const cycleId = activeCycle?.id ?? '';
-  const canAccessAnalytics = currentUser?.role === 'Manager' || currentUser?.role === 'Admin';
+  const canAccessAnalytics = isManagerOrAdmin(currentUser?.role);
 
   const analyticsQuery = useQuery({
     queryKey: ['analytics-goals', cycleId, currentUser?.id],
@@ -143,40 +150,32 @@ export function AnalyticsPage() {
   }, []);
 
   if (!isPreviewMode && (analyticsQuery.isLoading || peopleQuery.isLoading)) {
-    return <div className="h-80 animate-pulse rounded-2xl bg-zinc-200/70" />;
+    return <LoadingSkeleton />;
   }
   if (!isPreviewMode && !canAccessAnalytics) {
-    return (
-      <div className="rounded-xl border border-zinc-200 bg-white p-5 text-sm text-zinc-600">
-        People analytics are available to managers and HR only.
-      </div>
-    );
+    return <AlertBanner>People analytics are available to managers and HR only.</AlertBanner>;
   }
 
   if (!isPreviewMode && (analyticsQuery.isError || peopleQuery.isError || !data || !people)) {
     return (
-      <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+      <AlertBanner tone="error">
         Unable to load Python AnalyticsService summary. Verify the gateway and analytics service are running.
-      </div>
+      </AlertBanner>
     );
   }
 
   if (!data) return null;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-[#09090B]">People Analytics &amp; Org Pulse</h1>
-          <p className="text-sm text-[#52525B]">
-            Cycle-scoped workflow and people metrics powered by the Python analytics service.
-          </p>
-        </div>
-        <Badge tone="emerald">{activeCycle?.fiscalYear ?? 'FY 2026-27'} · Active</Badge>
-      </div>
+    <Flex data-testid="people-analytics-page" className="space-y-6" direction="col">
+      <PageHeader
+        title="People Analytics & Org Pulse"
+        subtitle="Cycle-scoped workflow and people metrics powered by the Python analytics service."
+        actions={<Badge tone={BadgeTone.Emerald}>{activeCycle?.fiscalYear ?? 'FY 2026-27'} · Active</Badge>}
+      />
 
       {/* 4 Bento KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <Grid cols="1-sm-2" gap="4" className="lg:grid-cols-4">
         <BentoStatCard
           label="Cycle Completion"
           value={`${data.completionRatePct}%`}
@@ -200,10 +199,10 @@ export function AnalyticsPage() {
           value={data.avgKrasPerEmployee.toFixed(1)}
           subtext="Across active cycle"
         />
-      </div>
+      </Grid>
 
       {/* Charts Grid */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <Grid cols="1" gap="6" className="lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Goal Workflow Funnel</CardTitle>
@@ -271,9 +270,9 @@ export function AnalyticsPage() {
             </CardContent>
           </Card>
         )}
-      </div>
+      </Grid>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <Grid cols="1" gap="6" className="lg:grid-cols-12">
         <Card className="lg:col-span-7">
           <CardHeader>
             <CardTitle>Department Completion Progress</CardTitle>
@@ -298,38 +297,43 @@ export function AnalyticsPage() {
                   name: 'Niraj Singh',
                   role: 'Engineering Director · Platform',
                   status: '100% Complete',
-                  tone: 'emerald' as const,
+                  tone: BadgeTone.Emerald,
                 },
                 {
                   name: 'Kavita Rao',
                   role: 'Eng. Manager · Core Platform',
                   status: '100% Goals Approved',
-                  tone: 'emerald' as const,
+                  tone: BadgeTone.Emerald,
                 },
                 {
                   name: 'Prangya Mishra',
                   role: 'Director · Leadership',
                   status: 'Calibration Lock Ready',
-                  tone: 'cobalt' as const,
+                  tone: BadgeTone.Cobalt,
                 },
               ].map((item) => (
-                <div
+                <Flex
+                  direction="row"
                   key={item.name}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E4E7] bg-[#F4F5F7]/60 px-3.5 py-2.5"
+                  align="center"
+                  justify="between"
+                  wrap="wrap"
+                  gap="2"
+                  className="rounded-xl border border-[#E4E4E7] bg-[#F4F5F7]/60 px-3.5 py-2.5"
                 >
-                  <div>
-                    <div className="text-sm font-semibold text-[#09090B]">{item.name}</div>
-                    <div className="text-xs text-[#52525B]">{item.role}</div>
-                  </div>
+                  <Flex direction="col">
+                    <Flex className="text-sm font-semibold text-[#09090B]">{item.name}</Flex>
+                    <Flex className="text-xs text-[#52525B]">{item.role}</Flex>
+                  </Flex>
                   <Badge tone={item.tone}>{item.status}</Badge>
-                </div>
+                </Flex>
               ))}
             </CardContent>
           </Card>
         )}
-      </div>
+      </Grid>
       {!isPreviewMode && people && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Grid cols="1-sm-2" gap="4" className="lg:grid-cols-4">
           <BentoStatCard
             label="Manager Calibration"
             value={`${people.managerCalibration.eligibleManagerCount} / ${people.managerCalibration.managerCount}`}
@@ -357,38 +361,38 @@ export function AnalyticsPage() {
             subtext="Increment-percent-points only; not salary-weighted"
             accent="crimson"
           />
-        </div>
+        </Grid>
       )}
       {!isPreviewMode && people && (
         <Card>
           <CardHeader>
             <CardTitle>Manager Rating Calibration</CardTitle>
             <CardDescription>
-              {currentUser?.role === 'Admin'
+              {currentUser?.role === UserRole.Admin
                 ? `Only anonymized scores for managers with at least ${people.managerCalibration.minimumEmployeesPerManager} reviewed employees are shown.`
                 : `Your score is shown only when your sample meets the ${people.managerCalibration.minimumEmployeesPerManager}-employee minimum.`}
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-zinc-200 p-3 text-sm">
+            <Flex direction="row" className="rounded-xl border border-zinc-200 p-3 text-sm">
               Your leniency z-score:{' '}
               <strong>
                 {people.managerCalibration.actorLeniencyZScore == null
                   ? 'Suppressed / unavailable'
                   : people.managerCalibration.actorLeniencyZScore.toFixed(3)}
               </strong>
-            </div>
-            <div className="rounded-xl border border-zinc-200 p-3 text-sm">
+            </Flex>
+            <Flex direction="row" className="rounded-xl border border-zinc-200 p-3 text-sm">
               Your severity z-score:{' '}
               <strong>
                 {people.managerCalibration.actorSeverityZScore == null
                   ? 'Suppressed / unavailable'
                   : people.managerCalibration.actorSeverityZScore.toFixed(3)}
               </strong>
-            </div>
+            </Flex>
           </CardContent>
         </Card>
       )}
-    </div>
+    </Flex>
   );
 }

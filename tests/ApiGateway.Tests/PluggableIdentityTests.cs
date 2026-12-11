@@ -1,6 +1,9 @@
 using System.Security.Claims;
+
 using ApiGateway.Security;
+
 using Contracts.Security;
+
 using FluentAssertions;
 
 namespace ApiGateway.Tests;
@@ -18,7 +21,7 @@ public class PluggableIdentityTests
             Role = AppRoles.Manager
         };
 
-        var claims = PluggableIdentityHandler.BuildClaims(manager);
+        List<Claim> claims = PluggableIdentityHandler.BuildClaims(manager);
         claims.Where(c => c.Type == ClaimTypes.Role).Select(c => c.Value)
             .Should().BeEquivalentTo([AppRoles.Manager, AppRoles.Employee]);
     }
@@ -34,7 +37,7 @@ public class PluggableIdentityTests
             Role = AppRoles.Employee
         };
 
-        var claims = PluggableIdentityHandler.BuildClaims(emp);
+        List<Claim> claims = PluggableIdentityHandler.BuildClaims(emp);
         claims.Where(c => c.Type == ClaimTypes.Role).Select(c => c.Value)
             .Should().BeEquivalentTo([AppRoles.Employee]);
     }

@@ -1,14 +1,36 @@
-import { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Lock, RotateCcw } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
-import { Badge } from '../components/ui/Badge';
-import { Button } from '../components/ui/Button';
-import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
-import { SegmentedTabs } from '../components/ui/Tabs';
-import { api } from '../lib/api';
+import { useAuth } from '@/context/AuthContext';
+import { api } from '@/lib/api';
+import {
+  computeCompositeScore,
+  computeWeightedKraAverage,
+  getManagerReviewLevel,
+} from '@/lib/appraisalUtils';
+import { formatScore, getErrorMessage } from '@/lib/utils';
+import { AppraisalReviewStatus, BadgeTone, ReviewLevel, UserRole } from '@/types/enums';
+import {
+  AlertBanner,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Flex,
+  Grid,
+  LoadingSkeleton,
+  PageHeader,
+  SegmentedTabs,
+} from '@/components/ui';
+import type { AppraisalReviewDto, CompetencyItemDto, KraDto } from '@/types/api';
 
-type ReviewTab = 'all' | 'kras' | 'competencies';
+enum ManagerReviewTab {
+  All = 'all',
+  Kras = 'kras',
+  Competencies = 'competencies',
+}
 
 interface CompetencyCard {
   id: string;
@@ -45,6 +67,8 @@ const COMPETENCIES: CompetencyCard[] = [
   },
 ];
 
+const RATING_CHOICES = [1, 2, 3, 4, 5] as const;
+
 export function ManagerReviewsPage() {
   const { isPreviewMode } = useAuth();
   if (!isPreviewMode) return <LiveManagerReviewsPage />;
@@ -54,7 +78,7 @@ export function ManagerReviewsPage() {
 
 function PreviewManagerReviewsPage() {
   const { activeCycle } = useAuth();
-  const [tab, setTab] = useState<ReviewTab>('all');
+  const [tab, setTab] = useState<ManagerReviewTab>(ManagerReviewTab.All);
   const [selectedReviewee, setSelectedReviewee] = useState('Aarav Mehta');
   const [l2Score, setL2Score] = useState(4);
   const [l2Rationale, setL2Rationale] = useState(
@@ -62,201 +86,361 @@ function PreviewManagerReviewsPage() {
   );
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
-  const showKras = tab === 'all' || tab === 'kras';
-  const showComps = tab === 'all' || tab === 'competencies';
+  const showKras = tab === ManagerReviewTab.All || tab === ManagerReviewTab.Kras;
+  const showComps = tab === ManagerReviewTab.All || tab === ManagerReviewTab.Competencies;
+
+  const handleSelectPreviewReviewee = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    setSelectedReviewee(event.target.value);
+  };
+
+  const handleSelectPreviewReviewTab = (nextTab: ManagerReviewTab) => {
+    setTab(nextTab);
+  };
+
+  const handleSelectPreviewL2Score = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    setL2Score(Number(event.target.value));
+  };
+
+  const handlePreviewL2CommentaryChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setL2Rationale(event.target.value);
+  };
+
+  const handleSavePreviewReviewDraft = () => {
+    setStatusMessage('L2 review draft saved locally.');
+  };
+
+  const handleReturnPreviewReviewToL1 = () => {
+    setStatusMessage('Review returned to L1 Manager Kavita Rao for recalibration.');
+  };
+
+  const handleConfirmPreviewL2Review = () => {
+    setStatusMessage(`L2 Skip-Level review confirmed at ${l2Score}/5 for ${selectedReviewee}.`);
+  };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-[#09090B]">Manager Reviews (L1 &amp; L2)</h1>
-          <p className="text-sm text-[#52525B]">
-            Reviewing: <strong className="text-[#09090B]">{selectedReviewee}</strong> ·{' '}
-            {activeCycle?.fiscalYear ?? 'FY 2026-27'}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
+    <Flex data-testid="manager-reviews-page" className="space-y-6" direction="col">
+      <PageHeader
+        title="Manager Reviews (L1 & L2)"
+        subtitle={`Reviewing: ${selectedReviewee} · ${activeCycle?.fiscalYear ?? 'FY 2026-27'}`}
+        actions={
           <select
             aria-label="Select employee review"
             value={selectedReviewee}
-            onChange={(e) => setSelectedReviewee(e.target.value)}
+            onChange={handleSelectPreviewReviewee}
             className="min-h-[38px] rounded-xl border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#09090B] focus:outline-none"
           >
             <option value="Aarav Mehta">Aarav Mehta · Sr. Backend Eng</option>
             <option value="Priya Nair">Priya Nair · Senior SWE</option>
             <option value="Kavita Rao">Kavita Rao · Eng. Manager</option>
           </select>
-        </div>
-      </div>
+        }
+      />
 
       {/* Dual-Stage Review Status Banner Card */}
       <Card>
-        <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <div className="flex flex-col items-start gap-1.5 rounded-xl border border-[#E4E4E7] bg-[#F4F5F7]/60 p-4">
-            <span className="text-[11px] font-semibold tracking-wider text-[#71717A] uppercase">
-              Employee
-            </span>
-            <span className="text-sm font-bold text-[#09090B]">{selectedReviewee}</span>
-            <span className="text-xs text-[#52525B]">Platform Engineering</span>
-            <Badge tone="slate">Self Score: 4.15 / 5.00</Badge>
-          </div>
+        <CardContent>
+          <Grid cols="1-md-3" gap="4">
+            <Flex
+              direction="col"
+              align="start"
+              gap="1.5"
+              className="rounded-xl border border-[#E4E4E7] bg-[#F4F5F7]/60 p-4"
+            >
+              <span className="text-[11px] font-semibold tracking-wider text-[#71717A] uppercase">
+                Employee
+              </span>
+              <span className="text-sm font-bold text-[#09090B]">{selectedReviewee}</span>
+              <span className="text-xs text-[#52525B]">Platform Engineering</span>
+              <Badge tone={BadgeTone.Slate}>Self Score: 4.15 / 5.00</Badge>
+            </Flex>
 
-          <div className="flex flex-col items-start gap-1.5 rounded-xl border border-[#E4E4E7] bg-[#F4F5F7]/60 p-4">
-            <span className="text-[11px] font-semibold tracking-wider text-[#71717A] uppercase">
-              L1 Direct Manager
-            </span>
-            <span className="text-sm font-bold text-[#09090B]">Kavita Rao</span>
-            <span className="text-xs text-[#52525B]">Eng. Manager · Core Platform</span>
-            <Badge tone="emerald">Approved 12 May 2026 · 4.20</Badge>
-          </div>
+            <Flex
+              direction="col"
+              align="start"
+              gap="1.5"
+              className="rounded-xl border border-[#E4E4E7] bg-[#F4F5F7]/60 p-4"
+            >
+              <span className="text-[11px] font-semibold tracking-wider text-[#71717A] uppercase">
+                L1 Direct Manager
+              </span>
+              <span className="text-sm font-bold text-[#09090B]">Kavita Rao</span>
+              <span className="text-xs text-[#52525B]">Eng. Manager · Core Platform</span>
+              <Badge tone={BadgeTone.Emerald}>Approved 12 May 2026 · 4.20</Badge>
+            </Flex>
 
-          <div className="flex flex-col items-start gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
-            <span className="text-[11px] font-semibold tracking-wider text-[#4338CA] uppercase">
-              L2 Skip-Level
-            </span>
-            <span className="text-sm font-bold text-[#09090B]">Niraj Singh</span>
-            <span className="text-xs text-[#52525B]">Engineering Director · Platform</span>
-            <Badge tone="cobalt">{statusMessage ? 'L2 Review Confirmed' : 'Pending L2 Sign-Off'}</Badge>
-          </div>
+            <Flex
+              direction="col"
+              align="start"
+              gap="1.5"
+              className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4"
+            >
+              <span className="text-[11px] font-semibold tracking-wider text-[#4338CA] uppercase">
+                L2 Skip-Level
+              </span>
+              <span className="text-sm font-bold text-[#09090B]">Niraj Singh</span>
+              <span className="text-xs text-[#52525B]">Engineering Director · Platform</span>
+              <Badge tone={BadgeTone.Cobalt}>
+                {statusMessage ? 'L2 Review Confirmed' : 'Pending L2 Sign-Off'}
+              </Badge>
+            </Flex>
+          </Grid>
         </CardContent>
       </Card>
 
       <SegmentedTabs
         value={tab}
-        onChange={setTab}
+        onChange={handleSelectPreviewReviewTab}
         options={[
-          { id: 'all', label: 'All Sections' },
-          { id: 'kras', label: 'KRA Ratings' },
-          { id: 'competencies', label: 'Competencies (4)' },
+          { id: ManagerReviewTab.All, label: 'All Sections' },
+          { id: ManagerReviewTab.Kras, label: 'KRA Ratings' },
+          { id: ManagerReviewTab.Competencies, label: 'Competencies (4)' },
         ]}
       />
 
       {showKras && (
         <Card>
           <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
+            <Flex direction="row" align="center" justify="between" wrap="wrap" gap="2">
+              <Flex direction="col">
                 <span className="font-mono text-[11px] font-semibold text-[#E9292D]">
                   KRA 01 · WEIGHT 40%
                 </span>
                 <CardTitle>Platform Reliability &amp; API Latency</CardTitle>
-              </div>
-              <Badge tone="cobalt">Side-by-Side Comparison</Badge>
-            </div>
+              </Flex>
+              <Badge tone={BadgeTone.Cobalt}>Side-by-Side Comparison</Badge>
+            </Flex>
           </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <div className="rounded-xl border border-[#E4E4E7] bg-[#F4F5F7] p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-[#09090B]">Employee Self</span>
-                <Badge tone="slate">4 / 5</Badge>
-              </div>
-              <p className="mt-2.5 text-xs leading-relaxed text-[#52525B]">
-                Reduced p99 gateway latency from 420ms to 185ms via Redis caching and maintained 99.98%
-                uptime.
-              </p>
-            </div>
+          <CardContent>
+            <Grid cols="1" gap="4" className="lg:grid-cols-3">
+              <Flex direction="col" className="rounded-xl border border-[#E4E4E7] bg-[#F4F5F7] p-4">
+                <Flex direction="row" align="center" justify="between">
+                  <span className="text-xs font-bold text-[#09090B]">Employee Self</span>
+                  <Badge tone={BadgeTone.Slate}>4 / 5</Badge>
+                </Flex>
+                <p className="mt-2.5 text-xs leading-relaxed text-[#52525B]">
+                  Reduced p99 gateway latency from 420ms to 185ms via Redis caching and maintained 99.98%
+                  uptime.
+                </p>
+              </Flex>
 
-            <div className="rounded-xl border border-[#E4E4E7] bg-white p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-[#09090B]">L1 Review (Kavita Rao)</span>
-                <Badge tone="emerald">4 / 5</Badge>
-              </div>
-              <p className="mt-2.5 text-xs leading-relaxed text-[#52525B]">
-                Verified telemetry metrics; eliminated peak-load PagerDuty alerts across core auth endpoints.
-              </p>
-            </div>
+              <Flex direction="col" className="rounded-xl border border-[#E4E4E7] bg-white p-4">
+                <Flex direction="row" align="center" justify="between">
+                  <span className="text-xs font-bold text-[#09090B]">L1 Review (Kavita Rao)</span>
+                  <Badge tone={BadgeTone.Emerald}>4 / 5</Badge>
+                </Flex>
+                <p className="mt-2.5 text-xs leading-relaxed text-[#52525B]">
+                  Verified telemetry metrics; eliminated peak-load PagerDuty alerts across core auth
+                  endpoints.
+                </p>
+              </Flex>
 
-            <div className="rounded-xl border-2 border-[#4338CA] bg-indigo-50/20 p-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#4338CA]">L2 Skip-Level (Niraj Singh)</span>
-                <select
-                  aria-label="L2 rating"
-                  value={l2Score}
-                  onChange={(e) => setL2Score(Number(e.target.value))}
-                  className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1 font-mono text-xs font-bold text-[#4338CA] focus:outline-none"
-                >
-                  {[5, 4, 3, 2, 1].map((n) => (
-                    <option key={n} value={n}>
-                      {n} / 5
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <textarea
-                aria-label="L2 skip-level commentary"
-                rows={3}
-                value={l2Rationale}
-                onChange={(e) => setL2Rationale(e.target.value)}
-                className="mt-2.5 w-full rounded-lg border border-indigo-200 bg-white p-2.5 text-xs leading-relaxed text-[#09090B] focus:outline-none"
-              />
-              <div className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[#4338CA]">
-                <Lock className="h-3 w-3" /> Private L2 note hidden from employee
-              </div>
-            </div>
+              <Flex direction="col" className="rounded-xl border-2 border-[#4338CA] bg-indigo-50/20 p-4">
+                <Flex direction="row" align="center" justify="between" gap="2">
+                  <span className="text-xs font-bold text-[#4338CA]">L2 Skip-Level (Niraj Singh)</span>
+                  <select
+                    aria-label="L2 rating"
+                    value={l2Score}
+                    onChange={handleSelectPreviewL2Score}
+                    className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1 font-mono text-xs font-bold text-[#4338CA] focus:outline-none"
+                  >
+                    {[5, 4, 3, 2, 1].map((n) => (
+                      <option key={n} value={n}>
+                        {n} / 5
+                      </option>
+                    ))}
+                  </select>
+                </Flex>
+                <textarea
+                  aria-label="L2 skip-level commentary"
+                  rows={3}
+                  value={l2Rationale}
+                  onChange={handlePreviewL2CommentaryChange}
+                  className="mt-2.5 w-full rounded-lg border border-indigo-200 bg-white p-2.5 text-xs leading-relaxed text-[#09090B] focus:outline-none"
+                />
+                <Flex className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[#4338CA]">
+                  <Lock className="h-3 w-3" /> Private L2 note hidden from employee
+                </Flex>
+              </Flex>
+            </Grid>
           </CardContent>
         </Card>
       )}
 
       {showComps && (
-        <div className="space-y-3">
-          <div>
+        <Flex className="space-y-3" direction="col">
+          <Flex direction="col">
             <h2 className="font-display text-lg font-bold text-[#09090B]">
               Core Competency Behavioral Rubric
             </h2>
             <p className="text-xs text-[#52525B]">
               4 competencies weighted at 30% of final composite rating.
             </p>
-          </div>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          </Flex>
+          <Grid cols="1-md-2" gap="4">
             {COMPETENCIES.map((c) => (
               <Card key={c.id} className="p-4">
-                <div className="flex items-center justify-between gap-2">
+                <Flex direction="row" align="center" justify="between" gap="2">
                   <span className="text-sm font-bold text-[#09090B]">{c.title}</span>
-                  <Badge tone={c.rating >= 5 ? 'crimson' : 'cobalt'}>{c.rating} / 5</Badge>
-                </div>
+                  <Badge tone={c.rating >= 5 ? BadgeTone.Crimson : BadgeTone.Cobalt}>{c.rating} / 5</Badge>
+                </Flex>
                 <p className="mt-2 text-xs leading-relaxed text-[#52525B]">{c.rationale}</p>
               </Card>
             ))}
-          </div>
-        </div>
+          </Grid>
+        </Flex>
       )}
 
       {statusMessage && (
-        <div
-          role="status"
-          className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800"
-        >
+        <AlertBanner tone="success" className="text-xs font-semibold">
           {statusMessage}
-        </div>
+        </AlertBanner>
       )}
 
       {/* Action Footer */}
       <Card className="p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Button variant="secondary" onClick={() => setStatusMessage('L2 review draft saved locally.')}>
+        <Flex direction="row" align="center" justify="between" wrap="wrap" gap="3">
+          <Button variant="secondary" onClick={handleSavePreviewReviewDraft}>
             Save Draft
           </Button>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="amber"
-              onClick={() => setStatusMessage('Review returned to L1 Manager Kavita Rao for recalibration.')}
-            >
+          <Flex direction="row" align="center" wrap="wrap" gap="2">
+            <Button variant="amber" onClick={handleReturnPreviewReviewToL1}>
               <RotateCcw className="h-3.5 w-3.5" />
               <span>Return to L1</span>
             </Button>
-            <Button
-              onClick={() =>
-                setStatusMessage(`L2 Skip-Level review confirmed at ${l2Score}/5 for ${selectedReviewee}.`)
-              }
-            >
+            <Button onClick={handleConfirmPreviewL2Review}>
               <CheckCircle2 className="h-3.5 w-3.5" />
               <span>Confirm L2 Review</span>
             </Button>
-          </div>
-        </div>
+          </Flex>
+        </Flex>
       </Card>
-    </div>
+    </Flex>
+  );
+}
+
+function ManagerKraRatingCard({
+  kra,
+  review,
+  reviewLevel,
+  score,
+  ready,
+  onSelectScore,
+}: {
+  kra: KraDto;
+  review: AppraisalReviewDto;
+  reviewLevel: ReviewLevel.L1 | ReviewLevel.L2;
+  score: number;
+  ready: boolean;
+  onSelectScore: (kraId: string, nextScore: number) => void;
+}) {
+  const selfRating = review.selfRatings.find((rating) => rating.kraId === kra.id);
+  const l1KraRating = review.managerKraRatings.find(
+    (rating) => rating.kraId === kra.id && rating.level === ReviewLevel.L1,
+  );
+
+  const handleManagerKraScoreChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    onSelectScore(kra.id ?? '', Number(event.target.value));
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          {kra.title} · {kra.weightage}%
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <Grid cols="1-md-2" gap="4" className={reviewLevel === ReviewLevel.L2 ? 'md:grid-cols-3' : undefined}>
+          <Flex direction="col" className="rounded-xl bg-zinc-50 p-4">
+            <Flex direction="row" className="text-xs font-semibold">
+              Employee self · {selfRating?.score ?? '—'} / 5
+            </Flex>
+            <p className="mt-2 text-sm text-zinc-600">
+              {selfRating?.achievementSummary || 'No self-appraisal submitted.'}
+            </p>
+          </Flex>
+          {reviewLevel === ReviewLevel.L2 && (
+            <Flex direction="col" className="rounded-xl border border-zinc-200 bg-white p-4">
+              <Flex direction="row" className="text-xs font-semibold">
+                L1 Manager rating · {l1KraRating?.score ?? '—'} / 5
+              </Flex>
+              <p className="mt-2 text-xs text-zinc-500">
+                {l1KraRating ? 'Verified by direct L1 manager.' : 'Awaiting L1 rating.'}
+              </p>
+            </Flex>
+          )}
+          <label className="text-xs font-semibold">
+            Your {reviewLevel} rating
+            <select
+              aria-label={`${reviewLevel} rating for ${kra.title}`}
+              value={score}
+              disabled={!ready}
+              onChange={handleManagerKraScoreChange}
+              className="mt-2 block min-h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm"
+            >
+              {RATING_CHOICES.map((choice) => (
+                <option key={choice} value={choice}>
+                  {choice} / 5
+                </option>
+              ))}
+            </select>
+          </label>
+        </Grid>
+      </CardContent>
+    </Card>
+  );
+}
+
+function ManagerCompetencyRatingCard({
+  item,
+  review,
+  reviewLevel,
+  score,
+  ready,
+  onSelectScore,
+}: {
+  item: CompetencyItemDto;
+  review: AppraisalReviewDto;
+  reviewLevel: ReviewLevel.L1 | ReviewLevel.L2;
+  score: number;
+  ready: boolean;
+  onSelectScore: (itemId: string, nextScore: number) => void;
+}) {
+  const l1Comp = review.competencyRatings.find(
+    (r) => r.competencyItemId === item.id && r.level === ReviewLevel.L1,
+  );
+
+  const handleManagerCompScoreChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    onSelectScore(item.id, Number(event.target.value));
+  };
+
+  return (
+    <Card className="p-4">
+      <Flex direction="row" align="center" justify="between" wrap="wrap" gap="3">
+        <Flex direction="col">
+          <Flex className="font-semibold">{item.name}</Flex>
+          <Flex className="text-xs text-zinc-500">{item.behavioralAnchors}</Flex>
+          {reviewLevel === ReviewLevel.L2 && l1Comp && (
+            <Flex direction="row" className="mt-1 text-xs font-medium text-emerald-700">
+              L1 rating: {l1Comp.score} / 5
+            </Flex>
+          )}
+        </Flex>
+        <select
+          aria-label={`${reviewLevel} competency rating for ${item.name}`}
+          value={score}
+          disabled={!ready}
+          onChange={handleManagerCompScoreChange}
+          className="min-h-10 rounded-xl border border-zinc-200 bg-white px-3 text-sm"
+        >
+          {RATING_CHOICES.map((choice) => (
+            <option key={choice} value={choice}>
+              {choice} / 5
+            </option>
+          ))}
+        </select>
+      </Flex>
+    </Card>
   );
 }
 
@@ -276,7 +460,7 @@ function LiveManagerReviewsPage() {
       teamQuery.data?.[0]?.employeeId ??
       '');
   const selectedEmployee = teamQuery.data?.find((person) => person.employeeId === selectedEmployeeId);
-  const reviewLevel = selectedEmployee?.relationship.startsWith('Skip-Level') ? 'L2' : 'L1';
+  const reviewLevel = getManagerReviewLevel(selectedEmployee?.relationship);
   const goalsQuery = useQuery({
     queryKey: ['employee-goals', cycleId, selectedEmployeeId, selectedUserId],
     queryFn: () => api.getEmployeeGoals(cycleId, selectedEmployeeId),
@@ -295,9 +479,10 @@ function LiveManagerReviewsPage() {
   const privateNotesQuery = useQuery({
     queryKey: ['l2-private-notes', cycleId, selectedEmployeeId, selectedUserId],
     queryFn: () => api.getL2PrivateNotes(cycleId, selectedEmployeeId),
-    enabled: Boolean(cycleId && selectedEmployeeId && reviewLevel === 'L2'),
+    enabled: Boolean(cycleId && selectedEmployeeId && reviewLevel === ReviewLevel.L2),
     retry: false,
   });
+
   const draftKey = `${selectedEmployeeId}:${reviewLevel}:${reviewQuery.dataUpdatedAt}`;
   const [kraScoreDrafts, setKraScoreDrafts] = useState<Record<string, Record<string, number>>>({});
   const [competencyScoreDrafts, setCompetencyScoreDrafts] = useState<Record<string, Record<string, number>>>(
@@ -331,25 +516,14 @@ function LiveManagerReviewsPage() {
   const privateNote = privateNotesByEmp[selectedEmployeeId] ?? '';
   const strengths =
     strengthsDrafts[draftKey] ??
-    (reviewLevel === 'L1' ? (reviewQuery.data?.l1Strengths ?? '') : (reviewQuery.data?.l2Strengths ?? ''));
+    (reviewLevel === ReviewLevel.L1
+      ? (reviewQuery.data?.l1Strengths ?? '')
+      : (reviewQuery.data?.l2Strengths ?? ''));
   const growthAreas =
     growthAreasDrafts[draftKey] ??
-    (reviewLevel === 'L1'
+    (reviewLevel === ReviewLevel.L1
       ? (reviewQuery.data?.l1GrowthAreas ?? '')
       : (reviewQuery.data?.l2GrowthAreas ?? ''));
-
-  const setKraScore = (kraId: string, score: number) => {
-    setKraScoreDrafts((prev) => ({
-      ...prev,
-      [draftKey]: { ...(prev[draftKey] ?? serverKraScores), [kraId]: score },
-    }));
-  };
-  const setCompetencyScore = (itemId: string, score: number) => {
-    setCompetencyScoreDrafts((prev) => ({
-      ...prev,
-      [draftKey]: { ...(prev[draftKey] ?? serverCompetencyScores), [itemId]: score },
-    }));
-  };
 
   const submitMutation = useMutation({
     mutationFn: () => {
@@ -369,9 +543,9 @@ function LiveManagerReviewsPage() {
           })),
         strengths,
         growthAreas,
-        privateNote: reviewLevel === 'L2' ? privateNote : null,
+        privateNote: reviewLevel === ReviewLevel.L2 ? privateNote : null,
       };
-      return reviewLevel === 'L1'
+      return reviewLevel === ReviewLevel.L1
         ? api.submitL1Review(cycleId, selectedEmployeeId, request)
         : api.submitL2Review(cycleId, selectedEmployeeId, request);
     },
@@ -380,243 +554,200 @@ function LiveManagerReviewsPage() {
       await queryClient.invalidateQueries({ queryKey: ['appraisal-review', cycleId, selectedEmployeeId] });
       await queryClient.invalidateQueries({ queryKey: ['team-goals', cycleId] });
     },
-    onError: (error) => setActionError(error instanceof Error ? error.message : 'Unable to submit review.'),
+    onError: (error) => setActionError(getErrorMessage(error, 'Unable to submit review.')),
   });
 
-  if (teamQuery.isLoading) return <div className="h-80 animate-pulse rounded-2xl bg-zinc-200/70" />;
+  const handleSelectEmployeeForReview = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    setSelectedEmployeeIdInput(event.target.value);
+  };
+
+  const handleSelectManagerKraScore = (kraId: string, score: number) => {
+    setKraScoreDrafts((prev) => ({
+      ...prev,
+      [draftKey]: { ...(prev[draftKey] ?? serverKraScores), [kraId]: score },
+    }));
+  };
+
+  const handleSelectManagerCompScore = (itemId: string, score: number) => {
+    setCompetencyScoreDrafts((prev) => ({
+      ...prev,
+      [draftKey]: { ...(prev[draftKey] ?? serverCompetencyScores), [itemId]: score },
+    }));
+  };
+
+  const handleStrengthsTextChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setStrengthsDrafts((prev) => ({ ...prev, [draftKey]: event.target.value }));
+  };
+
+  const handleGrowthAreasTextChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setGrowthAreasDrafts((prev) => ({ ...prev, [draftKey]: event.target.value }));
+  };
+
+  const handlePrivateL2NoteChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setPrivateNotesByEmp((prev) => ({ ...prev, [selectedEmployeeId]: event.target.value }));
+  };
+
+  const handleSubmitManagerReview = () => {
+    submitMutation.mutate();
+  };
+
+  if (teamQuery.isLoading) return <LoadingSkeleton />;
   if (teamQuery.isError) {
-    return (
-      <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-        Unable to load reporting-tree reviews.
-      </div>
-    );
+    return <AlertBanner tone="error">Unable to load reporting-tree reviews.</AlertBanner>;
   }
   if (!teamQuery.data?.length) {
-    return (
-      <div role="status" className="rounded-2xl border border-[#E4E4E7] bg-white p-5 text-sm text-[#52525B]">
-        No employees are assigned to your review scope.
-      </div>
-    );
+    return <AlertBanner>No employees are assigned to your review scope.</AlertBanner>;
   }
 
   const ready =
-    reviewLevel === 'L1'
-      ? reviewQuery.data?.status === 'SelfSubmitted'
-      : reviewQuery.data?.status === 'L1Submitted';
+    reviewLevel === ReviewLevel.L1
+      ? reviewQuery.data?.status === AppraisalReviewStatus.SelfSubmitted
+      : reviewQuery.data?.status === AppraisalReviewStatus.L1Submitted;
   const canSubmit =
-    currentUser?.role === 'Manager' && ready && goalsQuery.data?.kras.length && frameworksQuery.data;
+    currentUser?.role === UserRole.Manager && ready && goalsQuery.data?.kras.length && frameworksQuery.data;
   const reviewStatus = reviewQuery.data?.status;
   const statusBanner = (() => {
     if (ready) return null;
-    if (reviewStatus === 'L1Submitted' && reviewLevel === 'L1') {
+    if (reviewStatus === AppraisalReviewStatus.L1Submitted && reviewLevel === ReviewLevel.L1) {
       return {
-        tone: 'emerald' as const,
+        tone: 'success' as const,
         text: 'L1 review submitted. Waiting for L2 skip-level manager sign-off.',
       };
     }
-    if (reviewStatus === 'L2Submitted') {
+    if (reviewStatus === AppraisalReviewStatus.L2Submitted) {
       return {
-        tone: 'emerald' as const,
+        tone: 'success' as const,
         text: 'L1 & L2 reviews submitted. Ready for HR/Manager calibration.',
       };
     }
-    if (reviewStatus === 'Calibrated') {
-      return { tone: 'emerald' as const, text: 'Appraisal review calibrated and finalized.' };
+    if (reviewStatus === AppraisalReviewStatus.Calibrated) {
+      return { tone: 'success' as const, text: 'Appraisal review calibrated and finalized.' };
     }
     return {
-      tone: 'amber' as const,
+      tone: 'warning' as const,
       text:
-        reviewLevel === 'L1'
+        reviewLevel === ReviewLevel.L1
           ? 'The employee must submit their self-review before L1 can review.'
           : 'L1 must submit their review before L2 can review.',
     };
   })();
 
   const allCompItems = frameworksQuery.data?.flatMap((framework) => framework.items) ?? [];
-  const totalKraWeight = goalsQuery.data?.kras.reduce((sum, kra) => sum + kra.weightage, 0) ?? 0;
-  const liveKraAvg =
-    totalKraWeight > 0
-      ? (goalsQuery.data?.kras.reduce(
-          (sum, kra) => sum + ((kraScores[kra.id ?? ''] ?? 3) * kra.weightage) / 100,
-          0,
-        ) ?? 0)
-      : 0;
+  const liveKraAvg = computeWeightedKraAverage(
+    (goalsQuery.data?.kras ?? []).map((kra) => ({
+      score: kraScores[kra.id ?? ''] ?? 3,
+      weightage: kra.weightage,
+    })),
+  );
   const liveCompAvg =
     allCompItems.length > 0
       ? allCompItems.reduce((sum, item) => sum + (competencyScores[item.id] ?? 3), 0) / allCompItems.length
       : 0;
+  const kraPct = reviewQuery.data?.kraWeightPercent ?? 70;
+  const compPct = reviewQuery.data?.competencyWeightPercent ?? 30;
   const livePreviewScore =
-    ready && allCompItems.length > 0 && totalKraWeight > 0 ? 0.7 * liveKraAvg + 0.3 * liveCompAvg : null;
+    ready && goalsQuery.data?.kras.length && allCompItems.length
+      ? computeCompositeScore(liveKraAvg, liveCompAvg, kraPct, compPct)
+      : null;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-[#09090B]">Manager Reviews (L1 &amp; L2)</h1>
-          <p className="text-sm text-[#52525B]">Persisted sequential reviews · {activeCycle?.fiscalYear}</p>
-        </div>
-        <select
-          aria-label="Select employee review"
-          value={selectedEmployeeId}
-          onChange={(event) => setSelectedEmployeeIdInput(event.target.value)}
-          className="min-h-[38px] rounded-xl border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#09090B]"
-        >
-          {teamQuery.data.map((person) => (
-            <option key={person.employeeId} value={person.employeeId}>
-              {person.fullName} · {person.relationship}
-            </option>
-          ))}
-        </select>
-      </div>
+    <Flex data-testid="manager-reviews-page" className="space-y-6" direction="col">
+      <PageHeader
+        title="Manager Reviews (L1 & L2)"
+        subtitle={`Persisted sequential reviews · ${activeCycle?.fiscalYear ?? ''}`}
+        actions={
+          <select
+            aria-label="Select employee review"
+            value={selectedEmployeeId}
+            onChange={handleSelectEmployeeForReview}
+            className="min-h-[38px] rounded-xl border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#09090B]"
+          >
+            {teamQuery.data.map((person) => (
+              <option key={person.employeeId} value={person.employeeId}>
+                {person.fullName} · {person.relationship}
+              </option>
+            ))}
+          </select>
+        }
+      />
 
       {(goalsQuery.isLoading || reviewQuery.isLoading || frameworksQuery.isLoading) && (
-        <div className="h-40 animate-pulse rounded-2xl bg-zinc-200/70" />
+        <LoadingSkeleton className="h-40" />
       )}
       {(goalsQuery.isError || reviewQuery.isError || frameworksQuery.isError) && (
-        <div
-          role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
-        >
-          Could not load the employee's goal and review data.
-        </div>
+        <AlertBanner tone="error">Could not load the employee&apos;s goal and review data.</AlertBanner>
       )}
 
       {selectedEmployee && reviewQuery.data && goalsQuery.data && frameworksQuery.data && (
         <>
           <Card>
-            <CardContent className="grid gap-4 md:grid-cols-3">
-              <div>
-                <div className="text-xs font-semibold text-zinc-500">Employee</div>
-                <div className="font-semibold">{selectedEmployee.fullName}</div>
-                <Badge tone="slate">{reviewQuery.data.status}</Badge>
-              </div>
-              <div>
-                <div className="text-xs font-semibold text-zinc-500">Review Stage</div>
-                <div className="font-semibold">{reviewLevel} Manager</div>
-                <div className="text-xs text-zinc-500">{selectedEmployee.relationship}</div>
-              </div>
-              <div>
-                <div className="text-xs font-semibold text-zinc-500">
-                  {livePreviewScore !== null ? 'Live Composite Preview' : 'Composite Score'}
-                </div>
-                <div className="font-mono text-xl font-bold">
-                  {(livePreviewScore ?? reviewQuery.data.compositeScore)?.toFixed(2) ?? '—'} / 5
-                </div>
-              </div>
+            <CardContent>
+              <Grid cols="1-md-3" gap="4">
+                <Flex direction="col">
+                  <Flex className="text-xs font-semibold text-zinc-500">Employee</Flex>
+                  <Flex className="font-semibold">{selectedEmployee.fullName}</Flex>
+                  <Badge tone={BadgeTone.Slate}>{reviewQuery.data.status}</Badge>
+                </Flex>
+                <Flex direction="col">
+                  <Flex className="text-xs font-semibold text-zinc-500">Review Stage</Flex>
+                  <Flex className="font-semibold">{reviewLevel} Manager</Flex>
+                  <Flex className="text-xs text-zinc-500">{selectedEmployee.relationship}</Flex>
+                </Flex>
+                <Flex direction="col">
+                  <Flex className="text-xs font-semibold text-zinc-500">
+                    {livePreviewScore !== null ? 'Live Composite Preview' : 'Composite Score'}
+                  </Flex>
+                  <Flex className="font-mono text-xl font-bold">
+                    {formatScore(livePreviewScore ?? reviewQuery.data.compositeScore)} / 5
+                  </Flex>
+                </Flex>
+              </Grid>
             </CardContent>
           </Card>
 
-          {statusBanner && (
-            <div
-              role="status"
-              className={`rounded-xl border px-4 py-3 text-sm ${statusBanner.tone === 'emerald' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}
-            >
-              {statusBanner.text}
-            </div>
-          )}
+          {statusBanner && <AlertBanner tone={statusBanner.tone}>{statusBanner.text}</AlertBanner>}
 
-          {goalsQuery.data.kras.map((kra) => {
-            const selfRating = reviewQuery.data.selfRatings.find((rating) => rating.kraId === kra.id);
-            const l1KraRating = reviewQuery.data.managerKraRatings.find(
-              (rating) => rating.kraId === kra.id && rating.level === 'L1',
-            );
-            return (
-              <Card key={kra.id}>
-                <CardHeader>
-                  <CardTitle>
-                    {kra.title} · {kra.weightage}%
-                  </CardTitle>
-                </CardHeader>
-                <CardContent
-                  className={`grid gap-4 ${reviewLevel === 'L2' ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}
-                >
-                  <div className="rounded-xl bg-zinc-50 p-4">
-                    <div className="text-xs font-semibold">
-                      Employee self · {selfRating?.score ?? '—'} / 5
-                    </div>
-                    <p className="mt-2 text-sm text-zinc-600">
-                      {selfRating?.achievementSummary || 'No self-appraisal submitted.'}
-                    </p>
-                  </div>
-                  {reviewLevel === 'L2' && (
-                    <div className="rounded-xl border border-zinc-200 bg-white p-4">
-                      <div className="text-xs font-semibold">
-                        L1 Manager rating · {l1KraRating?.score ?? '—'} / 5
-                      </div>
-                      <p className="mt-2 text-xs text-zinc-500">
-                        {l1KraRating ? 'Verified by direct L1 manager.' : 'Awaiting L1 rating.'}
-                      </p>
-                    </div>
-                  )}
-                  <label className="text-xs font-semibold">
-                    Your {reviewLevel} rating
-                    <select
-                      aria-label={`${reviewLevel} rating for ${kra.title}`}
-                      value={kraScores[kra.id ?? ''] ?? 3}
-                      disabled={!ready}
-                      onChange={(event) => setKraScore(kra.id ?? '', Number(event.target.value))}
-                      className="mt-2 block min-h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm"
-                    >
-                      {[1, 2, 3, 4, 5].map((score) => (
-                        <option key={score} value={score}>
-                          {score} / 5
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+          {goalsQuery.data.kras.map((kra) => (
+            <ManagerKraRatingCard
+              key={kra.id}
+              kra={kra}
+              review={reviewQuery.data}
+              reviewLevel={reviewLevel}
+              score={kraScores[kra.id ?? ''] ?? 3}
+              ready={Boolean(ready)}
+              onSelectScore={handleSelectManagerKraScore}
+            />
+          ))}
+
+          {allCompItems.map((item) => (
+            <ManagerCompetencyRatingCard
+              key={item.id}
+              item={item}
+              review={reviewQuery.data}
+              reviewLevel={reviewLevel}
+              score={competencyScores[item.id] ?? 3}
+              ready={Boolean(ready)}
+              onSelectScore={handleSelectManagerCompScore}
+            />
+          ))}
+
+          {reviewLevel === ReviewLevel.L2 &&
+            (reviewQuery.data.l1Strengths || reviewQuery.data.l1GrowthAreas) && (
+              <Card className="p-4">
+                <CardContent>
+                  <Grid cols="1-md-2" gap="3">
+                    <Flex direction="col" className="rounded-xl bg-zinc-50 p-3">
+                      <Flex className="text-xs font-semibold text-zinc-600">L1 Strengths Summary</Flex>
+                      <p className="mt-1 text-sm text-zinc-800">{reviewQuery.data.l1Strengths || '—'}</p>
+                    </Flex>
+                    <Flex direction="col" className="rounded-xl bg-zinc-50 p-3">
+                      <Flex className="text-xs font-semibold text-zinc-600">L1 Growth Areas Summary</Flex>
+                      <p className="mt-1 text-sm text-zinc-800">{reviewQuery.data.l1GrowthAreas || '—'}</p>
+                    </Flex>
+                  </Grid>
                 </CardContent>
               </Card>
-            );
-          })}
-
-          {allCompItems.map((item) => {
-            const l1Comp = reviewQuery.data.competencyRatings.find(
-              (r) => r.competencyItemId === item.id && r.level === 'L1',
-            );
-            return (
-              <Card key={item.id} className="p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="font-semibold">{item.name}</div>
-                    <div className="text-xs text-zinc-500">{item.behavioralAnchors}</div>
-                    {reviewLevel === 'L2' && l1Comp && (
-                      <div className="mt-1 text-xs font-medium text-emerald-700">
-                        L1 rating: {l1Comp.score} / 5
-                      </div>
-                    )}
-                  </div>
-                  <select
-                    aria-label={`${reviewLevel} competency rating for ${item.name}`}
-                    value={competencyScores[item.id] ?? 3}
-                    disabled={!ready}
-                    onChange={(event) => setCompetencyScore(item.id, Number(event.target.value))}
-                    className="min-h-10 rounded-xl border border-zinc-200 bg-white px-3 text-sm"
-                  >
-                    {[1, 2, 3, 4, 5].map((score) => (
-                      <option key={score} value={score}>
-                        {score} / 5
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </Card>
-            );
-          })}
-
-          {reviewLevel === 'L2' && (reviewQuery.data.l1Strengths || reviewQuery.data.l1GrowthAreas) && (
-            <Card className="p-4">
-              <CardContent className="grid gap-3 md:grid-cols-2">
-                <div className="rounded-xl bg-zinc-50 p-3">
-                  <div className="text-xs font-semibold text-zinc-600">L1 Strengths Summary</div>
-                  <p className="mt-1 text-sm text-zinc-800">{reviewQuery.data.l1Strengths || '—'}</p>
-                </div>
-                <div className="rounded-xl bg-zinc-50 p-3">
-                  <div className="text-xs font-semibold text-zinc-600">L1 Growth Areas Summary</div>
-                  <p className="mt-1 text-sm text-zinc-800">{reviewQuery.data.l1GrowthAreas || '—'}</p>
-                </div>
-              </CardContent>
-            </Card>
-          )}
+            )}
 
           <Card className="p-4">
             <CardContent className="space-y-3">
@@ -625,9 +756,7 @@ function LiveManagerReviewsPage() {
                 <textarea
                   disabled={!ready}
                   value={strengths}
-                  onChange={(event) =>
-                    setStrengthsDrafts((prev) => ({ ...prev, [draftKey]: event.target.value }))
-                  }
+                  onChange={handleStrengthsTextChange}
                   rows={3}
                   className="mt-1 w-full rounded-xl border border-zinc-200 p-3 text-sm disabled:bg-zinc-50"
                 />
@@ -637,14 +766,12 @@ function LiveManagerReviewsPage() {
                 <textarea
                   disabled={!ready}
                   value={growthAreas}
-                  onChange={(event) =>
-                    setGrowthAreasDrafts((prev) => ({ ...prev, [draftKey]: event.target.value }))
-                  }
+                  onChange={handleGrowthAreasTextChange}
                   rows={3}
                   className="mt-1 w-full rounded-xl border border-zinc-200 p-3 text-sm disabled:bg-zinc-50"
                 />
               </label>
-              {reviewLevel === 'L2' && (
+              {reviewLevel === ReviewLevel.L2 && (
                 <label className="block text-xs font-semibold">
                   Private L2 note *{' '}
                   <span className="font-normal text-indigo-700">
@@ -654,42 +781,42 @@ function LiveManagerReviewsPage() {
                     disabled={!ready}
                     aria-label="L2 private note"
                     value={privateNote}
-                    onChange={(event) =>
-                      setPrivateNotesByEmp((prev) => ({ ...prev, [selectedEmployeeId]: event.target.value }))
-                    }
+                    onChange={handlePrivateL2NoteChange}
                     rows={3}
                     className="mt-1 w-full rounded-xl border border-indigo-200 p-3 text-sm disabled:bg-zinc-50"
                   />
                 </label>
               )}
-              {reviewLevel === 'L2' &&
+              {reviewLevel === ReviewLevel.L2 &&
                 privateNotesQuery.data?.map((note) => (
-                  <div
+                  <Flex
                     key={note.id}
                     className="rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-xs text-indigo-900"
                   >
                     {note.note}
-                  </div>
+                  </Flex>
                 ))}
               {actionError && (
-                <div role="alert" className="text-sm text-red-700">
+                <AlertBanner tone="error" className="text-sm">
                   {actionError}
-                </div>
+                </AlertBanner>
               )}
-              <div className="flex justify-end">
+              <Flex justify="end">
                 <Button
                   disabled={
-                    !canSubmit || submitMutation.isPending || (reviewLevel === 'L2' && !privateNote.trim())
+                    !canSubmit ||
+                    submitMutation.isPending ||
+                    (reviewLevel === ReviewLevel.L2 && !privateNote.trim())
                   }
-                  onClick={() => submitMutation.mutate()}
+                  onClick={handleSubmitManagerReview}
                 >
                   {submitMutation.isPending ? 'Submitting…' : `Submit ${reviewLevel} Review`}
                 </Button>
-              </div>
+              </Flex>
             </CardContent>
           </Card>
         </>
       )}
-    </div>
+    </Flex>
   );
 }

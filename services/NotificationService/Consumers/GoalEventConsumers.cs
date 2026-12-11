@@ -1,6 +1,9 @@
 using System.Net;
+
 using Contracts.Events;
+
 using MassTransit;
+
 using NotificationService.Services;
 
 namespace NotificationService.Consumers;
@@ -9,13 +12,13 @@ public sealed class GoalSubmittedConsumer(IEmailSender emailSender, InAppNotific
 {
     public async Task Consume(ConsumeContext<GoalSubmittedEvent> context)
     {
-        var e = context.Message;
-        var recipientEmail = !string.IsNullOrWhiteSpace(e.L1ManagerEmail) ? e.L1ManagerEmail : e.EmployeeEmail;
-        var recipientName = !string.IsNullOrWhiteSpace(e.L1ManagerName) ? e.L1ManagerName : e.EmployeeName;
-        var subject = $"[Appraisal] {e.EmployeeName} submitted goals ({e.CycleName})";
-        var summary = $"{e.EmployeeName} submitted {e.KraCount} KRA(s) totaling {e.TotalWeightage:0.00}% for {e.CycleName}.";
+        GoalSubmittedEvent e = context.Message;
+        string recipientEmail = !string.IsNullOrWhiteSpace(e.L1ManagerEmail) ? e.L1ManagerEmail : e.EmployeeEmail;
+        string recipientName = !string.IsNullOrWhiteSpace(e.L1ManagerName) ? e.L1ManagerName : e.EmployeeName;
+        string subject = $"[Appraisal] {e.EmployeeName} submitted goals ({e.CycleName})";
+        string summary = $"{e.EmployeeName} submitted {e.KraCount} KRA(s) totaling {e.TotalWeightage:0.00}% for {e.CycleName}.";
 
-        var html = $"""
+        string html = $"""
             <div style="font-family:Inter,Arial,sans-serif;max-width:560px;padding:24px;border:1px solid #e2e8f0;border-radius:12px;">
               <h2 style="margin:0 0 12px;color:#0f172a;">Goals Submitted for Review</h2>
               <p style="color:#475569;line-height:1.5;">
@@ -36,15 +39,15 @@ public sealed class GoalReviewedConsumer(IEmailSender emailSender, InAppNotifica
 {
     public async Task Consume(ConsumeContext<GoalReviewedEvent> context)
     {
-        var e = context.Message;
-        var statusLabel = e.Decision == "Approved" ? "Approved" : "Changes Requested";
-        var subject = $"[Appraisal] Your goals were {statusLabel}";
-        var summary = $"{e.ReviewerName} marked your goals for {e.CycleName} as {statusLabel}.{(string.IsNullOrWhiteSpace(e.Comment) ? "" : $" Note: {e.Comment}")}";
-        var commentHtml = string.IsNullOrWhiteSpace(e.Comment)
+        GoalReviewedEvent e = context.Message;
+        string statusLabel = e.Decision == "Approved" ? "Approved" : "Changes Requested";
+        string subject = $"[Appraisal] Your goals were {statusLabel}";
+        string summary = $"{e.ReviewerName} marked your goals for {e.CycleName} as {statusLabel}.{(string.IsNullOrWhiteSpace(e.Comment) ? "" : $" Note: {e.Comment}")}";
+        string commentHtml = string.IsNullOrWhiteSpace(e.Comment)
             ? ""
             : $"<blockquote style=\"border-left:3px solid #2563eb;padding-left:12px;color:#334155;\">{WebUtility.HtmlEncode(e.Comment)}</blockquote>";
 
-        var html = $"""
+        string html = $"""
             <div style="font-family:Inter,Arial,sans-serif;max-width:560px;padding:24px;border:1px solid #e2e8f0;border-radius:12px;">
               <h2 style="margin:0 0 12px;color:#0f172a;">Goal Plan {statusLabel}</h2>
               <p style="color:#475569;line-height:1.5;">
@@ -64,11 +67,11 @@ public sealed class GoalUnlockedConsumer(IEmailSender emailSender, InAppNotifica
 {
     public async Task Consume(ConsumeContext<GoalUnlockedEvent> context)
     {
-        var e = context.Message;
-        var subject = "[Appraisal] Your goals were unlocked for edits";
-        var summary = $"HR ({e.UnlockedByHrName}) unlocked your {e.CycleName} goals. Reason: {e.Reason}";
+        GoalUnlockedEvent e = context.Message;
+        string subject = "[Appraisal] Your goals were unlocked for edits";
+        string summary = $"HR ({e.UnlockedByHrName}) unlocked your {e.CycleName} goals. Reason: {e.Reason}";
 
-        var html = $"""
+        string html = $"""
             <div style="font-family:Inter,Arial,sans-serif;max-width:560px;padding:24px;border:1px solid #e2e8f0;border-radius:12px;">
               <h2 style="margin:0 0 12px;color:#0f172a;">Goal Plan Unlocked by HR</h2>
               <p style="color:#475569;line-height:1.5;">
@@ -88,8 +91,8 @@ public sealed class AppraisalNotificationConsumer(IEmailSender emailSender, InAp
 {
     public async Task Consume(ConsumeContext<AppraisalNotificationEvent> context)
     {
-        var e = context.Message;
-        var html = $"""
+        AppraisalNotificationEvent e = context.Message;
+        string html = $"""
             <div style="font-family:Inter,Arial,sans-serif;max-width:560px;padding:24px;border:1px solid #e2e8f0;border-radius:12px;">
               <h2 style="margin:0 0 12px;color:#0f172a;">{WebUtility.HtmlEncode(e.Headline)}</h2>
               <p style="color:#475569;line-height:1.5;">{WebUtility.HtmlEncode(e.Body)}</p>

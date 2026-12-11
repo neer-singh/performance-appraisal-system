@@ -2,8 +2,8 @@ import { describe, expect, it, jest } from '@jest/globals';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MyGoalsEditor } from '../pages/MyGoalsPage';
-import type { GoalPlanDto } from '../types/api';
+import { MyGoalsEditor } from '@/pages/MyGoalsPage';
+import { GoalStatus, type GoalPlanDto } from '@/types/api';
 
 function renderWithQuery(ui: React.ReactElement) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -14,7 +14,7 @@ const basePlan: GoalPlanDto = {
   id: 'plan-1',
   cycleId: 'cycle-1',
   employeeId: 'emp-1',
-  status: 'Draft',
+  status: GoalStatus.Draft,
   totalWeightage: 80,
   kras: [
     {
@@ -50,8 +50,8 @@ describe('MyGoalsEditor', () => {
         cycleName="FY 2026-27 Annual Appraisal"
         employeeId="emp-1"
         initialPlan={basePlan}
-        onSaveDraft={onSaveDraft}
-        onSubmitPlan={onSubmitPlan}
+        handleSaveDraft={onSaveDraft}
+        handleSubmitPlan={onSubmitPlan}
         isSaving={false}
         isSubmitting={false}
         actionError={null}
@@ -83,6 +83,7 @@ describe('MyGoalsEditor', () => {
   it('shows Zod validation error when trying to save a KRA with an empty title', async () => {
     const user = userEvent.setup();
     const onSaveDraft = jest.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const onSubmitPlan = jest.fn<() => Promise<void>>().mockResolvedValue(undefined);
 
     const emptyDraft: GoalPlanDto = {
       ...basePlan,
@@ -96,8 +97,8 @@ describe('MyGoalsEditor', () => {
         cycleName="FY 2026-27 Annual Appraisal"
         employeeId="emp-1"
         initialPlan={emptyDraft}
-        onSaveDraft={onSaveDraft}
-        onSubmitPlan={jest.fn<() => Promise<void>>()}
+        handleSaveDraft={onSaveDraft}
+        handleSubmitPlan={onSubmitPlan}
         isSaving={false}
         isSubmitting={false}
         actionError={null}
