@@ -31,16 +31,8 @@ const EMPLOYEE_ALLOWED_TABS: NavTab[] = ['okrs-goals', 'self-review', 'feedback-
 const MANAGER_DENIED_TABS: NavTab[] = ['people-cycles'];
 
 function MainRouter() {
-  const { currentUser, isPreviewMode } = useAuth();
+  const { currentUser } = useAuth();
   const [activeTab, setActiveTab] = useState<NavTab>('okrs-goals');
-  const demoOnlyTabs: NavTab[] = [
-    'self-review',
-    'manager-reviews',
-    'feedback-360',
-    'calibration',
-    'compensation',
-    'growth-pip',
-  ];
 
   useEffect(() => {
     const role = currentUser?.role;
@@ -54,11 +46,6 @@ function MainRouter() {
   return (
     <AppShell activeTab={activeTab} onSelectTab={setActiveTab}>
       <Suspense fallback={<PageLoadingFallback />}>
-        {!isPreviewMode && demoOnlyTabs.includes(activeTab) && (
-          <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900">
-            Demo workflow: actions on this screen are not persisted until the corresponding Phase 2–4 APIs are enabled.
-          </div>
-        )}
         {activeTab === 'okrs-goals' && <MyGoalsPage />}
         {activeTab === 'team-alignment' && <TeamGoalsPage />}
         {activeTab === 'people-cycles' && <AdminPortalPage />}
