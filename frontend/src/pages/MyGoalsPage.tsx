@@ -9,11 +9,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Clock, History, Plus, Save, Send, Target, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
-import { isGoalEditable } from '@/lib/appraisalUtils';
+import { getGoalNextStep, isGoalEditable } from '@/lib/appraisalUtils';
 import { formatDateTime, formatPercent, getErrorMessage, roundTo } from '@/lib/utils';
 import { GoalStatus } from '@/types/enums';
 import {
   AlertBanner,
+  BentoStatCard,
   Drawer,
   FieldError,
   Flex,
@@ -380,6 +381,28 @@ export function MyGoalsEditor({
           {savedNotice}
         </AlertBanner>
       )}
+
+      {/* Plan summary (Stitch 01: KRAs · KPIs · weightage · status) */}
+      <Grid cols="1-sm-2" gap="4" className="lg:grid-cols-4">
+        <BentoStatCard label="Total KRAs" value={watchedKras.length} subtext="Key result areas" />
+        <BentoStatCard
+          label="KPI Count"
+          value={watchedKras.reduce((sum, k) => sum + (k?.kpis?.length ?? 0), 0)}
+          subtext="Measurable metrics"
+        />
+        <BentoStatCard
+          label="Target Weight"
+          value={formatPercent(totalWeightage)}
+          subtext={isWeightage100 ? 'Balanced allocation' : `${formatPercent(remaining)} remaining`}
+          accent={isWeightage100 ? 'emerald' : 'crimson'}
+        />
+        <BentoStatCard
+          label="Next Step"
+          value={getGoalNextStep(initialPlan.status)}
+          subtext={canEdit ? 'Editable' : 'Read-only'}
+          accent="cobalt"
+        />
+      </Grid>
 
       {/* Sticky 100% Weightage Progress Bar */}
       <Flex className="sticky top-16 z-20 rounded-xl border border-zinc-200 bg-white/95 p-4 shadow-sm backdrop-blur">

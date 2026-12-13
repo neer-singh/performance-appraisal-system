@@ -131,3 +131,18 @@ export function getNineBoxPlacement(performance: number, potential: number): str
 export function getManagerReviewLevel(relationship?: string): ReviewLevel.L1 | ReviewLevel.L2 {
   return relationship?.startsWith('Skip-Level') ? ReviewLevel.L2 : ReviewLevel.L1;
 }
+
+/** The employee's next step for a goal plan, shown on the goals summary card. */
+export function getGoalNextStep(status: GoalStatus): string {
+  switch (status) {
+    case GoalStatus.Submitted:
+      return 'Awaiting manager';
+    case GoalStatus.Approved:
+    case GoalStatus.Locked:
+      return 'Goals agreed';
+    case GoalStatus.ChangesRequested:
+      return 'Revise → Submit';
+    default:
+      return 'Draft → Submit';
+  }
+}

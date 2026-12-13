@@ -23,6 +23,7 @@ import {
   PageHeader,
 } from '@/components/ui';
 import { themeColor } from '@/lib/theme';
+import { splitStatusLabel } from '@/lib/chartLabels';
 
 const BELL_CURVE_LABELS = ['1 · Dev', '2 · Emg', '3 · Prof', '4 · Strg', '5 · Role'];
 const BELL_ACTUAL = [8, 14, 46, 22, 10];
@@ -55,7 +56,12 @@ export function AnalyticsPage() {
       xAxis: {
         type: 'category',
         data: data.statusFunnel.map((s) => s.status),
-        axisLabel: { fontSize: 11, color: themeColor('muted-foreground') },
+        axisLabel: {
+          fontSize: 11,
+          color: themeColor('muted-foreground'),
+          interval: 0,
+          formatter: splitStatusLabel,
+        },
       },
       yAxis: {
         type: 'value',
