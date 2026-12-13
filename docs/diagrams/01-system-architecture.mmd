@@ -7,6 +7,11 @@ flowchart TB
   gw --> an[AnalyticsService<br/>Python FastAPI]
   gw --> ns[NotificationService<br/>SignalR + email]
   org --> orgdb[(org_db)]
+  entra[Microsoft Entra ID<br/>sign-in · built, switched off]:::off
+  msgraph[Microsoft Graph<br/>users + managers · built, switched off]:::off
+  user -.->|"Sign in with Microsoft (future)"| entra
+  gw -.->|"validates Entra tokens (AuthMode=EntraId)"| entra
+  org -.->|"directory sync (DirectorySync:Enabled)"| msgraph
   app --> appdb[(appraisal_db<br/>+ outbox)]
   an -.->|reads| appdb
   app -->|events| mq{{RabbitMQ}}
@@ -14,5 +19,6 @@ flowchart TB
   ns --> mail[Mailpit / SMTP]
   classDef edge fill:#FDE2E2,stroke:#B91C1C,color:#18181B
   classDef store fill:#E0E7FF,stroke:#4338CA,color:#18181B
+  classDef off fill:#F4F4F5,stroke:#71717A,stroke-dasharray:4 3,color:#18181B
   class edge,gw edge
   class orgdb,appdb,mq store
