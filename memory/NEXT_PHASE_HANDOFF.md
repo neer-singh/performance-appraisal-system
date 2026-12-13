@@ -21,6 +21,7 @@
 ## Synced Integrations
 - **GitHub:** `feat/phase1-foundation-and-goals` pushed through `55b043a`; `develop` and the phase/infra tracking branches fast-forwarded to it; `main` untouched.
 - **Confluence (`PAS`):** **Synced 2026-12-14** with repo `55b043a` via the Atlassian MCP: 11 pages updated in place (Home, Roadmap, ADRs, RBAC/SSO, Microservices, Database, Component Tokens, People & Cycles, Docker Runbook, Testing, Audit Log) and new page `Access Requests & Onboarding` (id `131104769`) under 05 Feature Specs. Source: `docs/CONFLUENCE_SYNC_2026-12-14.md`. Atlassian MCP uses the deprecated V1 endpoint (removed 2027-03-01); move to `https://mcp.atlassian.com/v2/mcp`.
+- **Diagrams:** 11 Mermaid diagrams in `docs/diagrams/` (`.mmd` source + PNG), embedded in 14 Confluence pages via raw.githubusercontent.com URLs on the feature branch. To change one: edit the `.mmd`, re-render the PNG (Mermaid in Chrome via playwright-core), commit; Confluence picks up the new PNG.
 - **Google Stitch:** not editable from Claude Code (no connector); gaps recorded in `design/stitch/SYNC_STATUS.md`. 20 screens + 7 access-request/dropdown screens (2026-12-11) at `https://stitch.google.com/projects/18380257087496049862`.
 
 ## Next Steps
