@@ -1,9 +1,10 @@
 stateDiagram-v2
   direction TB
   [*] --> NotStarted
-  NotStarted --> SelfDraft: employee starts
+  NotStarted --> SelfDraft: employee starts (goals auto-lock)
   SelfDraft --> SelfSubmitted: employee submits
   SelfSubmitted --> L1Submitted: L1 manager rates
+  SelfSubmitted --> L2Submitted: L1 rates, no L2 manager (L2 skipped)
   L1Submitted --> L2Submitted: L2 rates + private note
   L2Submitted --> Calibrated: admin calibrates
   Calibrated --> [*]
