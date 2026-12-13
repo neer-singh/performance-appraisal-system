@@ -1,0 +1,17 @@
+flowchart TD
+  actor[Request through the API Gateway] --> claims[Gateway adds X-User-Id, X-User-Roles, X-User-Email]
+  claims --> role{Role?}
+  role -->|Employee| self[Own data only:<br/>goals, self-review, 360°, own PIP]
+  self --> cal{Review calibrated?}
+  cal -->|No| redact[Hide L1/L2 scores and feedback]
+  cal -->|Yes| show[Show calibrated summary<br/>never L2 private notes]
+  self --> comp{Pay approved?}
+  comp -->|No| hide[Hide draft / pending pay]
+  comp -->|Yes| showpay[Show approved increment %]
+  role -->|Manager| tree{In my reporting subtree?}
+  tree -->|Yes, direct or L2+| allow[Team goals, reviews, pay, PIPs]
+  tree -->|No| deny[403 Forbidden]
+  role -->|Admin / HR| admin[Directory, cycles, calibration,<br/>HR sign-off, analytics]
+  role -->|Pending| pend[Access-request endpoints only]
+  classDef no fill:#FDE2E2,stroke:#B91C1C,color:#18181B
+  class redact,hide,deny no
