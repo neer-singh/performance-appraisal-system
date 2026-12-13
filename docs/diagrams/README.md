@@ -15,3 +15,4 @@ Mermaid sources (`.mmd`) with rendered PNGs, embedded in Confluence `PAS`. Edit 
 | `09-data-model` | Main entities in `org_db` and `appraisal_db` |
 | `10-notification-privacy` | How notifications are filtered before reaching the bell and email |
 | `11-role-visibility` | What each role can see, including redaction before calibration |
+| `12-entra-sso-graph-sync` | Proposed Microsoft sign-in and Graph directory sync |
