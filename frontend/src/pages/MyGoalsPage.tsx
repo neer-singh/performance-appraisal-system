@@ -1,3 +1,4 @@
+import { Card } from '@/components/ui/Card';
 import { PageShell } from '@/components/ui/Shell';
 import { FormField, Input, Textarea } from '@/components/ui/Form';
 import { useEffect, useState } from 'react';
@@ -66,8 +67,8 @@ function RemoveKpiButton({ index, onRemove }: { index: number; onRemove: (idx: n
       type="button"
       onClick={handleRemoveKpiRow}
       aria-label="Remove KPI"
-      className="rounded-md p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600"
-      variant="ghost"
+      variant="danger-ghost"
+      size="icon"
     >
       <Trash2 className="h-3.5 w-3.5" />
     </Button>
@@ -84,8 +85,9 @@ function RemoveKraButton({ index, onRemove }: { index: number; onRemove: (idx: n
       type="button"
       onClick={handleRemoveKraCard}
       aria-label={`Delete KRA ${index + 1}`}
-      className="mt-5 rounded-lg p-2 text-zinc-400 hover:bg-red-50 hover:text-red-600"
-      variant="ghost"
+      variant="danger-ghost"
+      size="icon"
+      className="mt-5"
     >
       <Trash2 className="h-4 w-4" />
     </Button>
@@ -123,16 +125,9 @@ function KpiRows({
   return (
     <Flex direction="col" className="mt-4 rounded-lg border border-zinc-200 bg-zinc-50/70 p-3.5">
       <Flex align="center" justify="between" className="mb-2.5">
-        <span className="text-xs font-semibold tracking-wide text-zinc-600 uppercase">
-          Measurable KPIs ({fields.length})
-        </span>
+        <span className="text-eyebrow">Measurable KPIs ({fields.length})</span>
         {!readOnly && (
-          <Button
-            type="button"
-            onClick={handleAppendKpiRow}
-            className="inline-flex min-h-[34px] items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50"
-            variant="ghost"
-          >
+          <Button type="button" onClick={handleAppendKpiRow} variant="danger-ghost" size="sm">
             <Plus className="h-3.5 w-3.5" /> Add KPI
           </Button>
         )}
@@ -193,7 +188,7 @@ function KpiRows({
           );
         })}
       </Flex>
-      {kraErrors?.kpis?.message && <p className="mt-1.5 text-xs text-red-600">{kraErrors.kpis.message}</p>}
+      <FieldError message={kraErrors?.kpis?.message} />
     </Flex>
   );
 }
@@ -355,12 +350,7 @@ export function MyGoalsEditor({
           </p>
         </Flex>
 
-        <Button
-          type="button"
-          onClick={handleOpenTimelineDrawer}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-          variant="ghost"
-        >
+        <Button type="button" onClick={handleOpenTimelineDrawer} variant="secondary">
           <History className="h-4 w-4 text-zinc-500" />
           Activity &amp; Feedback ({initialPlan.reviews.length})
         </Button>
@@ -402,7 +392,7 @@ export function MyGoalsEditor({
                   isWeightage100
                     ? 'text-emerald-700'
                     : totalWeightage > 100
-                      ? 'text-red-600'
+                      ? 'text-primary'
                       : 'text-amber-700'
                 }`}
               >
@@ -428,12 +418,7 @@ export function MyGoalsEditor({
 
           {canEdit && (
             <Grid className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-              <Button
-                type="button"
-                onClick={handleAppendKraCard}
-                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-                variant="ghost"
-              >
+              <Button type="button" onClick={handleAppendKraCard} variant="secondary">
                 <Plus className="h-3.5 w-3.5" /> Add KRA
               </Button>
 
@@ -441,8 +426,7 @@ export function MyGoalsEditor({
                 type="button"
                 onClick={handleSubmit(handleSaveGoalDraft)}
                 disabled={isSaving || isSubmitting}
-                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50"
-                variant="ghost"
+                variant="secondary"
               >
                 <Save className="h-3.5 w-3.5" /> {isSaving ? 'Saving...' : 'Save Draft'}
               </Button>
@@ -451,8 +435,7 @@ export function MyGoalsEditor({
                 type="button"
                 onClick={handleOpenSubmitConfirmModal}
                 disabled={!isWeightage100 || isSaving || isSubmitting}
-                className="col-span-2 inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-zinc-300 sm:col-span-1"
-                variant="ghost"
+                className="col-span-2 sm:col-span-1"
               >
                 <Send className="h-3.5 w-3.5" />
                 {isSubmitting ? 'Submitting...' : 'Submit for Approval'}
@@ -460,9 +443,7 @@ export function MyGoalsEditor({
             </Grid>
           )}
         </Flex>
-        {errors.kras?.root?.message && (
-          <p className="mt-2 text-xs font-medium text-red-600">{errors.kras.root.message}</p>
-        )}
+        {errors.kras?.root?.message && <FieldError message={errors.kras.root.message} />}
       </Flex>
 
       {/* Empty State or KRA Cards */}
@@ -473,7 +454,7 @@ export function MyGoalsEditor({
           justify="center"
           className="rounded-xl border border-dashed border-zinc-300 bg-white px-6 py-14 text-center"
         >
-          <Flex align="center" justify="center" className="h-12 w-12 rounded-full bg-red-50 text-red-600">
+          <Flex align="center" justify="center" className="h-12 w-12 rounded-full bg-red-50 text-primary">
             <Target className="h-6 w-6" />
           </Flex>
           <h3 className="mt-4 text-base font-semibold text-zinc-900">Start setting your cycle goals</h3>
@@ -482,12 +463,7 @@ export function MyGoalsEditor({
             100%.
           </p>
           {canEdit && (
-            <Button
-              type="button"
-              onClick={handleAppendFirstKraCard}
-              className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
-              variant="ghost"
-            >
+            <Button type="button" onClick={handleAppendFirstKraCard} size="lg" className="mt-5">
               <Plus className="h-4 w-4" /> Add First KRA
             </Button>
           )}
@@ -497,11 +473,7 @@ export function MyGoalsEditor({
           {kraFields.map((kraField, idx) => {
             const kraErr = errors.kras?.[idx];
             return (
-              <Flex
-                direction="col"
-                key={kraField.id}
-                className="rounded-xl border border-zinc-200 bg-white p-5 shadow-xs"
-              >
+              <Card direction="col" key={kraField.id} className="p-5">
                 <Flex direction="row" align="start" justify="between" wrap="wrap" gap="4">
                   <Flex className="min-w-[240px] flex-1 gap-3" direction="col">
                     <Flex direction="row" align="center" gap="2">
@@ -516,7 +488,7 @@ export function MyGoalsEditor({
                         className="font-medium"
                       />
                     </Flex>
-                    {kraErr?.title && <p className="text-xs text-red-600">{kraErr.title.message}</p>}
+                    <FieldError message={kraErr?.title?.message} />
 
                     <Textarea
                       {...register(`kras.${idx}.description`)}
@@ -555,7 +527,7 @@ export function MyGoalsEditor({
                   errors={errors}
                   readOnly={readOnly}
                 />
-              </Flex>
+              </Card>
             );
           })}
         </Flex>
@@ -588,20 +560,10 @@ export function MyGoalsEditor({
           </Flex>
 
           <Flex direction="row" justify="end" gap="2">
-            <Button
-              type="button"
-              onClick={handleCloseSubmitConfirmModal}
-              className="rounded-lg border border-zinc-200 px-3.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-              variant="ghost"
-            >
+            <Button type="button" onClick={handleCloseSubmitConfirmModal} variant="secondary">
               Cancel
             </Button>
-            <Button
-              type="button"
-              onClick={handleSubmit(handleConfirmGoalSubmit)}
-              className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
-              variant="ghost"
-            >
+            <Button type="button" onClick={handleSubmit(handleConfirmGoalSubmit)}>
               Confirm &amp; Submit
             </Button>
           </Flex>
@@ -617,9 +579,7 @@ export function MyGoalsEditor({
       >
         <Flex className="gap-6" direction="col">
           <Flex>
-            <h3 className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
-              Manager &amp; HR Reviews
-            </h3>
+            <h3 className="text-eyebrow">Manager &amp; HR Reviews</h3>
             {initialPlan.reviews.length === 0 ? (
               <p className="mt-2 text-sm text-zinc-500">No review comments recorded yet.</p>
             ) : (
@@ -647,7 +607,7 @@ export function MyGoalsEditor({
           </Flex>
 
           <Flex direction="col">
-            <h3 className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">Audit Trail</h3>
+            <h3 className="text-eyebrow">Audit Trail</h3>
             {timelineQuery.isLoading ? (
               <p className="mt-2 text-xs text-zinc-500">Loading audit events...</p>
             ) : (

@@ -66,3 +66,18 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* Reusable typography utilities (theme-aware). Prefer these over repeating long class strings. */
+@layer components {
+  .text-eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-wider text-subtle-foreground;
+  }
+
+  .text-caption {
+    @apply text-xs text-muted-foreground;
+  }
+
+  .text-metric {
+    @apply text-2xl font-semibold tabular-nums text-foreground;
+  }
+}

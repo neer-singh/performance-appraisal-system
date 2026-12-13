@@ -192,7 +192,7 @@ export function AccessRequestView({
 
           {status.requests.length > 0 && (
             <Flex direction="col" gap="2" className="border-t border-zinc-200 pt-4">
-              <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Request History</h2>
+              <h2 className="text-eyebrow">Request History</h2>
               {status.requests.map((req) => (
                 <Flex
                   key={req.id}

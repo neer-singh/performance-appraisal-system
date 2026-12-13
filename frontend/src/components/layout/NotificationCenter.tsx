@@ -168,8 +168,9 @@ export function NotificationCenter() {
         type="button"
         onClick={handleOpenNotificationDrawer}
         aria-label={`Notifications (${unreadCount} unread)`}
-        className="relative inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-border bg-white px-2.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
-        variant="ghost"
+        variant="secondary"
+        size="sm"
+        className="relative"
       >
         <Bell className="h-4 w-4 text-muted-foreground" />
         <span
@@ -202,8 +203,8 @@ export function NotificationCenter() {
             type="button"
             onClick={handleDismissNotificationToast}
             aria-label="Dismiss notification toast"
-            className="rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-white"
-            variant="ghost"
+            size="icon"
+            variant="inverse"
           >
             <X className="h-3.5 w-3.5" />
           </Button>
@@ -223,8 +224,8 @@ export function NotificationCenter() {
                 type="button"
                 disabled={markAllMutation.isPending}
                 onClick={handleMarkAllNotificationsRead}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
-                variant="ghost"
+                variant="secondary"
+                size="sm"
               >
                 <CheckCheck className="h-3.5 w-3.5 text-emerald-600" />
                 <span>Mark all read</span>

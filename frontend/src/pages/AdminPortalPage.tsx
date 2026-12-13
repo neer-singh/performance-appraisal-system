@@ -1,3 +1,4 @@
+import { Card } from '@/components/ui/Card';
 import { PageShell } from '@/components/ui/Shell';
 import { Checkbox, FormField, Input, Label, Textarea } from '@/components/ui/Form';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
@@ -161,20 +162,10 @@ function AccessRequestActionButtons({
 
   return (
     <Flex direction="row" gap="2" className="justify-end">
-      <Button
-        type="button"
-        onClick={handleApproveClick}
-        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
-        variant="ghost"
-      >
+      <Button type="button" onClick={handleApproveClick} variant="success" size="sm">
         <Check className="h-3.5 w-3.5" /> Approve
       </Button>
-      <Button
-        type="button"
-        onClick={handleDenyClick}
-        className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
-        variant="ghost"
-      >
+      <Button type="button" onClick={handleDenyClick} variant="danger" size="sm">
         <X className="h-3.5 w-3.5" /> Deny
       </Button>
     </Flex>
@@ -215,12 +206,7 @@ function MobileAdminUserCard({
             Reports to: <strong>{user.l1ManagerName ?? 'Top Level'}</strong>
           </span>
         </Flex>
-        <Button
-          type="button"
-          onClick={handleEditMobileUser}
-          className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-          variant="ghost"
-        >
+        <Button type="button" onClick={handleEditMobileUser} variant="secondary" size="sm">
           <Edit3 className="h-3.5 w-3.5" /> Edit
         </Button>
       </Flex>
@@ -274,12 +260,7 @@ function DesktopAdminUserRow({
       </TableCell>
       <TableCell className="px-5 py-3.5 text-xs text-zinc-500">{user.l2ManagerName ?? '—'}</TableCell>
       <TableCell className="px-5 py-3.5 text-right">
-        <Button
-          type="button"
-          onClick={handleEditDirectoryUser}
-          className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100"
-          variant="ghost"
-        >
+        <Button type="button" onClick={handleEditDirectoryUser} variant="secondary" size="sm">
           <Edit3 className="h-3.5 w-3.5" /> Edit Role / Manager
         </Button>
       </TableCell>
@@ -332,8 +313,8 @@ function AdminCycleRow({
           type="button"
           disabled={isActivating}
           onClick={handleActivateDraftCycle}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
-          variant="ghost"
+          variant="success-soft"
+          size="sm"
         >
           <PlayCircle className="h-3.5 w-3.5" /> Activate &amp; Snapshot Org
         </Button>
@@ -375,12 +356,7 @@ function RemoveCriterionButton({ index, onRemove }: { index: number; onRemove: (
   };
 
   return (
-    <Button
-      type="button"
-      onClick={handleRemoveCriterionRow}
-      className="text-xs font-medium text-zinc-500 hover:text-red-600"
-      variant="ghost"
-    >
+    <Button type="button" onClick={handleRemoveCriterionRow} variant="danger-ghost">
       Remove
     </Button>
   );
@@ -913,36 +889,26 @@ export function AdminPortalPage() {
         </Flex>
 
         <Flex direction="row" align="center" wrap="wrap" gap="2">
-          <Button
-            type="button"
-            onClick={handleOpenAddUserModal}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50"
-            variant="ghost"
-          >
-            <UserPlus className="h-4 w-4 text-red-600" /> Add User
+          <Button type="button" onClick={handleOpenAddUserModal} variant="secondary">
+            <UserPlus className="h-4 w-4 text-primary" /> Add User
           </Button>
-          <Button
-            type="button"
-            onClick={handleOpenCreateCycleModal}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700"
-            variant="ghost"
-          >
+          <Button type="button" onClick={handleOpenCreateCycleModal}>
             <Plus className="h-4 w-4" /> Create Appraisal Cycle
           </Button>
         </Flex>
       </Flex>
 
       {/* Pluggable Auth Seam Banner */}
-      <Flex
+      <Card
         direction="row"
         align="center"
         justify="between"
         wrap="wrap"
         gap="3"
-        className="rounded-xl border border-zinc-200 bg-white px-4 py-3 text-xs text-zinc-600"
+        className="px-4 py-3 text-xs text-zinc-600"
       >
         <Flex direction="row" align="center" gap="2.5">
-          <ShieldCheck className="h-4 w-4 shrink-0 text-red-600" />
+          <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
           <span>
             <strong>Auth Mode:</strong> Hardcoded {users.length}-User Switcher (No SSO / No Password). Gateway
             uses a single{' '}
@@ -955,30 +921,26 @@ export function AdminPortalPage() {
         <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
           3 Roles: Admin &bull; Manager &bull; Employee
         </span>
-      </Flex>
+      </Card>
 
       {/* Summary KPI Cards */}
       <Grid cols="2-lg-4" gap="4">
-        <Flex direction="col" className="rounded-xl border border-zinc-200 bg-white p-4">
+        <Card direction="col" className="p-4">
           <Flex className="text-xs font-medium text-zinc-500">Total Users</Flex>
-          <Flex className="mt-1 text-2xl font-semibold text-zinc-900 tabular-nums">{orgCounts.total}</Flex>
-        </Flex>
+          <Flex className="text-metric mt-1">{orgCounts.total}</Flex>
+        </Card>
         <Flex direction="col" className="rounded-xl border border-red-200 bg-red-50/40 p-4">
-          <Flex className="text-xs font-medium text-red-700">Admins</Flex>
-          <Flex className="mt-1 text-2xl font-semibold text-red-700 tabular-nums">{orgCounts.admins}</Flex>
+          <Flex className="text-xs font-medium text-primary-strong">Admins</Flex>
+          <Flex className="text-metric mt-1 text-primary-strong">{orgCounts.admins}</Flex>
         </Flex>
         <Flex direction="col" className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
           <Flex className="text-xs font-medium text-indigo-700">Managers (incl. Nested)</Flex>
-          <Flex className="mt-1 text-2xl font-semibold text-indigo-700 tabular-nums">
-            {orgCounts.managers}
-          </Flex>
+          <Flex className="text-metric mt-1 text-indigo-700">{orgCounts.managers}</Flex>
         </Flex>
-        <Flex direction="col" className="rounded-xl border border-zinc-200 bg-white p-4">
+        <Card direction="col" className="p-4">
           <Flex className="text-xs font-medium text-zinc-500">Employees</Flex>
-          <Flex className="mt-1 text-2xl font-semibold text-zinc-900 tabular-nums">
-            {orgCounts.employees}
-          </Flex>
-        </Flex>
+          <Flex className="text-metric mt-1">{orgCounts.employees}</Flex>
+        </Card>
       </Grid>
 
       {/* Sub-navigation Tabs */}
@@ -987,7 +949,9 @@ export function AdminPortalPage() {
           type="button"
           onClick={handleSelectUsersSection}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold ${
-            section === AdminSection.Users ? 'bg-red-50 text-red-700' : 'text-zinc-600 hover:bg-zinc-100'
+            section === AdminSection.Users
+              ? 'bg-red-50 text-primary-strong'
+              : 'text-zinc-600 hover:bg-zinc-100'
           }`}
           variant="ghost"
         >
@@ -998,7 +962,7 @@ export function AdminPortalPage() {
           onClick={handleSelectAccessRequestsSection}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold ${
             section === AdminSection.AccessRequests
-              ? 'bg-red-50 text-red-700'
+              ? 'bg-red-50 text-primary-strong'
               : 'text-zinc-600 hover:bg-zinc-100'
           }`}
           variant="ghost"
@@ -1009,7 +973,9 @@ export function AdminPortalPage() {
           type="button"
           onClick={handleSelectCyclesSection}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold ${
-            section === AdminSection.Cycles ? 'bg-red-50 text-red-700' : 'text-zinc-600 hover:bg-zinc-100'
+            section === AdminSection.Cycles
+              ? 'bg-red-50 text-primary-strong'
+              : 'text-zinc-600 hover:bg-zinc-100'
           }`}
           variant="ghost"
         >
@@ -1019,7 +985,9 @@ export function AdminPortalPage() {
           type="button"
           onClick={handleSelectGovernanceSection}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold ${
-            section === AdminSection.Governance ? 'bg-red-50 text-red-700' : 'text-zinc-600 hover:bg-zinc-100'
+            section === AdminSection.Governance
+              ? 'bg-red-50 text-primary-strong'
+              : 'text-zinc-600 hover:bg-zinc-100'
           }`}
           variant="ghost"
         >
@@ -1030,7 +998,7 @@ export function AdminPortalPage() {
           onClick={handleSelectCompetenciesSection}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold ${
             section === AdminSection.Competencies
-              ? 'bg-red-50 text-red-700'
+              ? 'bg-red-50 text-primary-strong'
               : 'text-zinc-600 hover:bg-zinc-100'
           }`}
           variant="ghost"
@@ -1041,7 +1009,7 @@ export function AdminPortalPage() {
 
       {/* Section 1: Users & Reporting Tree */}
       {section === AdminSection.Users && (
-        <Flex direction="col" className="rounded-xl border border-zinc-200 bg-white shadow-xs">
+        <Card direction="col">
           <Flex
             align="center"
             justify="between"
@@ -1070,7 +1038,7 @@ export function AdminPortalPage() {
           {/* Desktop Table */}
           <Flex className="hidden overflow-x-auto md:block">
             <Table className="w-full text-left text-sm">
-              <TableHeader className="bg-zinc-50 text-xs font-semibold text-zinc-500 uppercase">
+              <TableHeader>
                 <TableRow>
                   <TableHead className="px-5 py-3">User</TableHead>
                   <TableHead className="px-5 py-3">Department</TableHead>
@@ -1087,12 +1055,12 @@ export function AdminPortalPage() {
               </TableBody>
             </Table>
           </Flex>
-        </Flex>
+        </Card>
       )}
 
       {/* Section 1b: Self-Service Access Requests */}
       {section === AdminSection.AccessRequests && (
-        <Flex direction="col" className="rounded-xl border border-zinc-200 bg-white shadow-xs">
+        <Card direction="col">
           <Flex
             align="center"
             justify="between"
@@ -1138,7 +1106,7 @@ export function AdminPortalPage() {
 
               <Flex className="hidden overflow-x-auto md:block">
                 <Table className="w-full text-left text-sm">
-                  <TableHeader className="bg-zinc-50 text-xs font-semibold text-zinc-500 uppercase">
+                  <TableHeader>
                     <TableRow>
                       <TableHead className="px-5 py-3">Requester</TableHead>
                       <TableHead className="px-5 py-3">Requested Role</TableHead>
@@ -1183,12 +1151,12 @@ export function AdminPortalPage() {
               </Flex>
             </>
           )}
-        </Flex>
+        </Card>
       )}
 
       {/* Section 2: Cycles */}
       {section === AdminSection.Cycles && (
-        <Flex direction="col" className="rounded-xl border border-zinc-200 bg-white p-5 shadow-xs">
+        <Card direction="col" className="p-5">
           <h2 className="text-sm font-semibold text-zinc-900">Appraisal Cycles</h2>
           <Flex className="mt-3 gap-2.5" direction="col">
             {cycles.map((c) => (
@@ -1200,12 +1168,12 @@ export function AdminPortalPage() {
               />
             ))}
           </Flex>
-        </Flex>
+        </Card>
       )}
 
       {/* Section 3: Goal Plan Governance & Unlock */}
       {section === AdminSection.Governance && (
-        <Flex direction="col" className="rounded-xl border border-zinc-200 bg-white shadow-xs">
+        <Card direction="col">
           <Flex className="border-b border-zinc-200 px-5 py-3.5">
             <h2 className="text-sm font-semibold text-zinc-900">
               Goal Plan Governance ({activeCycle?.name ?? 'Cycle'})
@@ -1241,7 +1209,7 @@ export function AdminPortalPage() {
 
           <Flex className="hidden overflow-x-auto md:block">
             <Table className="w-full text-left text-sm">
-              <TableHeader className="bg-zinc-50 text-xs font-semibold text-zinc-500 uppercase">
+              <TableHeader>
                 <TableRow>
                   <TableHead className="px-5 py-3">User</TableHead>
                   <TableHead className="px-5 py-3">Role</TableHead>
@@ -1285,12 +1253,12 @@ export function AdminPortalPage() {
               </TableBody>
             </Table>
           </Flex>
-        </Flex>
+        </Card>
       )}
 
       {/* Section 4: Competency Frameworks */}
       {section === AdminSection.Competencies && (
-        <Flex direction="col" className="rounded-xl border border-zinc-200 bg-white shadow-xs">
+        <Card direction="col">
           <Flex
             align="center"
             justify="between"
@@ -1305,12 +1273,7 @@ export function AdminPortalPage() {
               </p>
             </Flex>
             {!isPreviewMode && (
-              <Button
-                type="button"
-                onClick={handleOpenFrameworkModal}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700"
-                variant="ghost"
-              >
+              <Button type="button" onClick={handleOpenFrameworkModal} size="sm">
                 <Plus className="h-3.5 w-3.5" /> Add Competency Framework
               </Button>
             )}
@@ -1350,7 +1313,7 @@ export function AdminPortalPage() {
               <Flex className="p-5 text-sm text-zinc-500">No competency frameworks found.</Flex>
             )}
           </Flex>
-        </Flex>
+        </Card>
       )}
 
       {/* Competency Framework Modal */}
@@ -1405,12 +1368,7 @@ export function AdminPortalPage() {
                 Competency Criteria * (4 to 6 items required, currently {fwFields.length})
               </span>
               {fwFields.length < 6 && (
-                <Button
-                  type="button"
-                  onClick={handleAppendFrameworkCriterion}
-                  className="text-xs font-semibold text-red-600 hover:underline"
-                  variant="ghost"
-                >
+                <Button type="button" onClick={handleAppendFrameworkCriterion} variant="link">
                   + Add Criterion
                 </Button>
               )}
@@ -1452,19 +1410,10 @@ export function AdminPortalPage() {
             </AlertBanner>
           )}
           <Flex direction="row" justify="end" gap="2" className="pt-2">
-            <Button
-              type="button"
-              onClick={handleCloseFrameworkModal}
-              className="rounded-lg border border-zinc-200 px-3.5 py-2 text-xs font-medium text-zinc-700"
-              variant="ghost"
-            >
+            <Button type="button" onClick={handleCloseFrameworkModal} variant="secondary">
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={!fwForm.formState.isValid || saveFrameworkMutation.isPending}
-              className="rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
-            >
+            <Button type="submit" disabled={!fwForm.formState.isValid || saveFrameworkMutation.isPending}>
               {saveFrameworkMutation.isPending ? 'Saving…' : 'Save Framework'}
             </Button>
           </Flex>
@@ -1584,22 +1533,13 @@ export function AdminPortalPage() {
               : 'Optional: A Manager can report to another Manager (superior sees subtree only; peer managers stay isolated).'}
           </p>
 
-          {errorMsg && <p className="text-xs text-red-600">{errorMsg}</p>}
+          <FieldError message={errorMsg ?? undefined} />
 
           <Flex direction="row" justify="end" gap="2" className="pt-2">
-            <Button
-              type="button"
-              onClick={handleCloseAddUserModal}
-              className="rounded-lg border border-zinc-200 px-3.5 py-2 text-xs font-medium text-zinc-700"
-              variant="ghost"
-            >
+            <Button type="button" onClick={handleCloseAddUserModal} variant="secondary">
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={!addUserForm.formState.isValid || createUserMutation.isPending}
-              className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:bg-zinc-300"
-            >
+            <Button type="submit" disabled={!addUserForm.formState.isValid || createUserMutation.isPending}>
               Create User
             </Button>
           </Flex>
@@ -1686,22 +1626,13 @@ export function AdminPortalPage() {
             Active in directory &amp; user switcher
           </Label>
 
-          {errorMsg && <p className="text-xs text-red-600">{errorMsg}</p>}
+          <FieldError message={errorMsg ?? undefined} />
 
           <Flex direction="row" justify="end" gap="2" className="pt-2">
-            <Button
-              type="button"
-              onClick={handleCloseEditUserModal}
-              className="rounded-lg border border-zinc-200 px-3.5 py-2 text-xs font-medium text-zinc-700"
-              variant="ghost"
-            >
+            <Button type="button" onClick={handleCloseEditUserModal} variant="secondary">
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={!editUserForm.formState.isValid || updateUserMutation.isPending}
-              className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:bg-zinc-300"
-            >
+            <Button type="submit" disabled={!editUserForm.formState.isValid || updateUserMutation.isPending}>
               Save Changes
             </Button>
           </Flex>
@@ -1758,21 +1689,12 @@ export function AdminPortalPage() {
               />
             </FormField>
           </Grid>
-          {errorMsg && <p className="text-xs text-red-600">{errorMsg}</p>}
+          <FieldError message={errorMsg ?? undefined} />
           <Flex direction="row" justify="end" gap="2" className="pt-2">
-            <Button
-              type="button"
-              onClick={handleCloseCreateCycleModal}
-              className="rounded-lg border border-zinc-200 px-3.5 py-2 text-xs font-medium text-zinc-700"
-              variant="ghost"
-            >
+            <Button type="button" onClick={handleCloseCreateCycleModal} variant="secondary">
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={!cycleForm.formState.isValid || createCycleMutation.isPending}
-              className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:bg-zinc-300"
-            >
+            <Button type="submit" disabled={!cycleForm.formState.isValid || createCycleMutation.isPending}>
               Create Draft Cycle
             </Button>
           </Flex>
@@ -1795,21 +1717,12 @@ export function AdminPortalPage() {
             />
             <FieldError message={unlockForm.formState.errors.reason?.message} />
           </Flex>
-          {errorMsg && <p className="text-xs text-red-600">{errorMsg}</p>}
+          <FieldError message={errorMsg ?? undefined} />
           <Flex direction="row" justify="end" gap="2">
-            <Button
-              type="button"
-              onClick={handleCloseUnlockGoalsModal}
-              className="rounded-lg border border-zinc-200 px-3.5 py-2 text-xs font-medium text-zinc-700"
-              variant="ghost"
-            >
+            <Button type="button" onClick={handleCloseUnlockGoalsModal} variant="secondary">
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={!unlockForm.formState.isValid || unlockMutation.isPending}
-              className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:bg-zinc-300"
-            >
+            <Button type="submit" disabled={!unlockForm.formState.isValid || unlockMutation.isPending}>
               Confirm Unlock &amp; Log Audit
             </Button>
           </Flex>
@@ -1909,21 +1822,16 @@ export function AdminPortalPage() {
             />
           </FormField>
 
-          {errorMsg && <p className="text-xs text-red-600">{errorMsg}</p>}
+          <FieldError message={errorMsg ?? undefined} />
 
           <Flex direction="row" justify="end" gap="2" className="pt-2">
-            <Button
-              type="button"
-              onClick={handleCloseApproveAccessModal}
-              className="rounded-lg border border-zinc-200 px-3.5 py-2 text-xs font-medium text-zinc-700"
-              variant="ghost"
-            >
+            <Button type="button" onClick={handleCloseApproveAccessModal} variant="secondary">
               Cancel
             </Button>
             <Button
               type="submit"
               disabled={!approveAccessForm.formState.isValid || approveAccessMutation.isPending}
-              className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:bg-zinc-300"
+              variant="success"
             >
               Approve &amp; Onboard User
             </Button>
@@ -1947,21 +1855,12 @@ export function AdminPortalPage() {
               placeholder="e.g., External contractor account not eligible for annual appraisal cycle"
             />
           </FormField>
-          {errorMsg && <p className="text-xs text-red-600">{errorMsg}</p>}
+          <FieldError message={errorMsg ?? undefined} />
           <Flex direction="row" justify="end" gap="2">
-            <Button
-              type="button"
-              onClick={handleCloseDenyAccessModal}
-              className="rounded-lg border border-zinc-200 px-3.5 py-2 text-xs font-medium text-zinc-700"
-              variant="ghost"
-            >
+            <Button type="button" onClick={handleCloseDenyAccessModal} variant="secondary">
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={denyAccessMutation.isPending}
-              className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:bg-zinc-300"
-            >
+            <Button type="submit" disabled={denyAccessMutation.isPending}>
               Confirm Deny
             </Button>
           </Flex>

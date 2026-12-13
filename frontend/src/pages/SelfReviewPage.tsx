@@ -529,9 +529,7 @@ export function SelfReviewPage() {
         <CardContent>
           <Flex direction="col-sm-row" gap="4" className="sm:items-center sm:justify-between">
             <Flex className="gap-1.5" direction="col">
-              <Flex className="text-[11px] font-semibold tracking-wider text-subtle-foreground uppercase">
-                Calculated Self-Score Preview (70% KRA · 30% Comp)
-              </Flex>
+              <Flex className="text-eyebrow">Calculated Self-Score Preview (70% KRA · 30% Comp)</Flex>
               <Flex direction="row" align="center" wrap="wrap" gap="3">
                 <span className="whitespace-nowrap font-mono text-3xl font-bold text-foreground tabular-nums">
                   {weightedScore} / 5.00

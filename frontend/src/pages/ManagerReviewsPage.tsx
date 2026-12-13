@@ -152,9 +152,7 @@ function PreviewManagerReviewsPage() {
               gap="1.5"
               className="rounded-xl border border-border bg-muted/60 p-4"
             >
-              <span className="text-[11px] font-semibold tracking-wider text-subtle-foreground uppercase">
-                Employee
-              </span>
+              <span className="text-eyebrow">Employee</span>
               <span className="text-sm font-bold text-foreground">{selectedReviewee}</span>
               <span className="text-xs text-muted-foreground">Platform Engineering</span>
               <Badge tone={BadgeTone.Slate}>Self Score: 4.15 / 5.00</Badge>
@@ -166,9 +164,7 @@ function PreviewManagerReviewsPage() {
               gap="1.5"
               className="rounded-xl border border-border bg-muted/60 p-4"
             >
-              <span className="text-[11px] font-semibold tracking-wider text-subtle-foreground uppercase">
-                L1 Direct Manager
-              </span>
+              <span className="text-eyebrow">L1 Direct Manager</span>
               <span className="text-sm font-bold text-foreground">Kavita Rao</span>
               <span className="text-xs text-muted-foreground">Eng. Manager · Core Platform</span>
               <Badge tone={BadgeTone.Emerald}>Approved 12 May 2026 · 4.20</Badge>
@@ -180,9 +176,7 @@ function PreviewManagerReviewsPage() {
               gap="1.5"
               className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4"
             >
-              <span className="text-[11px] font-semibold tracking-wider text-secondary uppercase">
-                L2 Skip-Level
-              </span>
+              <span className="text-eyebrow text-secondary">L2 Skip-Level</span>
               <span className="text-sm font-bold text-foreground">Niraj Singh</span>
               <span className="text-xs text-muted-foreground">Engineering Director · Platform</span>
               <Badge tone={BadgeTone.Cobalt}>
@@ -227,7 +221,7 @@ function PreviewManagerReviewsPage() {
                 </p>
               </Flex>
 
-              <Flex direction="col" className="rounded-xl border border-border bg-white p-4">
+              <Card direction="col" className="p-4">
                 <Flex direction="row" align="center" justify="between">
                   <span className="text-xs font-bold text-foreground">L1 Review (Kavita Rao)</span>
                   <Badge tone={BadgeTone.Emerald}>4 / 5</Badge>
@@ -236,7 +230,7 @@ function PreviewManagerReviewsPage() {
                   Verified telemetry metrics; eliminated peak-load PagerDuty alerts across core auth
                   endpoints.
                 </p>
-              </Flex>
+              </Card>
 
               <Flex direction="col" className="rounded-xl border-2 border-secondary bg-indigo-50/20 p-4">
                 <Flex direction="row" align="center" justify="between" gap="2">
@@ -361,14 +355,14 @@ function ManagerKraRatingCard({
             </p>
           </Flex>
           {reviewLevel === ReviewLevel.L2 && (
-            <Flex direction="col" className="rounded-xl border border-zinc-200 bg-white p-4">
+            <Card direction="col" className="p-4">
               <Flex direction="row" className="text-xs font-semibold">
                 L1 Manager rating · {l1KraRating?.score ?? '—'} / 5
               </Flex>
               <p className="mt-2 text-xs text-zinc-500">
                 {l1KraRating ? 'Verified by direct L1 manager.' : 'Awaiting L1 rating.'}
               </p>
-            </Flex>
+            </Card>
           )}
           <Label className="flex flex-col gap-1.5">
             Your {reviewLevel} rating

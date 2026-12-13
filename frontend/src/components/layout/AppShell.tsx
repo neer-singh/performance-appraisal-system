@@ -317,8 +317,9 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
               type="button"
               onClick={handleCloseMobileMenu}
               aria-label="Close navigation menu"
-              className="ml-2 rounded-lg p-2 text-zinc-400 hover:bg-sidebar-hover hover:text-white"
-              variant="ghost"
+              className="ml-2"
+              size="icon"
+              variant="inverse"
             >
               <X className="h-5 w-5" />
             </Button>
@@ -344,8 +345,8 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
               type="button"
               onClick={handleOpenMobileMenu}
               aria-label="Open navigation menu"
-              className="rounded-lg p-2 text-zinc-300 hover:bg-zinc-800 hover:text-white"
-              variant="ghost"
+              size="icon"
+              variant="inverse"
             >
               <Menu className="h-5 w-5" />
             </Button>

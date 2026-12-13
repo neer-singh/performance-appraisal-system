@@ -1,13 +1,13 @@
-import { Flex } from '@/components/ui/Layout';
+import { Flex, type FlexProps } from '@/components/ui/Layout';
 import React from 'react';
 import { cn } from '@/lib/utils';
 
-export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+export function Card({ className, direction = 'col', ...props }: FlexProps) {
   return (
     <Flex
-      direction="col"
+      direction={direction}
       className={cn(
-        'rounded-2xl border border-border bg-white shadow-[0_1px_3px_rgba(16,24,40,0.04),0_8px_24px_-6px_rgba(16,24,40,0.05)]',
+        'rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(16,24,40,0.04),0_8px_24px_-6px_rgba(16,24,40,0.05)]',
         className,
       )}
       {...props}

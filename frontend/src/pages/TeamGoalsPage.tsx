@@ -1,3 +1,5 @@
+import { Card } from '@/components/ui/Card';
+import { FieldError } from '@/components/ui/Feedback';
 import { PageShell } from '@/components/ui/Shell';
 import { Input, Textarea } from '@/components/ui/Form';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
@@ -44,12 +46,7 @@ function TeamGoalActionButton({
   };
 
   return (
-    <Button
-      type="button"
-      onClick={handleOpenGoalReview}
-      className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-      variant="ghost"
-    >
+    <Button type="button" onClick={handleOpenGoalReview} variant="secondary" size="sm">
       <Eye className="h-3.5 w-3.5" />
       {item.status === GoalStatus.Submitted ? 'Review' : 'View'}
     </Button>
@@ -199,7 +196,7 @@ export function TeamGoalsPage() {
             <span
               className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${
                 info.getValue() === 'Direct (L1)'
-                  ? 'bg-red-50 text-red-700'
+                  ? 'bg-red-50 text-primary-strong'
                   : info.getValue() === 'Skip-Level (L2+)'
                     ? 'bg-indigo-50 text-indigo-700'
                     : 'bg-zinc-100 text-zinc-600'
@@ -256,32 +253,26 @@ export function TeamGoalsPage() {
 
       {/* Summary KPI Cards */}
       <Grid cols="1-sm-2" gap="4" className="lg:grid-cols-4">
-        <Flex direction="col" className="rounded-xl border border-zinc-200 bg-white p-4">
+        <Card direction="col" className="p-4">
           <Flex className="text-xs font-medium text-zinc-500">Total Reports</Flex>
-          <Flex className="mt-1 text-2xl font-semibold text-zinc-900 tabular-nums">{summary.total}</Flex>
-        </Flex>
+          <Flex className="text-metric mt-1">{summary.total}</Flex>
+        </Card>
         <Flex direction="col" className="rounded-xl border border-blue-200 bg-blue-50/40 p-4">
           <Flex className="text-xs font-medium text-blue-700">Pending Review</Flex>
-          <Flex className="mt-1 text-2xl font-semibold text-blue-700 tabular-nums">
-            {summary.pendingReview}
-          </Flex>
+          <Flex className="text-metric mt-1 text-blue-700">{summary.pendingReview}</Flex>
         </Flex>
         <Flex direction="col" className="rounded-xl border border-amber-200 bg-amber-50/40 p-4">
           <Flex className="text-xs font-medium text-amber-700">Changes Requested</Flex>
-          <Flex className="mt-1 text-2xl font-semibold text-amber-700 tabular-nums">
-            {summary.changesRequested}
-          </Flex>
+          <Flex className="text-metric mt-1 text-amber-700">{summary.changesRequested}</Flex>
         </Flex>
         <Flex direction="col" className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
           <Flex className="text-xs font-medium text-emerald-700">Approved / Locked</Flex>
-          <Flex className="mt-1 text-2xl font-semibold text-emerald-700 tabular-nums">
-            {summary.approved}
-          </Flex>
+          <Flex className="text-metric mt-1 text-emerald-700">{summary.approved}</Flex>
         </Flex>
       </Grid>
 
       {/* Responsive Cards (Mobile) + TanStack Table (Tablet/Desktop) */}
-      <Flex direction="col" className="rounded-xl border border-zinc-200 bg-white shadow-xs">
+      <Card direction="col">
         <Flex align="center" justify="between" className="border-b border-zinc-200 px-4 py-3">
           <Flex direction="row" className="relative w-full sm:w-72">
             <Search className="absolute top-2.5 left-3 h-4 w-4 text-zinc-400" />
@@ -330,7 +321,7 @@ export function TeamGoalsPage() {
         {/* Desktop Table View */}
         <Flex className="hidden overflow-x-auto md:block">
           <Table className="w-full text-left text-sm">
-            <TableHeader className="bg-zinc-50 text-xs font-semibold text-zinc-500 uppercase">
+            <TableHeader>
               {table.getHeaderGroups().map((hg) => (
                 <TableRow key={hg.id}>
                   {hg.headers.map((header) => (
@@ -354,7 +345,7 @@ export function TeamGoalsPage() {
             </TableBody>
           </Table>
         </Flex>
-      </Flex>
+      </Card>
 
       {/* Drill-down Review Drawer */}
       <Drawer
@@ -390,20 +381,14 @@ export function TeamGoalsPage() {
 
                 {resolvedDetail.status === GoalStatus.Submitted && (
                   <Flex direction="row" align="center" gap="2">
-                    <Button
-                      type="button"
-                      onClick={handleOpenChangesModal}
-                      className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
-                      variant="ghost"
-                    >
+                    <Button type="button" onClick={handleOpenChangesModal} variant="amber" size="sm">
                       <MessageSquareWarning className="h-3.5 w-3.5" /> Request Changes
                     </Button>
                     <Button
                       type="button"
                       disabled={reviewMutation.isPending}
                       onClick={handleApproveEmployeeGoals}
-                      className="inline-flex items-center gap-1 rounded-xl bg-primary px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
-                      variant="ghost"
+                      size="sm"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" /> Approve All
                     </Button>
@@ -422,11 +407,7 @@ export function TeamGoalsPage() {
               ) : (
                 <Flex className="gap-3" direction="col">
                   {resolvedDetail.kras.map((kra, idx) => (
-                    <Flex
-                      direction="col"
-                      key={kra.id ?? idx}
-                      className="rounded-xl border border-border bg-white p-4"
-                    >
+                    <Card direction="col" key={kra.id ?? idx} className="p-4">
                       <Flex direction="row" align="start" justify="between" gap="2">
                         <Flex>
                           <Flex className="text-sm font-semibold text-foreground">
@@ -456,7 +437,7 @@ export function TeamGoalsPage() {
                           </Flex>
                         ))}
                       </Flex>
-                    </Flex>
+                    </Card>
                   ))}
                 </Flex>
               )}
@@ -479,22 +460,16 @@ export function TeamGoalsPage() {
             onChange={handleChangesCommentChange}
             placeholder="e.g., Please refine KPI targets for KRA 2 and adjust weightages..."
           />
-          {reviewError && <p className="text-xs text-red-600">{reviewError}</p>}
+          <FieldError message={reviewError ?? undefined} />
           <Flex direction="row" justify="end" gap="2">
-            <Button
-              type="button"
-              onClick={handleCloseChangesModal}
-              className="rounded-lg border border-zinc-200 px-3.5 py-2 text-xs font-medium text-zinc-700"
-              variant="ghost"
-            >
+            <Button type="button" onClick={handleCloseChangesModal} variant="secondary">
               Cancel
             </Button>
             <Button
               type="button"
               disabled={!comment.trim() || reviewMutation.isPending}
               onClick={handleSubmitChangesRequested}
-              className="rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-700 disabled:bg-zinc-300"
-              variant="ghost"
+              variant="warning"
             >
               Send Back for Revision
             </Button>

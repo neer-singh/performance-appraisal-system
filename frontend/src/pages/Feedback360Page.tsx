@@ -203,9 +203,7 @@ function PreviewFeedback360Page() {
                   direction="col"
                   className="rounded-xl border border-l-4 border-border border-l-emerald-600 bg-muted/50 p-4"
                 >
-                  <Flex className="text-[11px] font-bold tracking-wider text-emerald-700 uppercase">
-                    Strengths
-                  </Flex>
+                  <Flex className="text-eyebrow text-emerald-700">Strengths</Flex>
                   <p className="mt-1.5 text-xs leading-relaxed text-foreground">
                     Consistently diagnoses distributed retry bottlenecks calmly during incidents and leaves
                     constructive architectural review notes.
@@ -215,9 +213,7 @@ function PreviewFeedback360Page() {
                   direction="col"
                   className="rounded-xl border border-l-4 border-border border-l-secondary bg-muted/50 p-4"
                 >
-                  <Flex className="text-[11px] font-bold tracking-wider text-secondary uppercase">
-                    Growth Opportunities
-                  </Flex>
+                  <Flex className="text-eyebrow text-secondary">Growth Opportunities</Flex>
                   <p className="mt-1.5 text-xs leading-relaxed text-foreground">
                     Share architecture RFC summaries earlier with downstream product teams before finalizing
                     API contract milestones.

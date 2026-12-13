@@ -186,6 +186,13 @@ These standards apply to the PeoplePulse repository. Existing Architecture Decis
   header and `p-5` body), `Stack`, `FormGrid`, and `FormActions`. Use `gap-*` on flex/grid containers; do not use
   `space-y-*` / `space-x-*` there (they stack on top of `Flex`'s default gap).
 - In tests, pick `Select` options with `chooseOption` from `src/test/selectHelpers.ts`.
+- Never restyle `Button` through `className`; pick a variant (`primary`, `secondary`, `success`, `success-soft`,
+  `warning`, `amber`, `danger`, `danger-ghost`, `link`, `ghost`, `inverse`, `cobalt`) and size (`sm`, `default`, `lg`,
+  `icon`). `className` on components is for layout only (margins, width, grid placement).
+- White bordered surfaces are `Card` (accepts `Flex` layout props) or `Section`, never hand-built `rounded border bg-white`.
+- Repeated text styles use the `@apply` utilities in `src/index.css`: `text-eyebrow`, `text-caption`, `text-metric`.
+  Add a new utility there (or a component) instead of repeating a long class string in more than two places.
+- Field and form errors render with `FieldError`; do not hand-style error paragraphs.
 - Overlays use `Modal` or `Sheet`/`Drawer` (Radix Dialog) and segmented controls use `SegmentedTabs` (Radix Tabs);
   never hand-roll `role="dialog"`, Escape listeners, or focus handling. New interactive widgets (popover, tooltip,
   dropdown menu, combobox) must wrap the matching Radix primitive inside `components/ui` (ADR-016).
