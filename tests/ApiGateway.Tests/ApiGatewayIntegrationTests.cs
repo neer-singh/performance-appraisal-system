@@ -166,7 +166,7 @@ public class ApiGatewayIntegrationTests
         {
             using TcpClient accepted = await tcp.AcceptTcpClientAsync(cts.Token);
             using NetworkStream stream = accepted.GetStream();
-            var buf = new byte[4096];
+            byte[] buf = new byte[4096];
             int read = await stream.ReadAsync(buf, cts.Token);
             string rawReq = Encoding.UTF8.GetString(buf, 0, read);
             string body = "{\"ok\":true}";

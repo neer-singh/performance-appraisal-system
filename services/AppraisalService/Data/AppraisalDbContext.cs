@@ -1,5 +1,7 @@
 using AppraisalService.Domain;
 
+using MassTransit;
+
 using Microsoft.EntityFrameworkCore;
 
 namespace AppraisalService.Data;
@@ -31,6 +33,11 @@ public class AppraisalDbContext(DbContextOptions<AppraisalDbContext> options) : 
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        // MassTransit transactional outbox/inbox tables (events commit atomically with state changes).
+        modelBuilder.AddInboxStateEntity();
+        modelBuilder.AddOutboxMessageEntity();
+        modelBuilder.AddOutboxStateEntity();
+
         modelBuilder.Entity<GoalPlan>(e =>
         {
             e.ToTable("goal_plans");

@@ -13,6 +13,7 @@ using FluentAssertions;
 using MassTransit;
 
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -142,7 +143,7 @@ public class AppraisalServiceBranchCoverageTests
         (await svc.GetFrameworksAsync(null, new string('r', 70), default)).StatusCode.Should().Be(400);
         (await svc.SaveFrameworkAsync(AdminId, [AppRoles.Admin], new SaveCompetencyFrameworkRequest(
             "Good Name", "BadRole", null, true,
-            Enumerable.Range(1, 4).Select(i => new CompetencyItemInput($"C{i}", "D", "A", i)).ToList()), default))
+            [.. Enumerable.Range(1, 4).Select(i => new CompetencyItemInput($"C{i}", "D", "A", i))]), default))
             .StatusCode.Should().Be(400);
         (await svc.SaveFrameworkAsync(AdminId, [AppRoles.Admin], new SaveCompetencyFrameworkRequest(
             "Good Name", null, null, true,
@@ -150,13 +151,13 @@ public class AppraisalServiceBranchCoverageTests
             .StatusCode.Should().Be(400);
         (await svc.SaveFrameworkAsync(AdminId, [AppRoles.Admin], new SaveCompetencyFrameworkRequest(
             "Good Name", null, Guid.NewGuid(), true,
-            Enumerable.Range(1, 4).Select(i => new CompetencyItemInput($"C{i}", "D", "A", i)).ToList()), default))
+            [.. Enumerable.Range(1, 4).Select(i => new CompetencyItemInput($"C{i}", "D", "A", i))]), default))
             .StatusCode.Should().Be(400);
 
         // Seed 1 active framework with 4 items and 1 locked goal plan
         ServiceResult<CompetencyFrameworkDto> fw = await svc.SaveFrameworkAsync(AdminId, [AppRoles.Admin],
             new SaveCompetencyFrameworkRequest("Core", null, null, true,
-                Enumerable.Range(1, 4).Select(i => new CompetencyItemInput($"C{i}", "D", "A", i)).ToList()), default);
+                [.. Enumerable.Range(1, 4).Select(i => new CompetencyItemInput($"C{i}", "D", "A", i))]), default);
         List<Guid> compIds = [.. fw.Data!.Items.Select(x => x.Id)];
 
         var kraId = Guid.NewGuid();
@@ -330,7 +331,7 @@ public class AppraisalServiceBranchCoverageTests
 
         // Production gateway secret guard on WebApplicationFactory
         using var baseFactory = new AppraisalApiFactory();
-        await using var weakProd = baseFactory.WithWebHostBuilder(b =>
+        await using WebApplicationFactory<Program> weakProd = baseFactory.WithWebHostBuilder(b =>
         {
             b.UseEnvironment("Production");
             b.UseSetting("InternalGateway:Secret", "short");
@@ -338,7 +339,7 @@ public class AppraisalServiceBranchCoverageTests
         Action weakAct = () => weakProd.CreateClient();
         weakAct.Should().Throw<InvalidOperationException>().WithMessage("*32 characters*");
 
-        await using var missingSecretProd = baseFactory.WithWebHostBuilder(b =>
+        await using WebApplicationFactory<Program> missingSecretProd = baseFactory.WithWebHostBuilder(b =>
         {
             b.UseEnvironment("Production");
             b.UseSetting("InternalGateway:Secret", "");
@@ -351,11 +352,11 @@ public class AppraisalServiceBranchCoverageTests
     public async Task OrgClientTimelineProgramHttpAndRemainingBranchesWorkCorrectly()
     {
         // OrgClient success & failure paths
-        var missingCfg = new ConfigurationBuilder().Build();
+        IConfigurationRoot missingCfg = new ConfigurationBuilder().Build();
         Action missingSecret = () => _ = new OrgClient(new HttpClient(), missingCfg);
         missingSecret.Should().Throw<InvalidOperationException>();
 
-        var orgCfg = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        IConfigurationRoot orgCfg = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["InternalGateway:Secret"] = "test-secret"
         }).Build();
@@ -398,7 +399,7 @@ public class AppraisalServiceBranchCoverageTests
         (await goals.GetTimelineAsync(ActiveCycle, EmpId, AdminId, [AppRoles.Admin], default)).Success.Should().BeTrue();
 
         // Phase3 extra guards: CreateCalibrationSessionAsync, DecideNominationAsync, DecideCompensationAsync
-        var cfg = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        IConfigurationRoot cfg = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Compensation:MaxIncrementPercent"] = "11"
         }).Build();
@@ -538,7 +539,7 @@ public class AppraisalServiceBranchCoverageTests
         conflictReq.Headers.Add(InternalHeaders.UserRoles, AppRoles.Admin);
         (await client.SendAsync(conflictReq)).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
-        await using var defaultSecretProd = apiFactory.WithWebHostBuilder(b =>
+        await using WebApplicationFactory<Program> defaultSecretProd = apiFactory.WithWebHostBuilder(b =>
         {
             b.UseEnvironment("Production");
             b.UseSetting("InternalGateway:Secret", "dev-gateway-secret-change-in-prod");
@@ -703,7 +704,7 @@ public class AppraisalServiceBranchCoverageTests
 
         // Production valid 32-char secret startup + HTTP 409 Conflict branch on ToHttpResult
         using var baseFactory = new AppraisalApiFactory();
-        await using var validProd = baseFactory.WithWebHostBuilder(b =>
+        await using WebApplicationFactory<Program> validProd = baseFactory.WithWebHostBuilder(b =>
         {
             b.UseEnvironment("Production");
             b.UseSetting("InternalGateway:Secret", "strong-production-secret-at-least-32-chars!");

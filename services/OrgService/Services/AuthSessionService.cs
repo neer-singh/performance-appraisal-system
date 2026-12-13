@@ -127,7 +127,7 @@ public sealed class AuthSessionService(OrgDbContext db)
         else if (!string.IsNullOrWhiteSpace(existing.Email))
         {
             Employee? approvedEmp = await db.Employees.FirstOrDefaultAsync(
-                e => e.IsActive && e.Email.ToLower() == existing.Email.ToLower(),
+                e => e.IsActive && e.Email.Equals(existing.Email, StringComparison.CurrentCultureIgnoreCase),
                 ct);
             if (approvedEmp is not null)
             {

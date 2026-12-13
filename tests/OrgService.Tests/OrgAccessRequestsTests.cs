@@ -7,6 +7,7 @@ using Contracts.Security;
 using FluentAssertions;
 
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 
 using OrgService.Contracts;
 using OrgService.Data;
@@ -320,7 +321,7 @@ public class OrgAccessRequestsTests(OrgApiFactory factory) : IClassFixture<OrgAp
             .StatusCode.Should().Be(HttpStatusCode.OK);
 
         // Production startup rejects weak internal gateway secret
-        await using var weakFactory = factory.WithWebHostBuilder(builder =>
+        await using WebApplicationFactory<Program> weakFactory = factory.WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Production");
             builder.UseSetting("InternalGateway:Secret", "short");

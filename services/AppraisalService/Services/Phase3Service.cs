@@ -66,9 +66,7 @@ public sealed class Phase3Service(
             ReviewerId = id
         }).ToList();
         db.PeerNominations.AddRange(nominations);
-        try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateException) { return Conflict<List<PeerNominationDto>>("One or more peers were concurrently nominated."); }
-
+        // Publish before saving: with the bus outbox the event commits atomically with this change.
         await NotificationHelper.SendAsync(
             publishEndpoint,
             employee?.L1ManagerEmail,
@@ -79,6 +77,9 @@ public sealed class Phase3Service(
             $"{employee?.FullName} nominated {nominations.Count} peer(s) for 360° feedback. Please review and approve inside 360° Feedback.",
             Guid.NewGuid(),
             ct);
+
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException) { return Conflict<List<PeerNominationDto>>("One or more peers were concurrently nominated."); }
 
         return Ok(nominations.Select(ToDto).ToList());
     }
@@ -163,9 +164,7 @@ public sealed class Phase3Service(
         row.L1ApproverId = actorId;
         row.DecidedAtUtc = DateTime.UtcNow;
         row.Version++;
-        try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateConcurrencyException) { return Conflict<PeerNominationDto>("Nomination was concurrently changed."); }
-
+        // Publish before saving: with the bus outbox the event commits atomically with this change.
         if (approve)
         {
             OrgUserDto? reviewee = await org.GetUserAsync(row.EmployeeId, ct);
@@ -181,6 +180,9 @@ public sealed class Phase3Service(
                 Guid.NewGuid(),
                 ct);
         }
+
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { return Conflict<PeerNominationDto>("Nomination was concurrently changed."); }
 
         return Ok(ToDto(row));
     }
@@ -460,9 +462,7 @@ public sealed class Phase3Service(
             Reason = request.Reason.Trim()
         };
         db.CompensationRecommendations.Add(item);
-        try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateException) { return Conflict<CompensationRecommendationDto>("A recommendation was concurrently created."); }
-
+        // Publish before saving: with the bus outbox the event commits atomically with this change.
         OrgUserDto? employee = await org.GetUserAsync(employeeId, ct);
         if (employee?.L2ManagerId is Guid l2Id)
         {
@@ -478,6 +478,9 @@ public sealed class Phase3Service(
                 Guid.NewGuid(),
                 ct);
         }
+
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException) { return Conflict<CompensationRecommendationDto>("A recommendation was concurrently created."); }
 
         return Ok(ToDto(item));
     }
@@ -561,9 +564,7 @@ public sealed class Phase3Service(
             BeforeJson = JsonSerializer.Serialize(new { Status = stage == "admin" ? CompensationStatus.PendingAdmin : CompensationStatus.PendingManager }),
             AfterJson = JsonSerializer.Serialize(new { item.Status, request.Decision })
         });
-        try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateConcurrencyException) { return Conflict<CompensationRecommendationDto>("Recommendation was concurrently changed."); }
-
+        // Publish before saving: with the bus outbox the event commits atomically with this change.
         OrgUserDto? employee = await org.GetUserAsync(item.EmployeeId, ct);
         if (item.Status == CompensationStatus.PendingAdmin)
         {
@@ -592,6 +593,9 @@ public sealed class Phase3Service(
                 Guid.NewGuid(),
                 ct);
         }
+
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { return Conflict<CompensationRecommendationDto>("Recommendation was concurrently changed."); }
 
         return Ok(ToDto(item));
     }

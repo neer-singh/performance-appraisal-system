@@ -42,12 +42,12 @@ public sealed class CloudflareAccessJwtBearerEvents(
             return;
         }
 
-        AuthPolicyOptions authPolicy = AuthPolicyOptions.FromConfiguration(configuration);
+        var authPolicy = AuthPolicyOptions.FromConfiguration(configuration);
         string? rawIssuedAt = cloudflarePrincipal?.FindFirstValue("auth_time")
                            ?? cloudflarePrincipal?.FindFirstValue(JwtRegisteredClaimNames.Iat);
         if (long.TryParse(rawIssuedAt, out long iatEpoch))
         {
-            DateTimeOffset issuedAt = DateTimeOffset.FromUnixTimeSeconds(iatEpoch);
+            var issuedAt = DateTimeOffset.FromUnixTimeSeconds(iatEpoch);
             if (issuedAt.AddHours(authPolicy.AbsoluteTimeoutHours) <= DateTimeOffset.UtcNow)
             {
                 context.Fail("Cloudflare Access session exceeded maximum lifetime.");

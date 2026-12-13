@@ -310,8 +310,7 @@ public sealed class AppraisalReviewService(
         review.SelfSubmittedAtUtc = review.UpdatedAtUtc = DateTime.UtcNow;
         AddAudit(actorId, actorRole, "SelfAppraisalSubmitted", review.Id, cycleId, employeeId,
             AppraisalReviewStatus.SelfDraft.ToString(), review.Status.ToString(), correlationId);
-        await db.SaveChangesAsync(ct);
-
+        // Publish before saving: with the bus outbox the event commits atomically with this change.
         Guid corr = Guid.TryParse(correlationId, out Guid cid) ? cid : Guid.NewGuid();
         await NotificationHelper.SendAsync(
             publishEndpoint,
@@ -323,6 +322,8 @@ public sealed class AppraisalReviewService(
             $"{employee.FullName} has submitted their self-appraisal and is ready for your L1 evaluation.",
             corr,
             ct);
+
+        await db.SaveChangesAsync(ct);
 
         return Ok(ToDto(review, redactManagerFeedback: true));
     }
@@ -486,8 +487,7 @@ public sealed class AppraisalReviewService(
         review.UpdatedAtUtc = DateTime.UtcNow;
         AddAudit(actorId, level.ToString(), $"{level}ReviewSubmitted", review.Id, cycleId, employeeId,
             previousStatus.ToString(), JsonSerializer.Serialize(new { Status = review.Status.ToString(), request.KraRatings, request.CompetencyRatings }), correlationId);
-        await db.SaveChangesAsync(ct);
-
+        // Publish before saving: with the bus outbox the event commits atomically with this change.
         Guid mgrCorr = Guid.TryParse(correlationId, out Guid mgrCid) ? mgrCid : Guid.NewGuid();
         if (review.Status == AppraisalReviewStatus.L1Submitted && employee!.L2ManagerId.HasValue)
         {
@@ -517,6 +517,8 @@ public sealed class AppraisalReviewService(
                 mgrCorr,
                 ct);
         }
+
+        await db.SaveChangesAsync(ct);
 
         return Ok(ToDto((await LoadReviewAsync(cycleId, employeeId, ct))!));
     }
@@ -575,8 +577,7 @@ public sealed class AppraisalReviewService(
         review.CalibratedAtUtc = review.UpdatedAtUtc = DateTime.UtcNow;
         AddAudit(actorId, AppRoles.Admin, "AppraisalCalibrated", review.Id, cycleId, employeeId,
             before.ToString(), review.Status.ToString(), correlationId);
-        await db.SaveChangesAsync(ct);
-
+        // Publish before saving: with the bus outbox the event commits atomically with this change.
         OrgUserDto? emp = await orgClient.GetUserAsync(employeeId, ct);
         Guid calCorr = Guid.TryParse(correlationId, out Guid calCid) ? calCid : Guid.NewGuid();
         await NotificationHelper.SendAsync(
@@ -589,6 +590,8 @@ public sealed class AppraisalReviewService(
             "HR has finalized cycle calibration. You can now view your calibrated summary and manager feedback inside Self-Review.",
             calCorr,
             ct);
+
+        await db.SaveChangesAsync(ct);
 
         return Ok(ToDto(review));
     }

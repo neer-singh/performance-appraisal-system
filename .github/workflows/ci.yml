@@ -26,7 +26,7 @@ jobs:
           dotnet test PerformanceAppraisal.sln --no-build -c Release --verbosity normal
           -p:CollectCoverage=true
           -p:Threshold=85
-          -p:ThresholdType=line,branch,method
+          -p:ThresholdType=line%2cbranch%2cmethod
           -p:ThresholdStat=total
           -p:CoverletOutputFormat=cobertura
           -p:CoverletOutput=./TestResults/coverage/

@@ -201,7 +201,7 @@ authBuilder.AddJwtBearer(gatewayJwtScheme, options =>
             string? rawAuthTime = context.Principal?.FindFirstValue("auth_time");
             if (long.TryParse(rawAuthTime, out long authTimeEpoch))
             {
-                DateTimeOffset authTime = DateTimeOffset.FromUnixTimeSeconds(authTimeEpoch);
+                var authTime = DateTimeOffset.FromUnixTimeSeconds(authTimeEpoch);
                 if (authTime.AddHours(tokenService.Policy.AbsoluteTimeoutHours) <= DateTimeOffset.UtcNow)
                 {
                     context.Fail("Session exceeded maximum absolute lifetime.");

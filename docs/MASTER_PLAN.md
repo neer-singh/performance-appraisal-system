@@ -100,5 +100,6 @@
 - Frontend: ESLint, Prettier, typecheck, production build pass; 66 Jest tests pass with coverage above the 85% gates. UI uses the `components/ui` shadcn-pattern layer with Radix primitives and CSS-variable theme tokens (ADR-016).
 - Backend: the .NET solution builds with zero warnings. Local test execution is blocked by Windows Application Control (`0x800711C7`), so tests are run in the `mcr.microsoft.com/dotnet/sdk:10.0` container: 84 tests pass (Gateway 20, Notification 13, Org 16, Appraisal 35). Hosted CI is the gate of record.
 - Analytics: 23 pytest tests pass with 100% statement/branch/function coverage.
-- Known gap: domain events are published directly to RabbitMQ after `SaveChanges`; the transactional outbox described in Phase 1 is not yet implemented.
+- Transactional outbox: AppraisalService uses the MassTransit EF Core bus outbox on Postgres; events are written in the same transaction as the state change and delivered to RabbitMQ by a background service (at-least-once). Tests use the in-memory bus without the outbox.
+- Known gap: backend Coverlet 85% gates (line/branch/method per test project) are not yet met; the gateway and Org session-token code needs tests.
 - Public deployment (Cloudflare Tunnel + Access, self-hosted runner) is configured in CI/Compose but not yet live.

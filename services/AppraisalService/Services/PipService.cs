@@ -15,6 +15,7 @@ namespace AppraisalService.Services;
 public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEndpoint? publishEndpoint = null)
 {
     private static readonly JsonSerializerOptions AuditJsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly int[] sourceArray = [30, 60, 90];
 
     public async Task<ServiceResult<List<PipPlanDto>>> GetEmployeePlansAsync(
         Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> roles, CancellationToken ct)
@@ -80,7 +81,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
             CosignedAtUtc = createdByAdmin ? started : null
         };
         string[] objectives = [request.Day30Objective.Trim(), request.Day60Objective.Trim(), request.Day90Objective.Trim()];
-        foreach ((int day, int index) in new[] { 30, 60, 90 }.Select((day, index) => (day, index)))
+        foreach ((int day, int index) in sourceArray.Select((day, index) => (day, index)))
         {
             plan.Milestones.Add(new PipMilestone
             {
@@ -97,9 +98,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
         {
             AddAudit(plan, actorId, "HrCosigned", null, new { plan.CosignedById, plan.CosignedAtUtc, plan.Status });
         }
-        try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateException) { return Conflict<PipPlanDto>("An open PIP already exists or was concurrently created."); }
-
+        // Publish before saving: with the bus outbox the event commits atomically with this change.
         OrgUserDto? employee = await org.GetUserAsync(employeeId, ct);
         await NotificationHelper.SendAsync(
             publishEndpoint,
@@ -125,6 +124,9 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
                 Guid.NewGuid(),
                 ct);
         }
+
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException) { return Conflict<PipPlanDto>("An open PIP already exists or was concurrently created."); }
 
         return Ok(await ToDtoAsync(plan, ct));
     }
@@ -381,9 +383,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
 
     private async Task<ServiceResult<PipPlanDto>> SavePlanAsync(PipPlan plan, CancellationToken ct)
     {
-        try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateConcurrencyException) { return Conflict<PipPlanDto>("PIP was concurrently changed."); }
-
+        // Publish before saving: with the bus outbox the event commits atomically with this change.
         if (plan.Status == PipStatus.Active)
         {
             OrgUserDto? employee = await org.GetUserAsync(plan.EmployeeId, ct);
@@ -409,6 +409,9 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
                 corr,
                 ct);
         }
+
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { return Conflict<PipPlanDto>("PIP was concurrently changed."); }
 
         return Ok(await ToDtoAsync(plan, ct));
     }
@@ -454,7 +457,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
             });
     }
 
-    private void AddAudit(PipPlan plan, Guid actorId, string action, object? before, object after) =>
+    private static void AddAudit(PipPlan plan, Guid actorId, string action, object? before, object after) =>
         plan.AuditEntries.Add(new PipAuditEntry
         {
             Id = Guid.NewGuid(),

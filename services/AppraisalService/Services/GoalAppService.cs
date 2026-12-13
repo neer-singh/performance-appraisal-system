@@ -233,8 +233,7 @@ public sealed class GoalAppService(
             CorrelationId = correlationId
         });
 
-        await db.SaveChangesAsync(ct);
-
+        // Publish before saving: with the bus outbox the event commits atomically with this change.
         OrgUserDto? emp = await orgClient.GetUserAsync(employeeId, ct);
         await SafePublishAsync(new GoalSubmittedEvent
         {
@@ -251,6 +250,8 @@ public sealed class GoalAppService(
             KraCount = plan.Kras.Count,
             TotalWeightage = plan.Kras.Sum(k => k.Weightage)
         }, ct);
+
+        await db.SaveChangesAsync(ct);
 
         return new ServiceResult<GoalPlanDto>(true, StatusCodes.Status200OK, ToDto(plan));
     }
@@ -339,8 +340,7 @@ public sealed class GoalAppService(
             CorrelationId = correlationId
         });
 
-        await db.SaveChangesAsync(ct);
-
+        // Publish before saving: with the bus outbox the event commits atomically with this change.
         OrgCycleDto? cycle = await orgClient.GetCycleAsync(cycleId, ct);
         OrgUserDto? emp = await orgClient.GetUserAsync(targetEmployeeId, ct);
         await SafePublishAsync(new GoalReviewedEvent
@@ -357,6 +357,8 @@ public sealed class GoalAppService(
             Decision = request.Decision,
             Comment = request.Comment?.Trim()
         }, ct);
+
+        await db.SaveChangesAsync(ct);
 
         GoalPlan? refreshed = await LoadGoalPlanAsync(cycleId, targetEmployeeId, ct);
         return new ServiceResult<GoalPlanDto>(true, StatusCodes.Status200OK, ToDto(refreshed!));
@@ -469,8 +471,7 @@ public sealed class GoalAppService(
             CorrelationId = correlationId
         });
 
-        await db.SaveChangesAsync(ct);
-
+        // Publish before saving: with the bus outbox the event commits atomically with this change.
         OrgCycleDto? cycle = await orgClient.GetCycleAsync(cycleId, ct);
         OrgUserDto? emp = await orgClient.GetUserAsync(targetEmployeeId, ct);
         await SafePublishAsync(new GoalUnlockedEvent
@@ -486,6 +487,8 @@ public sealed class GoalAppService(
             UnlockedByHrName = string.IsNullOrWhiteSpace(hrActorName) ? "HR Admin" : hrActorName,
             Reason = request.Reason.Trim()
         }, ct);
+
+        await db.SaveChangesAsync(ct);
 
         GoalPlan? refreshed = await LoadGoalPlanAsync(cycleId, targetEmployeeId, ct);
         return new ServiceResult<GoalPlanDto>(true, StatusCodes.Status200OK, ToDto(refreshed!));

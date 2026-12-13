@@ -52,8 +52,22 @@ builder.Services.AddHttpClient<IOrgClient, OrgClient>(client =>
 });
 
 bool useInMemoryBus = builder.Configuration.GetValue<bool>("UseInMemoryBus");
+bool useInMemoryDb = builder.Configuration.GetValue<bool>("UseInMemoryDb");
 builder.Services.AddMassTransit(x =>
 {
+    if (!useInMemoryDb)
+    {
+        // Transactional outbox: Publish() writes to appraisal_db inside the caller's SaveChanges transaction,
+        // and a background delivery service forwards committed messages to RabbitMQ (at-least-once).
+        x.AddEntityFrameworkOutbox<AppraisalDbContext>(o =>
+        {
+            o.UsePostgres();
+            o.UseBusOutbox();
+            o.QueryDelay = TimeSpan.FromSeconds(1);
+            o.DuplicateDetectionWindow = TimeSpan.FromMinutes(30);
+        });
+    }
+
     if (useInMemoryBus)
     {
         x.UsingInMemory((context, cfg) => cfg.ConfigureEndpoints(context));
@@ -91,6 +105,7 @@ using (IServiceScope scope = app.Services.CreateScope())
         await AppraisalSchemaInitializer.EnsurePhase2Async(db);
         await AppraisalSchemaInitializer.EnsurePhase3Async(db);
         await AppraisalSchemaInitializer.EnsurePhase4Async(db);
+        await AppraisalSchemaInitializer.EnsureOutboxAsync(db);
     }
     if (app.Configuration.GetValue<bool>("DemoSeed:Enabled"))
     {

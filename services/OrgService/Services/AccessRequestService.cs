@@ -32,7 +32,7 @@ public sealed class AccessRequestService(OrgDbContext db)
         {
             employee = await db.Employees
                 .AsNoTracking()
-                .FirstOrDefaultAsync(e => e.IsActive && e.Email.ToLower() == normalizedEmail, ct);
+                .FirstOrDefaultAsync(e => e.IsActive && e.Email.Equals(normalizedEmail, StringComparison.CurrentCultureIgnoreCase), ct);
         }
 
         string effectiveEmail = employee?.Email ?? normalizedEmail;
@@ -42,7 +42,7 @@ public sealed class AccessRequestService(OrgDbContext db)
             ? []
             : await db.AccessRequests
                 .AsNoTracking()
-                .Where(r => r.Email.ToLower() == effectiveEmail.ToLower())
+                .Where(r => r.Email.Equals(effectiveEmail, StringComparison.CurrentCultureIgnoreCase))
                 .OrderByDescending(r => r.SubmittedAtUtc)
                 .ToListAsync(ct);
 
@@ -68,12 +68,12 @@ public sealed class AccessRequestService(OrgDbContext db)
             return (Results.BadRequest(new { error = "A valid authenticated email address is required." }), null);
         }
 
-        if (await db.Employees.AnyAsync(e => e.IsActive && e.Email.ToLower() == normalizedEmail, ct))
+        if (await db.Employees.AnyAsync(e => e.IsActive && e.Email.Equals(normalizedEmail, StringComparison.CurrentCultureIgnoreCase), ct))
         {
             return (Results.Conflict(new { error = "Your account already has active workspace access." }), null);
         }
 
-        if (await db.AccessRequests.AnyAsync(r => r.Email.ToLower() == normalizedEmail && r.Status == "Pending", ct))
+        if (await db.AccessRequests.AnyAsync(r => r.Email.Equals(normalizedEmail, StringComparison.CurrentCultureIgnoreCase) && r.Status == "Pending", ct))
         {
             return (Results.Conflict(new { error = "An access request is already pending administrator review." }), null);
         }
@@ -182,7 +182,7 @@ public sealed class AccessRequestService(OrgDbContext db)
 
         string normalizedEmail = NormalizeEmail(accessRequest.Email);
         Employee? existingEmployee = await db.Employees
-            .FirstOrDefaultAsync(e => e.Email.ToLower() == normalizedEmail, ct);
+            .FirstOrDefaultAsync(e => e.Email.Equals(normalizedEmail, StringComparison.CurrentCultureIgnoreCase), ct);
         if (existingEmployee is not null && existingEmployee.IsActive)
         {
             return (Results.Conflict(new { error = "An active employee with this email already exists." }), null);
@@ -193,7 +193,7 @@ public sealed class AccessRequestService(OrgDbContext db)
             : request.EmployeeCode.Trim().ToUpperInvariant();
 
         if (await db.Employees.AnyAsync(
-                e => e.EmployeeCode.ToUpper() == employeeCode && (existingEmployee == null || e.Id != existingEmployee.Id),
+                e => e.EmployeeCode.Equals(employeeCode, StringComparison.CurrentCultureIgnoreCase) && (existingEmployee == null || e.Id != existingEmployee.Id),
                 ct))
         {
             return (Results.Conflict(new { error = "Employee code is already in use." }), null);

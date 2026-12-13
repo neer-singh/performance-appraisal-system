@@ -9,6 +9,7 @@ using Contracts.Security;
 
 using FluentAssertions;
 
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -54,7 +55,7 @@ public class AppraisalPhase2To4IntegrationTests(AppraisalApiFactory factory) : I
     [Fact]
     public async Task AppraisalHttpEndpointsCoverGoalsReviewsFeedbackCalibrationCompAndPip()
     {
-        await using var webFactory = factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+        await using WebApplicationFactory<Program> webFactory = factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
         {
             s.RemoveAll<IOrgClient>();
             s.AddSingleton<IOrgClient, Phase2To4OrgClient>();
