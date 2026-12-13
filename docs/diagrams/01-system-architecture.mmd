@@ -1,0 +1,18 @@
+flowchart TB
+  user([Browser]) -->|HTTPS| edge[Cloudflare Tunnel<br/>Access login or demo password]
+  edge --> fe[Frontend<br/>React SPA on nginx]
+  fe -->|"/api/* + WebSocket"| gw[API Gateway · .NET 10 YARP<br/>auth · rate limiting · CORS]
+  gw --> org[OrgService<br/>people · cycles · access]
+  gw --> app[AppraisalService<br/>goals · reviews · pay · PIP]
+  gw --> an[AnalyticsService<br/>Python FastAPI]
+  gw --> ns[NotificationService<br/>SignalR + email]
+  org --> orgdb[(org_db)]
+  app --> appdb[(appraisal_db<br/>+ outbox)]
+  an -.->|reads| appdb
+  app -->|events| mq{{RabbitMQ}}
+  mq --> ns
+  ns --> mail[Mailpit / SMTP]
+  classDef edge fill:#FDE2E2,stroke:#B91C1C,color:#18181B
+  classDef store fill:#E0E7FF,stroke:#4338CA,color:#18181B
+  class edge,gw edge
+  class orgdb,appdb,mq store

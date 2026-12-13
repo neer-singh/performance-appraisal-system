@@ -1,0 +1,10 @@
+stateDiagram-v2
+  direction TB
+  [*] --> NotStarted
+  NotStarted --> SelfDraft: employee starts
+  SelfDraft --> SelfSubmitted: employee submits
+  SelfSubmitted --> L1Submitted: L1 manager rates
+  L1Submitted --> L2Submitted: L2 rates + private note
+  L2Submitted --> Calibrated: admin calibrates
+  Calibrated --> [*]
+  note right of Calibrated: Employee sees manager scores only now (ADR-013)

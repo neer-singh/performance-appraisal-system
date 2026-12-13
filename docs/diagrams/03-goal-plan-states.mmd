@@ -1,0 +1,11 @@
+stateDiagram-v2
+  direction TB
+  [*] --> NotStarted
+  NotStarted --> Draft: employee saves
+  Draft --> Submitted: submit at 100.00%
+  Submitted --> Approved: L1 approves
+  Submitted --> ChangesRequested: L1 requests changes
+  ChangesRequested --> Submitted: employee resubmits
+  Approved --> Locked: admin locks / self-review starts
+  Approved --> ChangesRequested: admin unlock (reason audited)
+  Locked --> ChangesRequested: admin unlock (reason audited)

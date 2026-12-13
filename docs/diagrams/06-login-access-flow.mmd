@@ -1,0 +1,24 @@
+sequenceDiagram
+  autonumber
+  actor U as User
+  participant CF as Cloudflare Access
+  participant GW as API Gateway
+  participant ORG as OrgService
+  actor AD as Admin
+  U->>CF: open site
+  CF->>U: sign in (one-time PIN / IdP)
+  CF->>GW: request + signed Access JWT
+  GW->>GW: verify signature, issuer, audience, expiry
+  GW->>ORG: find one active employee by email
+  alt known employee
+    ORG-->>GW: employee + role
+    GW-->>U: app with role-scoped data
+  else unknown or inactive
+    ORG-->>GW: not found
+    GW-->>U: role Pending → Request Access screen
+    U->>GW: submit request (role + reason)
+    GW->>ORG: store access request
+    AD->>ORG: approve (role, department, manager) or deny
+    U->>GW: next refresh
+    GW-->>U: promoted to assigned role
+  end

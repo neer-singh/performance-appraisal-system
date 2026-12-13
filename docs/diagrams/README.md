@@ -1,0 +1,15 @@
+# Diagrams
+
+Mermaid sources (`.mmd`) with rendered PNGs, embedded in Confluence `PAS`. Edit the `.mmd`, re-render, commit both.
+
+| Diagram | Shows |
+| --- | --- |
+| `01-system-architecture` | Browser → Cloudflare → frontend → gateway → services, databases, RabbitMQ, email |
+| `02-appraisal-lifecycle` | The six appraisal stages and who acts at each |
+| `03-goal-plan-states` | Goal plan state machine |
+| `04-review-states` | Self → L1 → L2 → calibrated review states |
+| `05-compensation-pip-states` | Compensation approvals and growth-plan (PIP) states |
+| `06-login-access-flow` | Cloudflare Access login and access-request approval |
+| `07-event-outbox` | Transactional outbox → RabbitMQ → notifications |
+| `08-deployment-topology` | Local, free public demo and production setups |
+| `09-data-model` | Main entities in `org_db` and `appraisal_db` |

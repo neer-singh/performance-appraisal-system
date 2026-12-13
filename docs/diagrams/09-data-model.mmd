@@ -1,0 +1,15 @@
+erDiagram
+  DEPARTMENT ||--o{ EMPLOYEE : has
+  EMPLOYEE ||--o{ EMPLOYEE : "manages (L1)"
+  APPRAISAL_CYCLE ||--o{ CYCLE_EMPLOYEE_SNAPSHOT : freezes
+  EMPLOYEE ||--o{ CYCLE_EMPLOYEE_SNAPSHOT : in
+  EMPLOYEE ||--o{ ACCESS_REQUEST : "reviews (admin)"
+  EMPLOYEE ||--o{ AUTH_SESSION : owns
+  GOAL_PLAN ||--|{ KRA : contains
+  KRA ||--|{ KPI : measures
+  GOAL_PLAN ||--o| APPRAISAL_REVIEW : "reviewed in"
+  APPRAISAL_REVIEW ||--o{ KRA_REVIEW : rates
+  APPRAISAL_REVIEW ||--o| COMPENSATION : "leads to"
+  APPRAISAL_REVIEW ||--o{ PEER_NOMINATION : "360°"
+  GOAL_PLAN ||--o{ AUDIT_LOG : "append-only"
+  PIP ||--|{ PIP_MILESTONE : "30/60/90"

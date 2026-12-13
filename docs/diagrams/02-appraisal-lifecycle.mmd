@@ -1,0 +1,17 @@
+flowchart TB
+  g1["1 · Goals<br/>Employee writes KRAs + KPIs (100.00%)"] --> g2{"L1 manager<br/>approves?"}
+  g2 -- request changes --> g1
+  g2 -- approve --> s1["2 · Self-review<br/>Employee rates own KRAs + competencies"]
+  s1 --> r1["3 · L1 review<br/>Direct manager rates"]
+  r1 --> r2["4 · L2 review<br/>Skip-level rates + private note"]
+  n1["360° · Employee nominates peers"] --> n2["L1 approves peers"] --> n3["Peers respond<br/>(score shown at 3+ responses)"]
+  r2 --> k1["5 · Calibration<br/>Admin / HR · distribution + 9-box, audited"]
+  n3 -.-> k1
+  k1 --> c1["6a · Pay<br/>L1 recommends % → L2 approves → HR approves"]
+  k1 --> p1["6b · Growth plan (if needed)<br/>Employee acknowledges + HR co-signs"]
+  classDef emp fill:#FDE2E2,stroke:#B91C1C,color:#18181B
+  classDef mgr fill:#E0E7FF,stroke:#4338CA,color:#18181B
+  classDef adm fill:#E4E4E7,stroke:#18181B,color:#18181B
+  class g1,s1,n1 emp
+  class g2,r1,r2,n2 mgr
+  class k1,c1,p1 adm

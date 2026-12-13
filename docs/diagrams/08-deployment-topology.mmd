@@ -1,0 +1,15 @@
+flowchart TB
+  subgraph Local["Local development"]
+    direction LR
+    dev[Docker Compose<br/>user switcher · Development]
+  end
+  subgraph Free["Free public demo · LIVE"]
+    direction LR
+    qt[Cloudflare Quick Tunnel<br/>random trycloudflare.com URL] --> gate[nginx password gate] --> stack1[Compose stack<br/>demo seed data]
+  end
+  subgraph Prod["Production · pending a domain"]
+    direction LR
+    ci[GitHub Actions<br/>tests · 85% coverage · scans] -->|main only| stack2[Public Compose profile<br/>Production · loopback ports]
+    t[Cloudflare Tunnel<br/>own hostname] --> acc[Cloudflare Access<br/>email allow policy] --> stack2
+  end
+  Local ~~~ Free ~~~ Prod

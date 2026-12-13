@@ -1,0 +1,20 @@
+sequenceDiagram
+  autonumber
+  actor E as Employee
+  participant APP as AppraisalService
+  participant DB as appraisal_db
+  participant MQ as RabbitMQ
+  participant NS as NotificationService
+  actor L1 as L1 Manager
+  E->>APP: submit goals
+  APP->>DB: one transaction: plan → Submitted + audit log + outbox message
+  Note over APP,DB: If the save fails, the event is discarded too
+  APP-->>E: 200 OK
+  loop background delivery
+    APP->>DB: read committed outbox messages
+    APP->>MQ: publish GoalSubmittedEvent (at least once)
+  end
+  MQ->>NS: consume event
+  NS->>NS: pick next actor, strip private content
+  NS-->>L1: live bell + toast (SignalR)
+  NS-->>L1: HTML email
