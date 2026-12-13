@@ -1,4 +1,9 @@
 services:
+  frontend:
+    build:
+      args:
+        PAS_IDENTITY_MODE: cloudflare
+
   org-service:
     environment:
       ASPNETCORE_ENVIRONMENT: Production

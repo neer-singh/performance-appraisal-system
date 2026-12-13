@@ -3,6 +3,9 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
+# cloudflare (default, safe for public builds) or development (local user switcher)
+ARG PAS_IDENTITY_MODE=cloudflare
+ENV PAS_IDENTITY_MODE=$PAS_IDENTITY_MODE
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine

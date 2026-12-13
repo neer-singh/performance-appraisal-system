@@ -3,6 +3,7 @@ import { HubConnectionBuilder, HubConnectionState, LogLevel } from '@microsoft/s
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, CheckCheck, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { isDevelopmentIdentityMode } from '@/lib/identityMode';
 import { api } from '@/lib/api';
 import type { InAppNotificationDto, NotificationInboxResponse } from '@/types/api';
 import { Drawer, Flex } from '@/components/ui';
@@ -67,7 +68,7 @@ export function NotificationCenter() {
     }
 
     let disposed = false;
-    const developmentIdentity = process.env.NODE_ENV !== 'production';
+    const developmentIdentity = isDevelopmentIdentityMode();
     const hubUrl = developmentIdentity
       ? `/api/notifications/hub?devUserId=${encodeURIComponent(selectedUserId)}`
       : '/api/notifications/hub';

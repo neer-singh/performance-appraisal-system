@@ -4,6 +4,9 @@ import path from 'node:path';
 
 export default defineConfig({
   plugins: [react()],
+  define: {
+    'process.env.PAS_IDENTITY_MODE': JSON.stringify(process.env.PAS_IDENTITY_MODE ?? ''),
+  },
   resolve: {
     alias: {
       '@': path.resolve(process.cwd(), './src'),

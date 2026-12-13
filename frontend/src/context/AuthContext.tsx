@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, setApiDevUserId } from '@/lib/api';
+import { resolveIdentityMode } from '@/lib/identityMode';
 import { PREVIEW_CYCLES, PREVIEW_USERS } from '@/lib/previewData';
 import { CycleStatus, UserRole } from '@/types/enums';
 import type { AppraisalCycle, EmployeeProfile, MyAccessStatusDto } from '@/types/api';
@@ -30,9 +31,7 @@ export function AuthProvider({
   children: React.ReactNode;
   identityMode?: 'development' | 'cloudflare';
 }) {
-  const isDevelopmentIdentity =
-    (identityMode ?? (process.env.NODE_ENV === 'production' ? 'cloudflare' : 'development')) ===
-    'development';
+  const isDevelopmentIdentity = (identityMode ?? resolveIdentityMode()) === 'development';
   const queryClient = useQueryClient();
   const [selectedUserId, setSelectedUserId] = useState<string | null>(() => {
     if (!isDevelopmentIdentity) return null;

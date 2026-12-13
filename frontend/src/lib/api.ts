@@ -1,3 +1,4 @@
+import { isDevelopmentIdentityMode } from '@/lib/identityMode';
 import axios, { AxiosError, type AxiosRequestConfig } from 'axios';
 import type {
   AccessRequestDto,
@@ -68,7 +69,7 @@ export const httpClient = axios.create({
 });
 
 httpClient.interceptors.request.use((config) => {
-  if (process.env.NODE_ENV !== 'production' && activeUserId) {
+  if (isDevelopmentIdentityMode() && activeUserId) {
     config.headers.set('X-Dev-User-Id', activeUserId);
   }
   return config;

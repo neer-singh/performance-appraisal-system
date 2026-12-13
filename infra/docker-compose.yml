@@ -157,6 +157,8 @@ services:
     build:
       context: ../frontend
       dockerfile: Dockerfile
+      args:
+        PAS_IDENTITY_MODE: ${FRONTEND_IDENTITY_MODE:-development}
     container_name: ${CONTAINER_PREFIX:-pas}-frontend
     depends_on:
       - api-gateway
