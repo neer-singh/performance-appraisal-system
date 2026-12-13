@@ -20,7 +20,7 @@
 
 ## Synced Integrations
 - **GitHub:** `feat/phase1-foundation-and-goals` pushed through `3bb6536` (`main` untouched).
-- **Confluence (`PAS`):** **STALE** — last synced 2026-12-11 (31 pages). Missing: Cloudflare Access + access requests, ADR-016/017, UI library & theme tokens, outbox, Postgres query fix, coverage/test results, updated plan/architecture/design-system/coding-standards docs. Needs an Atlassian MCP connection to sync.
+- **Confluence (`PAS`):** **STALE** (ready-to-apply changes in `docs/CONFLUENCE_SYNC_2026-12-14.md`) — last synced 2026-12-11 (31 pages). Missing: Cloudflare Access + access requests, ADR-016/017, UI library & theme tokens, outbox, Postgres query fix, coverage/test results, updated plan/architecture/design-system/coding-standards docs. Needs an Atlassian MCP connection to sync.
 - **Google Stitch:** 20 screens + 7 access-request/dropdown screens (2026-12-11) at `https://stitch.google.com/projects/18380257087496049862`.
 
 ## Next Steps
