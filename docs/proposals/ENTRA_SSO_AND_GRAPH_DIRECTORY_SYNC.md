@@ -1,6 +1,8 @@
-# Proposal: Microsoft Sign-in (Entra SSO) and Employee Directory Sync (Microsoft Graph)
+# v2 Plan: Microsoft Sign-in (Entra SSO) and Employee Directory Sync (Microsoft Graph / Teams)
 
-**Status:** Proposed — awaiting IT and HR decisions · **Date:** 2026-12-14 · **Related:** ADR-008, ADR-009, ADR-017, Leadership sheet Q1, Q4–Q7, Q10
+> **Release scope:** this is **v2**, not part of v1. v1 uses Cloudflare Access login and a directory managed in the Admin Portal with access requests. Backend groundwork for v2 is in the code (commit `10900aa`) but is switched off by default and is not a v1 feature.
+
+**Status:** v2 — awaiting IT and HR decisions · **Date:** 2026-12-14 · **Related:** ADR-008, ADR-009, ADR-017, Leadership sheet Q1, Q4–Q7, Q10
 
 ## 1. Summary
 
