@@ -1,0 +1,10 @@
+flowchart TB
+  app[AppraisalService] -->|publish event via outbox| mq{{RabbitMQ}}
+  mq --> ns[NotificationService]
+  ns --> guard{"Privacy guards<br/>never send: L2 private notes,<br/>360° rejections, per-response quotes"}
+  guard -->|allowed fields only| store[(In-app inbox<br/>per recipient email)]
+  guard -->|allowed fields only| mail[MailKit email<br/>Mailpit / SMTP]
+  store -->|SignalR WebSocket| gw[API Gateway + nginx]
+  gw --> ui[React Notification Center<br/>bell badge + toast]
+  classDef warn fill:#FEF3C7,stroke:#D97706,color:#18181B
+  class guard warn
