@@ -1,3 +1,6 @@
+import { PageShell } from '@/components/ui/Shell';
+import { Label, Textarea } from '@/components/ui/Form';
+import { Select } from '@/components/ui/Select';
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Lock, RotateCcw } from 'lucide-react';
@@ -89,16 +92,16 @@ function PreviewManagerReviewsPage() {
   const showKras = tab === ManagerReviewTab.All || tab === ManagerReviewTab.Kras;
   const showComps = tab === ManagerReviewTab.All || tab === ManagerReviewTab.Competencies;
 
-  const handleSelectPreviewReviewee = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    setSelectedReviewee(event.target.value);
+  const handleSelectPreviewReviewee = (value: string) => {
+    setSelectedReviewee(value);
   };
 
   const handleSelectPreviewReviewTab = (nextTab: ManagerReviewTab) => {
     setTab(nextTab);
   };
 
-  const handleSelectPreviewL2Score = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    setL2Score(Number(event.target.value));
+  const handleSelectPreviewL2Score = (value: string) => {
+    setL2Score(Number(value));
   };
 
   const handlePreviewL2CommentaryChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -118,21 +121,24 @@ function PreviewManagerReviewsPage() {
   };
 
   return (
-    <Flex data-testid="manager-reviews-page" className="space-y-6" direction="col">
+    <PageShell data-testid="manager-reviews-page">
       <PageHeader
         title="Manager Reviews (L1 & L2)"
         subtitle={`Reviewing: ${selectedReviewee} · ${activeCycle?.fiscalYear ?? 'FY 2026-27'}`}
         actions={
-          <select
-            aria-label="Select employee review"
+          <Select
             value={selectedReviewee}
-            onChange={handleSelectPreviewReviewee}
-            className="min-h-[38px] rounded-xl border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#09090B] focus:outline-none"
-          >
-            <option value="Aarav Mehta">Aarav Mehta · Sr. Backend Eng</option>
-            <option value="Priya Nair">Priya Nair · Senior SWE</option>
-            <option value="Kavita Rao">Kavita Rao · Eng. Manager</option>
-          </select>
+            onValueChange={handleSelectPreviewReviewee}
+            aria-label="Select employee review"
+            data-testid="preview-reviewee-select"
+            size="sm"
+            className="w-auto"
+            options={[
+              { value: 'Aarav Mehta', label: 'Aarav Mehta · Sr. Backend Eng' },
+              { value: 'Priya Nair', label: 'Priya Nair · Senior SWE' },
+              { value: 'Kavita Rao', label: 'Kavita Rao · Eng. Manager' },
+            ]}
+          />
         }
       />
 
@@ -144,13 +150,13 @@ function PreviewManagerReviewsPage() {
               direction="col"
               align="start"
               gap="1.5"
-              className="rounded-xl border border-[#E4E4E7] bg-[#F4F5F7]/60 p-4"
+              className="rounded-xl border border-border bg-muted/60 p-4"
             >
-              <span className="text-[11px] font-semibold tracking-wider text-[#71717A] uppercase">
+              <span className="text-[11px] font-semibold tracking-wider text-subtle-foreground uppercase">
                 Employee
               </span>
-              <span className="text-sm font-bold text-[#09090B]">{selectedReviewee}</span>
-              <span className="text-xs text-[#52525B]">Platform Engineering</span>
+              <span className="text-sm font-bold text-foreground">{selectedReviewee}</span>
+              <span className="text-xs text-muted-foreground">Platform Engineering</span>
               <Badge tone={BadgeTone.Slate}>Self Score: 4.15 / 5.00</Badge>
             </Flex>
 
@@ -158,13 +164,13 @@ function PreviewManagerReviewsPage() {
               direction="col"
               align="start"
               gap="1.5"
-              className="rounded-xl border border-[#E4E4E7] bg-[#F4F5F7]/60 p-4"
+              className="rounded-xl border border-border bg-muted/60 p-4"
             >
-              <span className="text-[11px] font-semibold tracking-wider text-[#71717A] uppercase">
+              <span className="text-[11px] font-semibold tracking-wider text-subtle-foreground uppercase">
                 L1 Direct Manager
               </span>
-              <span className="text-sm font-bold text-[#09090B]">Kavita Rao</span>
-              <span className="text-xs text-[#52525B]">Eng. Manager · Core Platform</span>
+              <span className="text-sm font-bold text-foreground">Kavita Rao</span>
+              <span className="text-xs text-muted-foreground">Eng. Manager · Core Platform</span>
               <Badge tone={BadgeTone.Emerald}>Approved 12 May 2026 · 4.20</Badge>
             </Flex>
 
@@ -174,11 +180,11 @@ function PreviewManagerReviewsPage() {
               gap="1.5"
               className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4"
             >
-              <span className="text-[11px] font-semibold tracking-wider text-[#4338CA] uppercase">
+              <span className="text-[11px] font-semibold tracking-wider text-secondary uppercase">
                 L2 Skip-Level
               </span>
-              <span className="text-sm font-bold text-[#09090B]">Niraj Singh</span>
-              <span className="text-xs text-[#52525B]">Engineering Director · Platform</span>
+              <span className="text-sm font-bold text-foreground">Niraj Singh</span>
+              <span className="text-xs text-muted-foreground">Engineering Director · Platform</span>
               <Badge tone={BadgeTone.Cobalt}>
                 {statusMessage ? 'L2 Review Confirmed' : 'Pending L2 Sign-Off'}
               </Badge>
@@ -202,9 +208,7 @@ function PreviewManagerReviewsPage() {
           <CardHeader>
             <Flex direction="row" align="center" justify="between" wrap="wrap" gap="2">
               <Flex direction="col">
-                <span className="font-mono text-[11px] font-semibold text-[#E9292D]">
-                  KRA 01 · WEIGHT 40%
-                </span>
+                <span className="font-mono text-[11px] font-semibold text-primary">KRA 01 · WEIGHT 40%</span>
                 <CardTitle>Platform Reliability &amp; API Latency</CardTitle>
               </Flex>
               <Badge tone={BadgeTone.Cobalt}>Side-by-Side Comparison</Badge>
@@ -212,52 +216,49 @@ function PreviewManagerReviewsPage() {
           </CardHeader>
           <CardContent>
             <Grid cols="1" gap="4" className="lg:grid-cols-3">
-              <Flex direction="col" className="rounded-xl border border-[#E4E4E7] bg-[#F4F5F7] p-4">
+              <Flex direction="col" className="rounded-xl border border-border bg-muted p-4">
                 <Flex direction="row" align="center" justify="between">
-                  <span className="text-xs font-bold text-[#09090B]">Employee Self</span>
+                  <span className="text-xs font-bold text-foreground">Employee Self</span>
                   <Badge tone={BadgeTone.Slate}>4 / 5</Badge>
                 </Flex>
-                <p className="mt-2.5 text-xs leading-relaxed text-[#52525B]">
+                <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
                   Reduced p99 gateway latency from 420ms to 185ms via Redis caching and maintained 99.98%
                   uptime.
                 </p>
               </Flex>
 
-              <Flex direction="col" className="rounded-xl border border-[#E4E4E7] bg-white p-4">
+              <Flex direction="col" className="rounded-xl border border-border bg-white p-4">
                 <Flex direction="row" align="center" justify="between">
-                  <span className="text-xs font-bold text-[#09090B]">L1 Review (Kavita Rao)</span>
+                  <span className="text-xs font-bold text-foreground">L1 Review (Kavita Rao)</span>
                   <Badge tone={BadgeTone.Emerald}>4 / 5</Badge>
                 </Flex>
-                <p className="mt-2.5 text-xs leading-relaxed text-[#52525B]">
+                <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
                   Verified telemetry metrics; eliminated peak-load PagerDuty alerts across core auth
                   endpoints.
                 </p>
               </Flex>
 
-              <Flex direction="col" className="rounded-xl border-2 border-[#4338CA] bg-indigo-50/20 p-4">
+              <Flex direction="col" className="rounded-xl border-2 border-secondary bg-indigo-50/20 p-4">
                 <Flex direction="row" align="center" justify="between" gap="2">
-                  <span className="text-xs font-bold text-[#4338CA]">L2 Skip-Level (Niraj Singh)</span>
-                  <select
+                  <span className="text-xs font-bold text-secondary">L2 Skip-Level (Niraj Singh)</span>
+                  <Select
+                    value={String(l2Score)}
+                    onValueChange={handleSelectPreviewL2Score}
                     aria-label="L2 rating"
-                    value={l2Score}
-                    onChange={handleSelectPreviewL2Score}
-                    className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1 font-mono text-xs font-bold text-[#4338CA] focus:outline-none"
-                  >
-                    {[5, 4, 3, 2, 1].map((n) => (
-                      <option key={n} value={n}>
-                        {n} / 5
-                      </option>
-                    ))}
-                  </select>
+                    data-testid="preview-l2-score-select"
+                    size="sm"
+                    className="w-auto"
+                    options={[...[5, 4, 3, 2, 1].map((n) => ({ value: String(n), label: `${n} / 5` }))]}
+                  />
                 </Flex>
-                <textarea
+                <Textarea
                   aria-label="L2 skip-level commentary"
                   rows={3}
                   value={l2Rationale}
                   onChange={handlePreviewL2CommentaryChange}
-                  className="mt-2.5 w-full rounded-lg border border-indigo-200 bg-white p-2.5 text-xs leading-relaxed text-[#09090B] focus:outline-none"
+                  className="leading-relaxed"
                 />
-                <Flex className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[#4338CA]">
+                <Flex className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-secondary">
                   <Lock className="h-3 w-3" /> Private L2 note hidden from employee
                 </Flex>
               </Flex>
@@ -267,12 +268,12 @@ function PreviewManagerReviewsPage() {
       )}
 
       {showComps && (
-        <Flex className="space-y-3" direction="col">
+        <Flex className="gap-3" direction="col">
           <Flex direction="col">
-            <h2 className="font-display text-lg font-bold text-[#09090B]">
+            <h2 className="font-display text-lg font-bold text-foreground">
               Core Competency Behavioral Rubric
             </h2>
-            <p className="text-xs text-[#52525B]">
+            <p className="text-xs text-muted-foreground">
               4 competencies weighted at 30% of final composite rating.
             </p>
           </Flex>
@@ -280,10 +281,10 @@ function PreviewManagerReviewsPage() {
             {COMPETENCIES.map((c) => (
               <Card key={c.id} className="p-4">
                 <Flex direction="row" align="center" justify="between" gap="2">
-                  <span className="text-sm font-bold text-[#09090B]">{c.title}</span>
+                  <span className="text-sm font-bold text-foreground">{c.title}</span>
                   <Badge tone={c.rating >= 5 ? BadgeTone.Crimson : BadgeTone.Cobalt}>{c.rating} / 5</Badge>
                 </Flex>
-                <p className="mt-2 text-xs leading-relaxed text-[#52525B]">{c.rationale}</p>
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{c.rationale}</p>
               </Card>
             ))}
           </Grid>
@@ -314,7 +315,7 @@ function PreviewManagerReviewsPage() {
           </Flex>
         </Flex>
       </Card>
-    </Flex>
+    </PageShell>
   );
 }
 
@@ -338,8 +339,8 @@ function ManagerKraRatingCard({
     (rating) => rating.kraId === kra.id && rating.level === ReviewLevel.L1,
   );
 
-  const handleManagerKraScoreChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    onSelectScore(kra.id ?? '', Number(event.target.value));
+  const handleManagerKraScoreChange = (value: string) => {
+    onSelectScore(kra.id ?? '', Number(value));
   };
 
   return (
@@ -369,22 +370,19 @@ function ManagerKraRatingCard({
               </p>
             </Flex>
           )}
-          <label className="text-xs font-semibold">
+          <Label className="flex flex-col gap-1.5">
             Your {reviewLevel} rating
-            <select
+            <Select
+              value={String(score)}
+              onValueChange={handleManagerKraScoreChange}
               aria-label={`${reviewLevel} rating for ${kra.title}`}
-              value={score}
               disabled={!ready}
-              onChange={handleManagerKraScoreChange}
-              className="mt-2 block min-h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm"
-            >
-              {RATING_CHOICES.map((choice) => (
-                <option key={choice} value={choice}>
-                  {choice} / 5
-                </option>
-              ))}
-            </select>
-          </label>
+              data-testid="manager-kra-score-change-select"
+              options={[
+                ...RATING_CHOICES.map((choice) => ({ value: String(choice), label: `${choice} / 5` })),
+              ]}
+            />
+          </Label>
         </Grid>
       </CardContent>
     </Card>
@@ -410,8 +408,8 @@ function ManagerCompetencyRatingCard({
     (r) => r.competencyItemId === item.id && r.level === ReviewLevel.L1,
   );
 
-  const handleManagerCompScoreChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    onSelectScore(item.id, Number(event.target.value));
+  const handleManagerCompScoreChange = (value: string) => {
+    onSelectScore(item.id, Number(value));
   };
 
   return (
@@ -426,19 +424,15 @@ function ManagerCompetencyRatingCard({
             </Flex>
           )}
         </Flex>
-        <select
+        <Select
+          value={String(score)}
+          onValueChange={handleManagerCompScoreChange}
           aria-label={`${reviewLevel} competency rating for ${item.name}`}
-          value={score}
           disabled={!ready}
-          onChange={handleManagerCompScoreChange}
-          className="min-h-10 rounded-xl border border-zinc-200 bg-white px-3 text-sm"
-        >
-          {RATING_CHOICES.map((choice) => (
-            <option key={choice} value={choice}>
-              {choice} / 5
-            </option>
-          ))}
-        </select>
+          data-testid="manager-comp-score-change-select"
+          className="w-auto"
+          options={[...RATING_CHOICES.map((choice) => ({ value: String(choice), label: `${choice} / 5` }))]}
+        />
       </Flex>
     </Card>
   );
@@ -557,8 +551,8 @@ function LiveManagerReviewsPage() {
     onError: (error) => setActionError(getErrorMessage(error, 'Unable to submit review.')),
   });
 
-  const handleSelectEmployeeForReview = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    setSelectedEmployeeIdInput(event.target.value);
+  const handleSelectEmployeeForReview = (value: string) => {
+    setSelectedEmployeeIdInput(value);
   };
 
   const handleSelectManagerKraScore = (kraId: string, score: number) => {
@@ -651,23 +645,25 @@ function LiveManagerReviewsPage() {
       : null;
 
   return (
-    <Flex data-testid="manager-reviews-page" className="space-y-6" direction="col">
+    <PageShell data-testid="manager-reviews-page">
       <PageHeader
         title="Manager Reviews (L1 & L2)"
         subtitle={`Persisted sequential reviews · ${activeCycle?.fiscalYear ?? ''}`}
         actions={
-          <select
-            aria-label="Select employee review"
+          <Select
             value={selectedEmployeeId}
-            onChange={handleSelectEmployeeForReview}
-            className="min-h-[38px] rounded-xl border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#09090B]"
-          >
-            {teamQuery.data.map((person) => (
-              <option key={person.employeeId} value={person.employeeId}>
-                {person.fullName} · {person.relationship}
-              </option>
-            ))}
-          </select>
+            onValueChange={handleSelectEmployeeForReview}
+            aria-label="Select employee review"
+            data-testid="employee-for-review-select"
+            size="sm"
+            className="w-auto"
+            options={[
+              ...teamQuery.data.map((person) => ({
+                value: person.employeeId,
+                label: `${person.fullName} · ${person.relationship}`,
+              })),
+            ]}
+          />
         }
       />
 
@@ -750,42 +746,34 @@ function LiveManagerReviewsPage() {
             )}
 
           <Card className="p-4">
-            <CardContent className="space-y-3">
-              <label className="block text-xs font-semibold">
+            <CardContent className="gap-3">
+              <Label className="flex flex-col gap-1.5">
                 Strengths
-                <textarea
-                  disabled={!ready}
-                  value={strengths}
-                  onChange={handleStrengthsTextChange}
-                  rows={3}
-                  className="mt-1 w-full rounded-xl border border-zinc-200 p-3 text-sm disabled:bg-zinc-50"
-                />
-              </label>
-              <label className="block text-xs font-semibold">
+                <Textarea disabled={!ready} value={strengths} onChange={handleStrengthsTextChange} rows={3} />
+              </Label>
+              <Label className="flex flex-col gap-1.5">
                 Growth areas
-                <textarea
+                <Textarea
                   disabled={!ready}
                   value={growthAreas}
                   onChange={handleGrowthAreasTextChange}
                   rows={3}
-                  className="mt-1 w-full rounded-xl border border-zinc-200 p-3 text-sm disabled:bg-zinc-50"
                 />
-              </label>
+              </Label>
               {reviewLevel === ReviewLevel.L2 && (
-                <label className="block text-xs font-semibold">
+                <Label className="flex flex-col gap-1.5">
                   Private L2 note *{' '}
                   <span className="font-normal text-indigo-700">
                     (Required to submit L2 review; hidden from employee &amp; L1)
                   </span>
-                  <textarea
+                  <Textarea
                     disabled={!ready}
                     aria-label="L2 private note"
                     value={privateNote}
                     onChange={handlePrivateL2NoteChange}
                     rows={3}
-                    className="mt-1 w-full rounded-xl border border-indigo-200 p-3 text-sm disabled:bg-zinc-50"
                   />
-                </label>
+                </Label>
               )}
               {reviewLevel === ReviewLevel.L2 &&
                 privateNotesQuery.data?.map((note) => (
@@ -817,6 +805,6 @@ function LiveManagerReviewsPage() {
           </Card>
         </>
       )}
-    </Flex>
+    </PageShell>
   );
 }

@@ -16,4 +16,5 @@ public static class AppRoles
     public const string Employee = "Employee";
     public const string Manager = "Manager";
     public const string Admin = "Admin";
+    public const string Pending = "Pending";
 }

@@ -1,5 +1,6 @@
 import axios, { AxiosError, type AxiosRequestConfig } from 'axios';
 import type {
+  AccessRequestDto,
   AppraisalCycle,
   AppraisalReviewDto,
   AuditEventDto,
@@ -13,6 +14,7 @@ import type {
   GoalsAnalyticsSummary,
   KraDto,
   L2PrivateNoteDto,
+  MyAccessStatusDto,
   NotificationInboxResponse,
   PeopleAnalyticsSummary,
   PeerFeedbackAggregateDto,
@@ -30,11 +32,7 @@ import type {
 
 let activeUserId: string | null = null;
 
-/**
- * Pluggable identity hook for frontend API calls.
- * Currently sends the selected user ID in `X-Dev-User-Id` via an Axios request interceptor.
- * Later, replace this with `Authorization: Bearer <token>` when SSO is enabled.
- */
+/** Development-only persona identity. Production identity is enforced by Cloudflare Access at the gateway. */
 export function setApiDevUserId(userId: string | null) {
   activeUserId = userId;
 }
@@ -70,7 +68,7 @@ export const httpClient = axios.create({
 });
 
 httpClient.interceptors.request.use((config) => {
-  if (activeUserId) {
+  if (process.env.NODE_ENV !== 'production' && activeUserId) {
     config.headers.set('X-Dev-User-Id', activeUserId);
   }
   return config;
@@ -120,6 +118,22 @@ export const api = {
 
   // Admin Portal user & reporting tree endpoints
   getAdminUsers: () => get<EmployeeProfile[]>('/api/org/admin/users'),
+  getMyAccessStatus: () => get<MyAccessStatusDto>('/api/org/access-requests/me'),
+  submitAccessRequest: (payload: { requestedRole: UserRole; reason: string }) =>
+    post<AccessRequestDto>('/api/org/access-requests', payload),
+  getAdminAccessRequests: () => get<AccessRequestDto[]>('/api/org/admin/access-requests'),
+  reviewAccessRequest: (
+    requestId: string,
+    payload: {
+      decision: 'Approved' | 'Denied';
+      assignedRole?: UserRole | null;
+      employeeCode?: string | null;
+      designation?: string | null;
+      departmentId?: string | null;
+      l1ManagerId?: string | null;
+      decisionNote?: string | null;
+    },
+  ) => post<AccessRequestDto>(`/api/org/admin/access-requests/${requestId}/review`, payload),
   createUser: (payload: {
     employeeCode: string;
     fullName: string;

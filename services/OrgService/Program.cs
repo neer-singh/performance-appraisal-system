@@ -10,6 +10,7 @@ using OrgService.Contracts;
 using OrgService.Data;
 using OrgService.Domain;
 using OrgService.Middleware;
+using OrgService.Services;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 string? internalSecret = builder.Configuration["InternalGateway:Secret"];
@@ -19,9 +20,25 @@ if (string.IsNullOrWhiteSpace(internalSecret))
 }
 
 if (!builder.Environment.IsDevelopment() &&
-    string.Equals(internalSecret, "dev-gateway-secret-change-in-prod", StringComparison.OrdinalIgnoreCase))
+    (internalSecret.Length < 32 ||
+     string.Equals(internalSecret, "dev-gateway-secret-change-in-prod", StringComparison.OrdinalIgnoreCase) ||
+     internalSecret.Contains("REPLACE_WITH", StringComparison.OrdinalIgnoreCase)))
 {
-    throw new InvalidOperationException("The default development internal gateway secret is not permitted outside Development.");
+    throw new InvalidOperationException("A non-default InternalGateway:Secret of at least 32 characters is required outside Development.");
+}
+
+bool demoSeedEnabled = builder.Configuration.GetValue<bool>("DemoSeed:Enabled");
+string? demoAdminEmail = builder.Configuration["DemoSeed:AdminEmail"]?.Trim();
+string? demoAdminName = builder.Configuration["DemoSeed:AdminName"]?.Trim();
+if (!builder.Environment.IsDevelopment() &&
+    demoSeedEnabled &&
+    (string.IsNullOrWhiteSpace(demoAdminEmail) ||
+     demoAdminEmail.Length > 254 ||
+     !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(demoAdminEmail) ||
+     (!string.IsNullOrWhiteSpace(demoAdminName) &&
+      (demoAdminName.Length > 100 || demoAdminName.Any(char.IsControl)))))
+{
+    throw new InvalidOperationException("DemoSeed:AdminEmail must be valid and DemoSeed:AdminName must be at most 100 characters when production demo seeding is enabled.");
 }
 
 builder.Services.AddDbContext<OrgDbContext>((sp, options) =>
@@ -29,7 +46,7 @@ builder.Services.AddDbContext<OrgDbContext>((sp, options) =>
     IConfiguration cfg = sp.GetRequiredService<IConfiguration>();
     if (cfg.GetValue<bool>("UseInMemoryDb"))
     {
-        options.UseInMemoryDatabase("org_test_db");
+        options.UseInMemoryDatabase(cfg["InMemoryDbName"] ?? "org_test_db");
     }
     else
     {
@@ -38,6 +55,8 @@ builder.Services.AddDbContext<OrgDbContext>((sp, options) =>
 });
 
 builder.Services.AddValidatorsFromAssemblyContaining<CreateCycleValidator>();
+builder.Services.AddScoped<AccessRequestService>();
+builder.Services.AddScoped<AuthSessionService>();
 
 WebApplication app = builder.Build();
 
@@ -47,10 +66,50 @@ using (IServiceScope scope = app.Services.CreateScope())
     if (!app.Configuration.GetValue<bool>("UseInMemoryDb"))
     {
         await db.Database.EnsureCreatedAsync();
+        if (db.Database.IsNpgsql())
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS access_requests (
+                    "Id" uuid NOT NULL PRIMARY KEY,
+                    "Email" character varying(200) NOT NULL,
+                    "FullName" character varying(150) NOT NULL,
+                    "RequestedRole" character varying(32) NOT NULL,
+                    "Reason" character varying(500) NOT NULL,
+                    "Status" character varying(32) NOT NULL,
+                    "SubmittedAtUtc" timestamp with time zone NOT NULL,
+                    "ReviewedAtUtc" timestamp with time zone NULL,
+                    "ReviewerId" uuid NULL,
+                    "AssignedRole" character varying(32) NULL,
+                    "DecisionNote" character varying(500) NULL
+                );
+                CREATE INDEX IF NOT EXISTS "IX_access_requests_Email_SubmittedAtUtc" ON access_requests ("Email", "SubmittedAtUtc");
+                CREATE INDEX IF NOT EXISTS "IX_access_requests_Status_SubmittedAtUtc" ON access_requests ("Status", "SubmittedAtUtc");
+                CREATE UNIQUE INDEX IF NOT EXISTS "UX_access_requests_PendingEmail" ON access_requests ("Email") WHERE "Status" = 'Pending';
+                CREATE TABLE IF NOT EXISTS auth_sessions (
+                    "Id" uuid NOT NULL PRIMARY KEY,
+                    "FamilyId" uuid NOT NULL,
+                    "UserId" uuid NOT NULL,
+                    "Email" character varying(200) NOT NULL,
+                    "FullName" character varying(150) NOT NULL,
+                    "Role" character varying(32) NOT NULL,
+                    "RefreshTokenHash" character varying(64) NOT NULL,
+                    "IssuedAtUtc" timestamp with time zone NOT NULL,
+                    "LastActivityUtc" timestamp with time zone NOT NULL,
+                    "IdleExpiresAtUtc" timestamp with time zone NOT NULL,
+                    "AbsoluteExpiresAtUtc" timestamp with time zone NOT NULL,
+                    "RevokedAtUtc" timestamp with time zone NULL,
+                    "RevocationReason" character varying(100) NULL,
+                    "ReplacedByHash" character varying(64) NULL
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS "IX_auth_sessions_RefreshTokenHash" ON auth_sessions ("RefreshTokenHash");
+                CREATE INDEX IF NOT EXISTS "IX_auth_sessions_FamilyId_RevokedAtUtc" ON auth_sessions ("FamilyId", "RevokedAtUtc");
+                CREATE INDEX IF NOT EXISTS "IX_auth_sessions_UserId_RevokedAtUtc" ON auth_sessions ("UserId", "RevokedAtUtc");
+                """);
+        }
     }
-    if (app.Configuration.GetValue<bool>("DemoSeed:Enabled"))
+    if (demoSeedEnabled)
     {
-        await OrgSeedData.SeedAsync(db);
+        await OrgSeedData.SeedAsync(db, adminEmail: demoAdminEmail, adminName: demoAdminName);
     }
 }
 
@@ -58,9 +117,15 @@ app.UseMiddleware<InternalGatewayMiddleware>();
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "OrgService" }));
 
+bool devAuthEnabled = app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("DevAuth:Enabled");
 static Guid? GetActorId(HttpContext ctx) =>
     ctx.Request.Headers.TryGetValue(InternalHeaders.UserId, out StringValues val) && Guid.TryParse(val.ToString(), out Guid id)
         ? id
+        : null;
+
+static string? GetHeaderValue(HttpContext ctx, string headerName) =>
+    ctx.Request.Headers.TryGetValue(headerName, out StringValues val) && !string.IsNullOrWhiteSpace(val.ToString())
+        ? val.ToString()
         : null;
 
 static bool HasRole(HttpContext ctx, string role)
@@ -130,6 +195,11 @@ static EmployeeSummaryDto ToDto(Employee e, IReadOnlyDictionary<Guid, Employee> 
 
 app.MapGet("/api/org/users-switcher", async (OrgDbContext db, CancellationToken ct) =>
 {
+    if (!devAuthEnabled)
+    {
+        return Results.NotFound();
+    }
+
     List<Employee> users = await db.Employees
         .Include(e => e.Department)
         .Where(e => e.IsActive)
@@ -567,6 +637,96 @@ app.MapGet("/api/org/team", async (Guid? cycleId, HttpContext ctx, OrgDbContext 
     return Results.Ok(matched.Select(e => ToDto(e, empLookup)).OrderBy(e => e.FullName).ToList());
 });
 
+// ======================== SELF-SERVICE ACCESS REQUEST ENDPOINTS ========================
+
+app.MapGet("/api/org/access-requests/me", async (
+    HttpContext ctx,
+    AccessRequestService accessRequestService,
+    CancellationToken ct) =>
+{
+    Guid? actorId = GetActorId(ctx);
+    string? email = GetHeaderValue(ctx, InternalHeaders.UserEmail);
+    bool isPending = HasRole(ctx, AppRoles.Pending);
+
+    if (actorId is null && !(isPending && AccessRequestService.IsValidEmail(AccessRequestService.NormalizeEmail(email))))
+    {
+        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    string? name = GetHeaderValue(ctx, InternalHeaders.UserName);
+    MyAccessStatusDto status = await accessRequestService.GetMyStatusAsync(actorId, email, name, ct);
+    return Results.Ok(status);
+});
+
+app.MapPost("/api/org/access-requests", async (
+    HttpContext ctx,
+    CreateAccessRequest request,
+    IValidator<CreateAccessRequest> validator,
+    AccessRequestService accessRequestService,
+    CancellationToken ct) =>
+{
+    Guid? actorId = GetActorId(ctx);
+    string? email = GetHeaderValue(ctx, InternalHeaders.UserEmail);
+    bool isPending = HasRole(ctx, AppRoles.Pending);
+
+    if (actorId is null && !(isPending && AccessRequestService.IsValidEmail(AccessRequestService.NormalizeEmail(email))))
+    {
+        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    ValidationResult validation = await validator.ValidateAsync(request, ct);
+    if (!validation.IsValid)
+    {
+        return Results.ValidationProblem(validation.ToDictionary());
+    }
+
+    string? name = GetHeaderValue(ctx, InternalHeaders.UserName);
+    (IResult? error, AccessRequestDto? created) = await accessRequestService.SubmitAsync(email, name, request, ct);
+    return error ?? Results.Created("/api/org/access-requests/me", created);
+});
+
+app.MapGet("/api/org/admin/access-requests", async (
+    HttpContext ctx,
+    AccessRequestService accessRequestService,
+    CancellationToken ct) =>
+{
+    if (!HasRole(ctx, AppRoles.Admin))
+    {
+        return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    return Results.Ok(await accessRequestService.ListAllForAdminAsync(ct));
+});
+
+app.MapPost("/api/org/admin/access-requests/{id:guid}/review", async (
+    Guid id,
+    HttpContext ctx,
+    ReviewAccessRequest request,
+    IValidator<ReviewAccessRequest> validator,
+    AccessRequestService accessRequestService,
+    CancellationToken ct) =>
+{
+    if (!HasRole(ctx, AppRoles.Admin))
+    {
+        return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    Guid? actorId = GetActorId(ctx);
+    if (actorId is null)
+    {
+        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    ValidationResult validation = await validator.ValidateAsync(request, ct);
+    if (!validation.IsValid)
+    {
+        return Results.ValidationProblem(validation.ToDictionary());
+    }
+
+    (IResult? error, AccessRequestDto? reviewed) = await accessRequestService.ReviewAsync(id, actorId.Value, request, ct);
+    return error ?? Results.Ok(reviewed);
+});
+
 // ======================== INTERNAL SERVICE ENDPOINTS ========================
 
 app.MapGet("/internal/users/{id:guid}", async (Guid id, OrgDbContext db, CancellationToken ct) =>
@@ -579,6 +739,34 @@ app.MapGet("/internal/users/{id:guid}", async (Guid id, OrgDbContext db, Cancell
     }
 
     return Results.Ok(ToDto(emp, lookup));
+});
+
+app.MapGet("/internal/users/by-email", async (string email, OrgDbContext db, CancellationToken ct) =>
+{
+    string normalizedEmail = email.Trim().ToLowerInvariant();
+    if (normalizedEmail.Length > 254 ||
+        !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(normalizedEmail))
+    {
+        return Results.BadRequest(new { error = "A valid email address is required." });
+    }
+
+    List<Employee> matches = await db.Employees
+        .Where(e => e.IsActive && e.Email.ToLower() == normalizedEmail)
+        .Take(2)
+        .ToListAsync(ct);
+    if (matches.Count != 1)
+    {
+        return Results.NotFound();
+    }
+
+    Employee employee = matches[0];
+    return Results.Ok(new
+    {
+        employee.Id,
+        employee.FullName,
+        employee.Email,
+        employee.Role
+    });
 });
 
 app.MapGet("/internal/departments/{id:guid}", async (Guid id, OrgDbContext db, CancellationToken ct) =>
@@ -639,9 +827,9 @@ app.MapGet("/internal/reporting/can-manage/{managerId:guid}/{employeeId:guid}", 
 app.MapGet("/internal/reporting/tree/{managerId:guid}", async (
     Guid managerId,
     Guid? cycleId,
-    bool includeAllForAdmin,
     OrgDbContext db,
-    CancellationToken ct) =>
+    CancellationToken ct,
+    bool includeAllForAdmin = false) =>
 {
     List<Employee> employees = await db.Employees.Include(e => e.Department).Where(e => e.IsActive).ToListAsync(ct);
     var empLookup = employees.ToDictionary(e => e.Id);
@@ -689,6 +877,51 @@ app.MapGet("/internal/reporting/tree/{managerId:guid}", async (
         }
         return ToDto(e, empLookup);
     }).ToList());
+});
+
+// ======================== INTERNAL AUTH SESSION ENDPOINTS ========================
+
+app.MapPost("/internal/auth/sessions", async (
+    IssueAuthSessionRequest request,
+    AuthSessionService sessionService,
+    CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Role))
+    {
+        return Results.BadRequest(new { error = "Email and role are required." });
+    }
+
+    IssuedAuthSessionDto issued = await sessionService.IssueAsync(request, ct);
+    return Results.Ok(issued);
+});
+
+app.MapPost("/internal/auth/sessions/refresh", async (
+    RotateAuthSessionRequest request,
+    AuthSessionService sessionService,
+    CancellationToken ct) =>
+{
+    (bool ok, string? error, IssuedAuthSessionDto? rotated) = await sessionService.RotateAsync(request, ct);
+    return ok && rotated is not null
+        ? Results.Ok(rotated)
+        : Results.Json(new { error = error ?? "Invalid session." }, statusCode: StatusCodes.Status401Unauthorized);
+});
+
+app.MapPost("/internal/auth/sessions/revoke", async (
+    RevokeAuthSessionRequest request,
+    AuthSessionService sessionService,
+    CancellationToken ct) =>
+{
+    RevokedSessionsDto result = await sessionService.RevokeAsync(request, ct);
+    return Results.Ok(result);
+});
+
+app.MapGet("/internal/auth/sessions/{id:guid}/status", async (
+    Guid id,
+    AuthSessionService sessionService,
+    CancellationToken ct) =>
+{
+    bool active = await sessionService.IsSessionActiveAsync(id, ct);
+    return Results.Ok(new { active });
 });
 
 app.Run();

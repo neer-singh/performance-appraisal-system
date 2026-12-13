@@ -9,8 +9,8 @@ const badgeVariants = cva(
       tone: {
         slate: 'border-zinc-200 bg-zinc-100 text-zinc-700',
         emerald: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-        crimson: 'border-red-200 bg-red-50 text-[#B91C1C]',
-        cobalt: 'border-indigo-200 bg-indigo-50 text-[#4338CA]',
+        crimson: 'border-red-200 bg-red-50 text-primary-strong',
+        cobalt: 'border-indigo-200 bg-indigo-50 text-secondary',
         amber: 'border-amber-200 bg-amber-50 text-amber-800',
         blue: 'border-blue-200 bg-blue-50 text-blue-700',
       },

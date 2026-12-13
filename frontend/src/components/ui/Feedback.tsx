@@ -10,7 +10,7 @@ const alertVariants = cva('rounded-xl border px-4 py-3 text-sm', {
       warning: 'border-amber-200 bg-amber-50 text-amber-900',
       success: 'border-emerald-200 bg-emerald-50 text-emerald-900',
       info: 'border-blue-200 bg-blue-50 text-blue-800',
-      neutral: 'border-[#E4E4E7] bg-white text-[#52525B]',
+      neutral: 'border-border bg-white text-muted-foreground',
     },
   },
   defaultVariants: {
@@ -47,8 +47,8 @@ export function PageHeader({
   return (
     <Flex align="start" justify="between" wrap="wrap" gap="3">
       <Flex direction="col">
-        <h1 className="font-display text-2xl font-bold tracking-tight text-[#09090B]">{title}</h1>
-        {subtitle && <p className="mt-0.5 text-sm text-[#52525B]">{subtitle}</p>}
+        <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">{title}</h1>
+        {subtitle && <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p>}
       </Flex>
       {actions && (
         <Flex align="center" wrap="wrap" gap="2">

@@ -24,6 +24,16 @@ public sealed class MailKitEmailSender(IConfiguration configuration, ILogger<Mai
         int port = configuration.GetValue("Smtp:Port", 1025);
         string fromEmail = configuration["Smtp:FromEmail"] ?? "appraisals@internal.company.local";
         string fromName = configuration["Smtp:FromName"] ?? "PeoplePulse Appraisals";
+        string? username = configuration["Smtp:Username"];
+        string? password = configuration["Smtp:Password"];
+        SecureSocketOptions securityMode = Enum.TryParse(
+            configuration["Smtp:SecurityMode"],
+            ignoreCase: true,
+            out SecureSocketOptions parsedMode)
+            ? parsedMode
+            : port is 465 or 587
+                ? SecureSocketOptions.Auto
+                : SecureSocketOptions.None;
 
         var message = new MimeMessage();
         message.From.Add(new MailboxAddress(fromName, fromEmail));
@@ -32,7 +42,11 @@ public sealed class MailKitEmailSender(IConfiguration configuration, ILogger<Mai
         message.Body = new BodyBuilder { HtmlBody = htmlBody }.ToMessageBody();
 
         using var client = new SmtpClient();
-        await client.ConnectAsync(host, port, SecureSocketOptions.None, ct);
+        await client.ConnectAsync(host, port, securityMode, ct);
+        if (!string.IsNullOrWhiteSpace(username) && !string.IsNullOrWhiteSpace(password))
+        {
+            await client.AuthenticateAsync(username, password, ct);
+        }
         await client.SendAsync(message, ct);
         await client.DisconnectAsync(true, ct);
 

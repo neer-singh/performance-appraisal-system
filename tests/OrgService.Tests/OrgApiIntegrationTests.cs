@@ -16,15 +16,19 @@ namespace OrgService.Tests;
 
 public class OrgApiFactory : WebApplicationFactory<Program>
 {
+    private readonly string _inMemoryDbName = $"org_test_{Guid.NewGuid():N}";
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("UseInMemoryDb", "true");
+        builder.UseSetting("InMemoryDbName", _inMemoryDbName);
         builder.UseSetting("InternalGateway:Secret", "test-secret");
         builder.ConfigureAppConfiguration((_, cfg) =>
         {
             cfg.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["UseInMemoryDb"] = "true",
+                ["InMemoryDbName"] = _inMemoryDbName,
                 ["InternalGateway:Secret"] = "test-secret"
             });
         });

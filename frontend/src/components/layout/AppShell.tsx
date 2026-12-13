@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Award,
   BarChart3,
@@ -19,8 +19,11 @@ import { isManagerOrAdmin } from '@/lib/appraisalUtils';
 import { NavTab, UserRole } from '@/types/enums';
 import { DesktopBrandPill, MobileBrandLockup } from '@/components/ui/BrandLockup';
 import { Flex } from '@/components/ui/Layout';
+import { AccessRequestView } from '@/components/layout/AccessRequestView';
 import { NotificationCenter } from '@/components/layout/NotificationCenter';
 import { Button } from '@/components/ui/Button';
+import { Select } from '@/components/ui/Select';
+import { Sheet } from '@/components/ui/Drawer';
 
 export { NavTab };
 
@@ -57,18 +60,18 @@ function SidebarNavButton({
       onClick={handleSelectNavigationItem}
       className={`relative flex min-h-[38px] w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition-colors ${
         active
-          ? 'bg-[#27272A] text-white hover:bg-[#27272A]'
-          : 'text-zinc-300 hover:bg-[#27272A]/60 hover:text-white'
+          ? 'bg-sidebar-hover text-white hover:bg-sidebar-hover'
+          : 'text-zinc-300 hover:bg-sidebar-hover/60 hover:text-white'
       }`}
       variant="ghost"
     >
       {active && (
         <span
           aria-hidden="true"
-          className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#E9292D]"
+          className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-primary"
         />
       )}
-      <span className={active ? 'text-[#E9292D]' : 'text-zinc-400'}>{item.icon}</span>
+      <span className={active ? 'text-primary' : 'text-zinc-400'}>{item.icon}</span>
       <span>{item.label}</span>
     </Button>
   );
@@ -92,7 +95,7 @@ function MobileQuickTabButton({
       type="button"
       onClick={handleSelectQuickTab}
       className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-        active ? 'bg-[#18181B] text-white' : 'bg-[#ECEEF2] text-[#52525B]'
+        active ? 'bg-sidebar text-white' : 'bg-accent text-muted-foreground'
       }`}
       variant="ghost"
     >
@@ -111,18 +114,13 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
     cycles,
     selectCycleId,
     isPreviewMode,
+    authError,
+    pendingAccess,
+    refreshAccessStatus,
   } = useAuth();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  useEffect(() => {
-    if (!mobileMenuOpen) return;
-    const handleEscapeDrawerKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileMenuOpen(false);
-    };
-    window.addEventListener('keydown', handleEscapeDrawerKeyDown);
-    return () => window.removeEventListener('keydown', handleEscapeDrawerKeyDown);
-  }, [mobileMenuOpen]);
+  const showRestrictedShell = authError || Boolean(pendingAccess);
 
   const role = currentUser?.role ?? UserRole.Employee;
   const isAdmin = role === UserRole.Admin;
@@ -217,12 +215,16 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
     setMobileMenuOpen(false);
   };
 
-  const handleCycleSelectionChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    selectCycleId(e.target.value);
+  const handleCycleSelectionChange = (cycleId: string) => {
+    selectCycleId(cycleId);
   };
 
-  const handleUserSwitcherChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    switchDevUser(e.target.value);
+  const handleUserSwitcherChange = (userId: string) => {
+    switchDevUser(userId);
+  };
+
+  const handleRefreshAccessStatus = () => {
+    refreshAccessStatus();
   };
 
   const renderNavSection = (title: string, sectionKey: 'goals' | 'reviews') => {
@@ -233,7 +235,7 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
         <Flex className="px-3 text-[10px] font-semibold tracking-[0.12em] text-zinc-400 uppercase">
           {title}
         </Flex>
-        <Flex className="mt-2 space-y-1" direction="col">
+        <Flex className="mt-2 gap-1" direction="col">
           {items.map((item) => (
             <SidebarNavButton
               key={item.id}
@@ -251,7 +253,7 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
     currentUser ? (
       <Flex className="border-t border-zinc-800 px-4 py-4">
         <Flex direction="row" className="flex items-start gap-2.5">
-          <Flex className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#E9292D] font-mono text-xs font-bold text-white">
+          <Flex className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary font-mono text-xs font-bold text-white">
             {currentUser.fullName
               .split(' ')
               .map((n) => n[0])
@@ -273,65 +275,70 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
   return (
     <Flex
       direction="row"
-      className="flex min-h-screen items-stretch overflow-x-hidden bg-[#F4F5F7] text-[#09090B]"
+      className="flex min-h-screen items-stretch overflow-x-hidden bg-muted text-foreground"
     >
       {/* Desktop Obsidian Left Rail (full document height — zero bottom gap) */}
-      <aside className="hidden w-64 shrink-0 flex-col justify-between self-stretch bg-[#18181B] text-white lg:flex">
+      <aside className="hidden w-64 shrink-0 flex-col justify-between self-stretch bg-sidebar text-white lg:flex">
         <Flex direction="col">
           <Flex className="p-4 pb-2">
             <DesktopBrandPill />
           </Flex>
           <nav className="space-y-6 px-3 py-4" aria-label="Primary navigation">
-            {renderNavSection('Goals & Alignment', 'goals')}
-            {renderNavSection('Reviews & Talent', 'reviews')}
+            {!showRestrictedShell && (
+              <>
+                {renderNavSection('Goals & Alignment', 'goals')}
+                {renderNavSection('Reviews & Talent', 'reviews')}
+              </>
+            )}
           </nav>
         </Flex>
         {renderSidebarFooter()}
       </aside>
 
       {/* Mobile Slide-Over Obsidian Drawer */}
-      {mobileMenuOpen && (
-        <Flex
-          direction="row"
-          className="fixed inset-0 z-50 flex lg:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Navigation menu"
-        >
-          <Flex className="fixed inset-0 bg-black/60" onClick={handleCloseMobileMenu} />
-          <aside className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col justify-between bg-[#18181B] text-white shadow-2xl">
-            <Flex direction="col" className="overflow-y-auto">
-              <Flex direction="row" align="center" justify="between" className="border-b border-zinc-800 p-4">
-                <DesktopBrandPill />
-                <Button
-                  type="button"
-                  onClick={handleCloseMobileMenu}
-                  aria-label="Close navigation menu"
-                  className="ml-2 rounded-lg p-2 text-zinc-400 hover:bg-zinc-800 hover:text-white"
-                  variant="ghost"
-                >
-                  <X className="h-5 w-5" />
-                </Button>
-              </Flex>
-              <nav className="space-y-6 px-3 py-4" aria-label="Mobile navigation">
+      <Sheet
+        open={mobileMenuOpen}
+        onClose={handleCloseMobileMenu}
+        title="Navigation menu"
+        hideTitle
+        side="left"
+        tone="sidebar"
+        className="justify-between lg:hidden"
+      >
+        <Flex direction="col" className="overflow-y-auto">
+          <Flex
+            direction="row"
+            align="center"
+            justify="between"
+            className="border-b border-sidebar-hover p-4"
+          >
+            <DesktopBrandPill />
+            <Button
+              type="button"
+              onClick={handleCloseMobileMenu}
+              aria-label="Close navigation menu"
+              className="ml-2 rounded-lg p-2 text-zinc-400 hover:bg-sidebar-hover hover:text-white"
+              variant="ghost"
+            >
+              <X className="h-5 w-5" />
+            </Button>
+          </Flex>
+          <nav className="space-y-6 px-3 py-4" aria-label="Mobile navigation">
+            {!showRestrictedShell && (
+              <>
                 {renderNavSection('Goals & Alignment', 'goals')}
                 {renderNavSection('Reviews & Talent', 'reviews')}
-              </nav>
-            </Flex>
-            {renderSidebarFooter()}
-          </aside>
+              </>
+            )}
+          </nav>
         </Flex>
-      )}
+        {renderSidebarFooter()}
+      </Sheet>
 
       {/* Main Content Shell */}
       <Flex direction="col" className="flex min-w-0 flex-1 flex-col">
         {/* Mobile Unified Obsidian Top Bar (< 1024px) */}
-        <Flex
-          align="center"
-          justify="between"
-          gap="2"
-          className="h-14 bg-[#18181B] px-3 text-white lg:hidden"
-        >
+        <Flex align="center" justify="between" gap="2" className="h-14 bg-sidebar px-3 text-white lg:hidden">
           <Flex direction="row" align="center" gap="2" className="min-w-0">
             <Button
               type="button"
@@ -352,89 +359,115 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
         </Flex>
 
         {/* Desktop White Top Bar (>= 1024px) & Mobile Context Bar */}
-        <header className="sticky top-0 z-30 flex min-h-16 flex-wrap items-center justify-between gap-2.5 border-b border-[#E4E4E7] bg-white px-4 py-2.5 sm:px-6">
+        <header className="sticky top-0 z-30 flex min-h-16 flex-wrap items-center justify-between gap-2.5 border-b border-border bg-white px-4 py-2.5 sm:px-6">
           <Flex direction="row" align="center" wrap="wrap" gap="2.5" className="min-w-0">
-            <span className="hidden font-display text-sm font-semibold text-[#09090B] lg:inline">
-              {currentTabConfig?.label}
+            <span className="hidden font-display text-sm font-semibold text-foreground lg:inline">
+              {pendingAccess
+                ? 'Workspace Access'
+                : authError
+                  ? 'Access Verification'
+                  : currentTabConfig?.label}
             </span>
-            <span className="hidden text-zinc-300 lg:inline">/</span>
+            {!showRestrictedShell && (
+              <>
+                <span className="hidden text-zinc-300 lg:inline">/</span>
 
-            <Flex
-              direction="row"
-              align="center"
-              gap="1.5"
-              className="min-w-0 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800"
-            >
-              <CalendarRange className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-              <select
-                aria-label="Active appraisal cycle"
-                value={activeCycle?.id ?? ''}
-                onChange={handleCycleSelectionChange}
-                className="max-w-[190px] truncate bg-transparent text-xs font-semibold text-emerald-800 focus:outline-none sm:max-w-none"
-              >
-                {cycles.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.fiscalYear} ({c.status})
-                  </option>
-                ))}
-              </select>
-            </Flex>
+                <Flex
+                  direction="row"
+                  align="center"
+                  gap="1.5"
+                  className="min-w-0 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800"
+                >
+                  <CalendarRange className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <Select
+                    aria-label="Active appraisal cycle"
+                    size="sm"
+                    tone="ghost"
+                    value={activeCycle?.id ?? ''}
+                    onValueChange={handleCycleSelectionChange}
+                    options={cycles.map((c) => ({ value: c.id, label: `${c.fiscalYear} (${c.status})` }))}
+                    className="max-w-[190px] text-emerald-800 sm:max-w-none"
+                    data-testid="cycle-select"
+                  />
+                </Flex>
+              </>
+            )}
 
             {currentUser && (
-              <span className="hidden items-center whitespace-nowrap rounded-full border border-red-200 bg-red-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-[#B91C1C] lg:inline-flex">
+              <span className="hidden items-center whitespace-nowrap rounded-full border border-red-200 bg-red-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-primary-strong lg:inline-flex">
                 Role: {currentUser.role}
               </span>
             )}
 
+            {pendingAccess && (
+              <span className="items-center whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-amber-800 inline-flex">
+                Role: Pending
+              </span>
+            )}
+
             {isPreviewMode && (
-              <span className="whitespace-nowrap rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#4338CA]">
+              <span className="whitespace-nowrap rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-secondary">
                 UI Preview Mode
               </span>
             )}
           </Flex>
 
           <Flex align="center" gap="2">
-            <NotificationCenter />
+            {!showRestrictedShell && <NotificationCenter />}
             {devUsers.length > 0 && (
               <Flex
                 direction="row"
                 align="center"
                 gap="2"
-                className="rounded-xl border border-[#E4E4E7] bg-[#F4F5F7] px-3 py-1.5"
+                className="rounded-xl border border-border bg-muted px-3 py-1.5"
               >
-                <span className="whitespace-nowrap text-[11px] font-semibold text-[#52525B]">
+                <span className="whitespace-nowrap text-[11px] font-semibold text-muted-foreground">
                   Switch User:
                 </span>
-                <select
+                <Select
                   aria-label="Active user switcher"
+                  size="sm"
+                  tone="ghost"
                   value={selectedUserId ?? ''}
-                  onChange={handleUserSwitcherChange}
-                  className="max-w-[180px] truncate bg-transparent text-xs font-semibold text-[#09090B] focus:outline-none sm:max-w-none"
-                >
-                  {devUsers.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.fullName} ({u.role})
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={handleUserSwitcherChange}
+                  options={devUsers.map((u) => ({ value: u.id, label: `${u.fullName} (${u.role})` }))}
+                  className="max-w-[180px] sm:max-w-none"
+                  data-testid="user-switcher-select"
+                />
               </Flex>
             )}
           </Flex>
         </header>
 
         {/* Mobile Quick Segmented Scroll Tabs */}
-        <Flex gap="1.5" className="overflow-x-auto border-b border-[#E4E4E7] bg-white px-4 py-2 lg:hidden">
-          {visibleItems.map((item) => (
-            <MobileQuickTabButton
-              key={item.id}
-              item={item}
-              active={activeTab === item.id}
-              onSelect={handleSelectNavigationTab}
-            />
-          ))}
-        </Flex>
+        {!showRestrictedShell && (
+          <Flex gap="1.5" className="overflow-x-auto border-b border-border bg-white px-4 py-2 lg:hidden">
+            {visibleItems.map((item) => (
+              <MobileQuickTabButton
+                key={item.id}
+                item={item}
+                active={activeTab === item.id}
+                onSelect={handleSelectNavigationTab}
+              />
+            ))}
+          </Flex>
+        )}
 
-        <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6">{children}</main>
+        <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6">
+          {authError ? (
+            <section
+              role="alert"
+              className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-900"
+            >
+              Your Cloudflare Access email is not linked to an active employee profile. Contact the
+              administrator to have your email assigned.
+            </section>
+          ) : pendingAccess ? (
+            <AccessRequestView status={pendingAccess} onRefreshStatus={handleRefreshAccessStatus} />
+          ) : (
+            children
+          )}
+        </main>
       </Flex>
     </Flex>
   );

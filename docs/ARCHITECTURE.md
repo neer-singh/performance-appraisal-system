@@ -80,6 +80,6 @@ flowchart LR
 ---
 
 ## 4. CI / DevSecOps Pipeline (`.github/workflows/ci.yml`)
-1. **Build & Test:** `.NET 10` (`dotnet build` + `dotnet test`), `React` (`tsc --noEmit` + `npm run build` + `vitest`), `Python 3.14` (`pytest`).
+1. **Build & Test:** `.NET 10` (`dotnet build` + `dotnet test`), `React` (ESLint + Prettier + `tsc --noEmit` + Jest with 85% coverage gates + `npm run build` + `npm audit`), `Python 3.14` (`pytest`).
 2. **SAST & Secret Scanning:** `gitleaks` (secret detection), `semgrep` OSS rules (`p/csharp`, `p/typescript`, `p/python`, `p/owasp-top-ten`).
 3. **Container/Dependency Scan:** `trivy` filesystem & dependency vulnerability check (`CRITICAL,HIGH`).

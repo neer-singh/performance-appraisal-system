@@ -5,6 +5,10 @@ on:
     branches: [main, feat/*]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   dotnet-build-test:
@@ -18,7 +22,21 @@ jobs:
       - run: dotnet format PerformanceAppraisal.sln --verify-no-changes --no-restore
       - run: dotnet format PerformanceAppraisal.sln style --verify-no-changes --no-restore --severity info
       - run: dotnet build PerformanceAppraisal.sln --no-restore -c Release
-      - run: dotnet test PerformanceAppraisal.sln --no-build -c Release --verbosity normal
+      - run: >-
+          dotnet test PerformanceAppraisal.sln --no-build -c Release --verbosity normal
+          -p:CollectCoverage=true
+          -p:Threshold=85
+          -p:ThresholdType=line,branch,method
+          -p:ThresholdStat=total
+          -p:CoverletOutputFormat=cobertura
+          -p:CoverletOutput=./TestResults/coverage/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dotnet-coverage
+          path: tests/**/TestResults/coverage/coverage.cobertura.xml
+          if-no-files-found: warn
+          retention-days: 30
 
   python-analytics-test:
     runs-on: ubuntu-latest
@@ -28,9 +46,22 @@ jobs:
         with:
           python-version: "3.14"
       - run: pip install -r services/AnalyticsService/requirements.txt
-      - run: pytest services/AnalyticsService/tests -v
+      - run: >-
+          pytest services/AnalyticsService/tests -v
+          --cov-report=json:services/AnalyticsService/.coverage-report.json
+          --cov-report=html:services/AnalyticsService/htmlcov
         env:
           PYTHONPATH: services/AnalyticsService
+      - run: python services/AnalyticsService/scripts/check_function_coverage.py --report services/AnalyticsService/.coverage-report.json --fail-under 85
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: analytics-coverage
+          path: |
+            services/AnalyticsService/.coverage-report.json
+            services/AnalyticsService/htmlcov/
+          if-no-files-found: warn
+          retention-days: 30
 
   frontend-build-test:
     runs-on: ubuntu-latest
@@ -45,9 +76,16 @@ jobs:
           npm run lint
           npm run format:check
           npm run typecheck
-          npm test
+          npm test -- --coverage --runInBand
           npm run build
           npm audit --audit-level=moderate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frontend-coverage
+          path: frontend/coverage/
+          if-no-files-found: warn
+          retention-days: 30
 
   security-gitleaks:
     runs-on: ubuntu-latest
@@ -81,3 +119,138 @@ jobs:
           scan-ref: .
           severity: CRITICAL,HIGH
           exit-code: "1"
+
+  deployment-compose-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose --env-file infra/.env.public.example --profile public -f infra/docker-compose.yml -f infra/docker-compose.public.yml config --quiet
+
+  deployment-image-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose --env-file infra/.env.public.example --profile public -f infra/docker-compose.yml -f infra/docker-compose.public.yml build
+
+  deploy-public:
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    needs:
+      - dotnet-build-test
+      - python-analytics-test
+      - frontend-build-test
+      - security-gitleaks
+      - security-semgrep
+      - security-trivy
+      - deployment-compose-check
+      - deployment-image-build
+    runs-on: [self-hosted, windows, x64]
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy behind Cloudflare Tunnel
+        shell: pwsh
+        env:
+          INTERNAL_GATEWAY_SECRET: ${{ secrets.INTERNAL_GATEWAY_SECRET }}
+          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          RABBITMQ_USER: ${{ secrets.RABBITMQ_USER }}
+          RABBITMQ_PASS: ${{ secrets.RABBITMQ_PASS }}
+          CLOUDFLARE_ISSUER: ${{ secrets.CLOUDFLARE_ISSUER }}
+          CLOUDFLARE_AUDIENCE: ${{ secrets.CLOUDFLARE_AUDIENCE }}
+          CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
+          DEMO_SEED_ADMIN_EMAIL: ${{ secrets.DEMO_SEED_ADMIN_EMAIL }}
+          DEMO_SEED_ADMIN_NAME: ${{ vars.DEMO_SEED_ADMIN_NAME }}
+        run: |
+          $envFile = Join-Path $PWD ".env.public"
+          try {
+            $requiredSecrets = @{
+              INTERNAL_GATEWAY_SECRET = $env:INTERNAL_GATEWAY_SECRET
+              POSTGRES_USER = $env:POSTGRES_USER
+              POSTGRES_PASSWORD = $env:POSTGRES_PASSWORD
+              RABBITMQ_USER = $env:RABBITMQ_USER
+              RABBITMQ_PASS = $env:RABBITMQ_PASS
+              CLOUDFLARE_ISSUER = $env:CLOUDFLARE_ISSUER
+              CLOUDFLARE_AUDIENCE = $env:CLOUDFLARE_AUDIENCE
+              CLOUDFLARE_TUNNEL_TOKEN = $env:CLOUDFLARE_TUNNEL_TOKEN
+              DEMO_SEED_ADMIN_EMAIL = $env:DEMO_SEED_ADMIN_EMAIL
+            }
+            foreach ($secret in $requiredSecrets.GetEnumerator()) {
+              if ([string]::IsNullOrWhiteSpace($secret.Value) -or
+                  $secret.Value -match "[`r`n]" -or
+                  $secret.Value -match '(?i)REPLACE_WITH|CHANGE_ME') {
+                throw "$($secret.Key) is missing or contains an invalid newline."
+              }
+            }
+            if ($env:INTERNAL_GATEWAY_SECRET.Length -lt 32) {
+              throw "INTERNAL_GATEWAY_SECRET must contain at least 32 characters."
+            }
+            if ($env:POSTGRES_PASSWORD.Length -lt 24 -or $env:RABBITMQ_PASS.Length -lt 24) {
+              throw "Database and RabbitMQ passwords must contain at least 24 characters."
+            }
+            if ($env:INTERNAL_GATEWAY_SECRET -notmatch '^[A-Za-z0-9_-]+$' -or
+                $env:POSTGRES_PASSWORD -notmatch '^[A-Za-z0-9_-]+$' -or
+                $env:RABBITMQ_PASS -notmatch '^[A-Za-z0-9_-]+$') {
+              throw "Use URL-safe random characters for the gateway and service passwords."
+            }
+            if ($env:CLOUDFLARE_ISSUER -notmatch '^https://[^/]+\.cloudflareaccess\.com/?$') {
+              throw "CLOUDFLARE_ISSUER must be an HTTPS Cloudflare Access team domain."
+            }
+            if ($env:DEMO_SEED_ADMIN_EMAIL -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') {
+              throw "DEMO_SEED_ADMIN_EMAIL must be a valid email address."
+            }
+            if ($env:DEMO_SEED_ADMIN_NAME.Length -gt 100 -or $env:DEMO_SEED_ADMIN_NAME -match "[`r`n]") {
+              throw "DEMO_SEED_ADMIN_NAME must be at most 100 characters and contain no newline."
+            }
+            @"
+          ASPNETCORE_ENVIRONMENT=Production
+          AUTH_MODE=CloudflareAccess
+          COMPOSE_PROJECT_NAME=pas-public-demo
+          CONTAINER_PREFIX=pas-public-demo
+          HOST_BIND_ADDRESS=127.0.0.1
+          INTERNAL_GATEWAY_SECRET=$env:INTERNAL_GATEWAY_SECRET
+          POSTGRES_USER=$env:POSTGRES_USER
+          POSTGRES_PASSWORD=$env:POSTGRES_PASSWORD
+          ORG_DB_NAME=org_db
+          APPRAISAL_DB_NAME=appraisal_db
+          RABBITMQ_USER=$env:RABBITMQ_USER
+          RABBITMQ_PASS=$env:RABBITMQ_PASS
+          CLOUDFLARE_ISSUER=$env:CLOUDFLARE_ISSUER
+          CLOUDFLARE_AUDIENCE=$env:CLOUDFLARE_AUDIENCE
+          CLOUDFLARE_TUNNEL_TOKEN=$env:CLOUDFLARE_TUNNEL_TOKEN
+          DEMO_SEED_ENABLED=true
+          DEMO_SEED_ADMIN_EMAIL=$env:DEMO_SEED_ADMIN_EMAIL
+          DEMO_SEED_ADMIN_NAME=$env:DEMO_SEED_ADMIN_NAME
+          SMTP_HOST=mailpit
+          SMTP_PORT=1025
+          SMTP_FROM_EMAIL=appraisals@example.invalid
+          SMTP_FROM_NAME=PeoplePulse Demo
+          APPRAISAL_KRA_WEIGHT_PERCENT=70
+          APPRAISAL_COMPETENCY_WEIGHT_PERCENT=30
+          COMPENSATION_MAX_INCREMENT_PERCENT=11
+          "@ | Set-Content -Path $envFile -Encoding utf8
+            docker compose --env-file $envFile --profile public -f infra\docker-compose.yml -f infra\docker-compose.public.yml up -d --build --remove-orphans
+            if ($LASTEXITCODE -ne 0) { throw "Docker Compose deployment failed." }
+            $expectedServices = @("postgres", "rabbitmq", "mailpit", "org-service", "appraisal-service", "notification-service", "analytics-service", "api-gateway", "frontend", "cloudflared")
+            $deadline = (Get-Date).AddMinutes(2)
+            do {
+              $rows = docker compose --env-file $envFile --profile public -f infra\docker-compose.yml -f infra\docker-compose.public.yml ps --all --format json
+              if ($LASTEXITCODE -ne 0) { throw "Could not inspect deployed services." }
+              $containers = @($rows | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })
+              $missingServices = @($expectedServices | Where-Object {
+                $serviceName = $_
+                -not ($containers | Where-Object { $_.Service -eq $serviceName -and $_.State -eq "running" })
+              })
+              if ($missingServices.Count -eq 0) { break }
+              Start-Sleep -Seconds 5
+            } while ((Get-Date) -lt $deadline)
+            if ($missingServices.Count -gt 0) {
+              docker compose --env-file $envFile --profile public -f infra\docker-compose.yml -f infra\docker-compose.public.yml logs --tail 50
+              throw "Some deployment services are not running: $($missingServices -join ', ')."
+            }
+            Invoke-WebRequest -Uri "http://127.0.0.1:5173/" -Method Head -TimeoutSec 10 | Out-Null
+          }
+          finally {
+            Remove-Item -LiteralPath $envFile -Force -ErrorAction SilentlyContinue
+          }

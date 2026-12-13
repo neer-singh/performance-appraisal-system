@@ -1,44 +1,15 @@
-import { Flex } from '@/components/ui/Layout';
+import * as TabsPrimitive from '@radix-ui/react-tabs';
 import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/Button';
 
 export interface SegmentedOption<T extends string> {
   id: T;
   label: string;
 }
 
-function SegmentedTabButton<T extends string>({
-  option,
-  active,
-  onSelect,
-}: {
-  option: SegmentedOption<T>;
-  active: boolean;
-  onSelect: (value: T) => void;
-}) {
-  const handleSelectSegmentTab = () => {
-    onSelect(option.id);
-  };
-
-  return (
-    <Button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      onClick={handleSelectSegmentTab}
-      className={cn(
-        'min-h-[34px] whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-all',
-        active
-          ? 'bg-white text-[#09090B] shadow-[0_2px_6px_rgba(15,23,42,0.08)]'
-          : 'text-[#52525B] hover:text-[#09090B]',
-      )}
-      variant="ghost"
-    >
-      {option.label}
-    </Button>
-  );
-}
-
+/**
+ * Segmented control (shadcn Tabs list on Radix): roving focus with arrow keys, Home/End,
+ * and correct tab/tablist semantics. Content panels are rendered by the caller.
+ */
 export function SegmentedTabs<T extends string>({
   options,
   value,
@@ -50,24 +21,28 @@ export function SegmentedTabs<T extends string>({
   onChange: (value: T) => void;
   className?: string;
 }) {
-  const handleSelectSegmentedTab = onChange;
+  const handleSegmentedTabChange = (next: string) => {
+    onChange(next as T);
+  };
 
   return (
-    <Flex
-      role="tablist"
-      className={cn(
-        'inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-[#E4E4E7] bg-[#ECEEF2] p-1',
-        className,
-      )}
-    >
-      {options.map((opt) => (
-        <SegmentedTabButton
-          key={opt.id}
-          option={opt}
-          active={opt.id === value}
-          onSelect={handleSelectSegmentedTab}
-        />
-      ))}
-    </Flex>
+    <TabsPrimitive.Root value={value} onValueChange={handleSegmentedTabChange} activationMode="automatic">
+      <TabsPrimitive.List
+        className={cn(
+          'inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-border bg-accent p-1',
+          className,
+        )}
+      >
+        {options.map((opt) => (
+          <TabsPrimitive.Trigger
+            key={opt.id}
+            value={opt.id}
+            className="min-h-[34px] rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-muted-foreground transition-all hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-[0_2px_6px_rgba(15,23,42,0.08)]"
+          >
+            {opt.label}
+          </TabsPrimitive.Trigger>
+        ))}
+      </TabsPrimitive.List>
+    </TabsPrimitive.Root>
   );
 }

@@ -1,3 +1,5 @@
+import { PageShell } from '@/components/ui/Shell';
+import { Label, Textarea } from '@/components/ui/Form';
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, FileText, Link2, Save, Send } from 'lucide-react';
@@ -102,9 +104,7 @@ function ScorePickerButton({
   };
 
   const activeClass =
-    tone === 'crimson'
-      ? 'border-[#E9292D] bg-[#E9292D] text-white'
-      : 'border-[#4338CA] bg-[#4338CA] text-white';
+    tone === 'crimson' ? 'border-primary bg-primary text-white' : 'border-secondary bg-secondary text-white';
 
   const baseClass =
     tone === 'crimson'
@@ -113,8 +113,8 @@ function ScorePickerButton({
 
   const inactiveClass =
     tone === 'crimson'
-      ? 'border-[#E4E4E7] bg-[#F4F5F7] text-[#52525B] hover:border-zinc-400'
-      : 'border-[#E4E4E7] bg-white text-[#52525B]';
+      ? 'border-border bg-muted text-muted-foreground hover:border-zinc-400'
+      : 'border-border bg-white text-muted-foreground';
 
   return (
     <Button
@@ -161,16 +161,16 @@ function KraSelfRatingCard({
     <Card>
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
         <Flex direction="col">
-          <span className="font-mono text-[11px] font-semibold text-[#E9292D]">{kra.code}</span>
+          <span className="font-mono text-[11px] font-semibold text-primary">{kra.code}</span>
           <CardTitle className="mt-0.5">
             {kra.title} — {kra.weightage}%
           </CardTitle>
         </Flex>
         <Badge tone={BadgeTone.Crimson}>{kra.rating}/5</Badge>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="gap-4">
         <Flex direction="col">
-          <Flex className="mb-2 text-xs font-semibold text-[#52525B]">
+          <Flex className="mb-2 text-xs font-semibold text-muted-foreground">
             Self-Rating (1 = Developing, 5 = Role Model)
           </Flex>
           <Grid className="grid grid-cols-5 gap-2">
@@ -188,16 +188,16 @@ function KraSelfRatingCard({
         </Flex>
 
         <Flex direction="col">
-          <label className="mb-1.5 block text-xs font-semibold text-[#52525B]" htmlFor={`summary-${kra.id}`}>
+          <Label className="mb-1.5" htmlFor={`summary-${kra.id}`}>
             Achievement Summary &amp; Measurable Impact
-          </label>
-          <textarea
+          </Label>
+          <Textarea
             id={`summary-${kra.id}`}
             rows={4}
             readOnly={isSubmitted}
             value={kra.summary}
             onChange={handleAchievementSummaryChange}
-            className="w-full rounded-xl border border-[#E4E4E7] bg-[#F4F5F7]/60 p-3 text-sm leading-relaxed text-[#09090B] focus:border-[#E9292D] focus:bg-white focus:outline-none"
+            className="bg-muted/60 leading-relaxed"
           />
         </Flex>
 
@@ -209,18 +209,18 @@ function KraSelfRatingCard({
             </Badge>
           ))}
           {!isSubmitted && !isPreviewMode && (
-            <label className="w-full text-xs font-semibold text-[#52525B]">
+            <Label className="flex flex-col gap-1.5 w-full">
               Evidence links (one per line)
-              <textarea
+              <Textarea
                 rows={2}
                 value={kra.evidence.join('\n')}
                 onChange={handleEvidenceLinksChange}
-                className="mt-1 w-full rounded-xl border border-[#E4E4E7] bg-white p-2.5 text-xs font-normal text-[#09090B]"
+                className="font-normal"
               />
-            </label>
+            </Label>
           )}
           {!isSubmitted && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#71717A]">
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-subtle-foreground">
               <FileText className="h-3 w-3" /> Linked to cycle audit snapshot
             </span>
           )}
@@ -244,9 +244,9 @@ function CompetencySelfCard({
   };
 
   return (
-    <Flex direction="col" className="rounded-xl border border-[#E4E4E7] bg-[#F4F5F7]/50 p-3">
+    <Flex direction="col" className="rounded-xl border border-border bg-muted/50 p-3">
       <Flex direction="row" align="center" justify="between" gap="2">
-        <span className="text-xs font-semibold text-[#09090B]">{comp.name}</span>
+        <span className="text-xs font-semibold text-foreground">{comp.name}</span>
         <Badge tone={comp.rating >= 5 ? BadgeTone.Crimson : BadgeTone.Slate}>{comp.rating}/5</Badge>
       </Flex>
       <Grid className="mt-2 grid grid-cols-5 gap-1.5">
@@ -458,7 +458,7 @@ export function SelfReviewPage() {
   }
 
   return (
-    <Flex data-testid="self-review-page" className="space-y-6" direction="col">
+    <PageShell data-testid="self-review-page">
       <PageHeader
         title="Self-Review"
         subtitle={`${currentUser?.fullName ?? 'Aarav Mehta'} · ${activeCycle?.fiscalYear ?? 'FY 2026-27'} · Approved KRAs locked as baseline targets`}
@@ -528,12 +528,12 @@ export function SelfReviewPage() {
       <Card>
         <CardContent>
           <Flex direction="col-sm-row" gap="4" className="sm:items-center sm:justify-between">
-            <Flex className="space-y-1.5" direction="col">
-              <Flex className="text-[11px] font-semibold tracking-wider text-[#71717A] uppercase">
+            <Flex className="gap-1.5" direction="col">
+              <Flex className="text-[11px] font-semibold tracking-wider text-subtle-foreground uppercase">
                 Calculated Self-Score Preview (70% KRA · 30% Comp)
               </Flex>
               <Flex direction="row" align="center" wrap="wrap" gap="3">
-                <span className="whitespace-nowrap font-mono text-3xl font-bold text-[#09090B] tabular-nums">
+                <span className="whitespace-nowrap font-mono text-3xl font-bold text-foreground tabular-nums">
                   {weightedScore} / 5.00
                 </span>
                 <Badge tone={BadgeTone.Slate}>
@@ -573,7 +573,7 @@ export function SelfReviewPage() {
 
       <Grid cols="1" gap="6" className="lg:grid-cols-12">
         {/* KRA Self-Rating Cards */}
-        <Flex className="space-y-4 lg:col-span-8" direction="col">
+        <Flex className="gap-4 lg:col-span-8" direction="col">
           {kras.map((kra) => (
             <KraSelfRatingCard
               key={kra.id}
@@ -597,7 +597,7 @@ export function SelfReviewPage() {
                 {comps.length} of {comps.length} Core Competencies Assessed
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="gap-4">
               {comps.map((comp) => (
                 <CompetencySelfCard
                   key={comp.id}
@@ -626,6 +626,6 @@ export function SelfReviewPage() {
           </Button>
         </Flex>
       </Modal>
-    </Flex>
+    </PageShell>
   );
 }

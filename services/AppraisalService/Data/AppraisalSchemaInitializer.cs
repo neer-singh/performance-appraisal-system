@@ -1,7 +1,10 @@
+using System.Diagnostics.CodeAnalysis;
+
 using Microsoft.EntityFrameworkCore;
 
 namespace AppraisalService.Data;
 
+[ExcludeFromCodeCoverage]
 public static class AppraisalSchemaInitializer
 {
     private static readonly string[] Phase2Statements =

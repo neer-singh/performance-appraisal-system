@@ -8,8 +8,10 @@ public class OrgDbContext(DbContextOptions<OrgDbContext> options) : DbContext(op
 {
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<Employee> Employees => Set<Employee>();
+    public DbSet<AccessRequest> AccessRequests => Set<AccessRequest>();
     public DbSet<AppraisalCycle> AppraisalCycles => Set<AppraisalCycle>();
     public DbSet<CycleEmployeeSnapshot> CycleEmployeeSnapshots => Set<CycleEmployeeSnapshot>();
+    public DbSet<AuthSession> AuthSessions => Set<AuthSession>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -36,6 +38,21 @@ public class OrgDbContext(DbContextOptions<OrgDbContext> options) : DbContext(op
             e.HasOne(x => x.Department).WithMany(d => d.Employees).HasForeignKey(x => x.DepartmentId);
         });
 
+        modelBuilder.Entity<AccessRequest>(e =>
+        {
+            e.ToTable("access_requests");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Email).HasMaxLength(200).IsRequired();
+            e.Property(x => x.FullName).HasMaxLength(150).IsRequired();
+            e.Property(x => x.RequestedRole).HasMaxLength(32).IsRequired();
+            e.Property(x => x.Reason).HasMaxLength(500).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(32).IsRequired();
+            e.Property(x => x.AssignedRole).HasMaxLength(32);
+            e.Property(x => x.DecisionNote).HasMaxLength(500);
+            e.HasIndex(x => new { x.Email, x.SubmittedAtUtc });
+            e.HasIndex(x => new { x.Status, x.SubmittedAtUtc });
+        });
+
         modelBuilder.Entity<AppraisalCycle>(e =>
         {
             e.ToTable("appraisal_cycles");
@@ -53,6 +70,21 @@ public class OrgDbContext(DbContextOptions<OrgDbContext> options) : DbContext(op
             e.Property(x => x.Designation).HasMaxLength(120).IsRequired();
             e.HasIndex(x => new { x.CycleId, x.EmployeeId }).IsUnique();
             e.HasOne(x => x.Cycle).WithMany(c => c.Snapshots).HasForeignKey(x => x.CycleId);
+        });
+
+        modelBuilder.Entity<AuthSession>(e =>
+        {
+            e.ToTable("auth_sessions");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Email).HasMaxLength(200).IsRequired();
+            e.Property(x => x.FullName).HasMaxLength(150).IsRequired();
+            e.Property(x => x.Role).HasMaxLength(32).IsRequired();
+            e.Property(x => x.RefreshTokenHash).HasMaxLength(64).IsRequired();
+            e.Property(x => x.RevocationReason).HasMaxLength(100);
+            e.Property(x => x.ReplacedByHash).HasMaxLength(64);
+            e.HasIndex(x => x.RefreshTokenHash).IsUnique();
+            e.HasIndex(x => new { x.FamilyId, x.RevokedAtUtc });
+            e.HasIndex(x => new { x.UserId, x.RevokedAtUtc });
         });
     }
 }

@@ -1,12 +1,13 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: pas-postgres
+    container_name: ${CONTAINER_PREFIX:-pas}-postgres
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev_only}
     ports:
-      - "5432:5432"
+      - "${HOST_BIND_ADDRESS:-127.0.0.1}:5432:5432"
+    restart: unless-stopped
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./postgres/init-dbs.sql:/docker-entrypoint-initdb.d/init-dbs.sql:ro
@@ -18,10 +19,11 @@ services:
 
   rabbitmq:
     image: rabbitmq:3.13-management-alpine
-    container_name: pas-rabbitmq
+    container_name: ${CONTAINER_PREFIX:-pas}-rabbitmq
     ports:
-      - "5672:5672"
-      - "15672:15672"
+      - "${HOST_BIND_ADDRESS:-127.0.0.1}:5672:5672"
+      - "${HOST_BIND_ADDRESS:-127.0.0.1}:15672:15672"
+    restart: unless-stopped
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
@@ -30,26 +32,30 @@ services:
 
   mailpit:
     image: axllent/mailpit:v1.21
-    container_name: pas-mailpit
+    container_name: ${CONTAINER_PREFIX:-pas}-mailpit
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "${HOST_BIND_ADDRESS:-127.0.0.1}:1025:1025"
+      - "${HOST_BIND_ADDRESS:-127.0.0.1}:8025:8025"
+    restart: unless-stopped
 
   org-service:
     build:
       context: ..
       dockerfile: services/OrgService/Dockerfile
-    container_name: pas-org-service
+    container_name: ${CONTAINER_PREFIX:-pas}-org-service
     depends_on:
       postgres:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       DemoSeed__Enabled: ${DEMO_SEED_ENABLED:-true}
+      DemoSeed__AdminEmail: ${DEMO_SEED_ADMIN_EMAIL:-}
+      DemoSeed__AdminName: ${DEMO_SEED_ADMIN_NAME:-}
       InternalGateway__Secret: ${INTERNAL_GATEWAY_SECRET:-dev-gateway-secret-change-in-prod}
       ConnectionStrings__OrgDb: Host=postgres;Port=5432;Database=${ORG_DB_NAME:-org_db};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres_dev_only}
     ports:
-      - "5001:8080"
+      - "${HOST_BIND_ADDRESS:-127.0.0.1}:5001:8080"
+    restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8080/health || exit 1"]
       interval: 10s
@@ -60,7 +66,7 @@ services:
     build:
       context: ..
       dockerfile: services/AppraisalService/Dockerfile
-    container_name: pas-appraisal-service
+    container_name: ${CONTAINER_PREFIX:-pas}-appraisal-service
     depends_on:
       postgres:
         condition: service_healthy
@@ -81,17 +87,19 @@ services:
       AppraisalScoring__CompetencyWeightPercent: ${APPRAISAL_COMPETENCY_WEIGHT_PERCENT:-30}
       Compensation__MaxIncrementPercent: ${COMPENSATION_MAX_INCREMENT_PERCENT:-11}
     ports:
-      - "5002:8080"
+      - "${HOST_BIND_ADDRESS:-127.0.0.1}:5002:8080"
+    restart: unless-stopped
 
   notification-service:
     build:
       context: ..
       dockerfile: services/NotificationService/Dockerfile
-    container_name: pas-notification-service
+    container_name: ${CONTAINER_PREFIX:-pas}-notification-service
     depends_on:
       rabbitmq:
         condition: service_healthy
     environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       InternalGateway__Secret: ${INTERNAL_GATEWAY_SECRET:-dev-gateway-secret-change-in-prod}
       RabbitMq__Host: rabbitmq
       RabbitMq__Username: ${RABBITMQ_USER:-guest}
@@ -101,28 +109,31 @@ services:
       Smtp__FromEmail: ${SMTP_FROM_EMAIL:-appraisals@andortech.com}
       Smtp__FromName: ${SMTP_FROM_NAME:-AndorTech PeoplePulse}
     ports:
-      - "5003:8080"
+      - "${HOST_BIND_ADDRESS:-127.0.0.1}:5003:8080"
+    restart: unless-stopped
 
   analytics-service:
     build:
       context: ../services/AnalyticsService
       dockerfile: Dockerfile
-    container_name: pas-analytics-service
+    container_name: ${CONTAINER_PREFIX:-pas}-analytics-service
     depends_on:
       postgres:
         condition: service_healthy
     environment:
+      APP_ENV: ${ASPNETCORE_ENVIRONMENT:-Development}
       INTERNAL_GATEWAY_SECRET: ${INTERNAL_GATEWAY_SECRET:-dev-gateway-secret-change-in-prod}
       ORG_DB_DSN: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres_dev_only}@postgres:5432/${ORG_DB_NAME:-org_db}
       APPRAISAL_DB_DSN: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres_dev_only}@postgres:5432/${APPRAISAL_DB_NAME:-appraisal_db}
     expose:
       - "8000"
+    restart: unless-stopped
 
   api-gateway:
     build:
       context: ..
       dockerfile: gateway/ApiGateway/Dockerfile
-    container_name: pas-api-gateway
+    container_name: ${CONTAINER_PREFIX:-pas}-api-gateway
     depends_on:
       - org-service
       - appraisal-service
@@ -132,22 +143,36 @@ services:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       AuthMode: ${AUTH_MODE:-HardcodedSwitcher}
       InternalGateway__Secret: ${INTERNAL_GATEWAY_SECRET:-dev-gateway-secret-change-in-prod}
+      Cloudflare__Issuer: ${CLOUDFLARE_ISSUER:-}
+      Cloudflare__Audience: ${CLOUDFLARE_AUDIENCE:-}
       ReverseProxy__Clusters__org-cluster__Destinations__primary__Address: http://org-service:8080
       ReverseProxy__Clusters__appraisal-cluster__Destinations__primary__Address: http://appraisal-service:8080
       ReverseProxy__Clusters__analytics-cluster__Destinations__primary__Address: http://analytics-service:8000
       ReverseProxy__Clusters__notification-cluster__Destinations__primary__Address: http://notification-service:8080
     ports:
-      - "5000:8080"
+      - "${HOST_BIND_ADDRESS:-127.0.0.1}:5000:8080"
+    restart: unless-stopped
 
   frontend:
     build:
       context: ../frontend
       dockerfile: Dockerfile
-    container_name: pas-frontend
+    container_name: ${CONTAINER_PREFIX:-pas}-frontend
     depends_on:
       - api-gateway
     ports:
-      - "5173:8080"
+      - "${HOST_BIND_ADDRESS:-127.0.0.1}:5173:8080"
+    restart: unless-stopped
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: ${CONTAINER_PREFIX:-pas}-cloudflared
+    profiles: ["public"]
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      frontend:
+        condition: service_started
+    restart: unless-stopped
 
 volumes:
   pgdata:

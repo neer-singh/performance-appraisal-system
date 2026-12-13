@@ -1,4 +1,5 @@
 import {
+  AccessRequestStatus,
   AppraisalReviewStatus,
   CycleStatus,
   GoalStatus,
@@ -9,6 +10,7 @@ import {
 } from '@/types/enums';
 
 export {
+  AccessRequestStatus,
   AppraisalReviewStatus,
   CycleStatus,
   GoalStatus,
@@ -17,6 +19,29 @@ export {
   ReviewLevel,
   UserRole,
 };
+
+export interface AccessRequestDto {
+  id: string;
+  email: string;
+  fullName: string;
+  requestedRole: UserRole;
+  reason: string;
+  status: AccessRequestStatus;
+  submittedAtUtc: string;
+  reviewedAtUtc?: string | null;
+  reviewerId?: string | null;
+  reviewerName?: string | null;
+  assignedRole?: UserRole | null;
+  decisionNote?: string | null;
+}
+
+export interface MyAccessStatusDto {
+  hasAccess: boolean;
+  email: string;
+  fullName: string;
+  currentRole?: UserRole | null;
+  requests: AccessRequestDto[];
+}
 
 export interface DepartmentDto {
   id: string;

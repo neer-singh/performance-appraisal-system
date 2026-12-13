@@ -17,6 +17,14 @@ if (string.IsNullOrWhiteSpace(internalSecret))
     throw new InvalidOperationException("InternalGateway:Secret must be configured.");
 }
 
+if (!builder.Environment.IsDevelopment() &&
+    (internalSecret.Length < 32 ||
+     string.Equals(internalSecret, "dev-gateway-secret-change-in-prod", StringComparison.OrdinalIgnoreCase) ||
+     internalSecret.Contains("REPLACE_WITH", StringComparison.OrdinalIgnoreCase)))
+{
+    throw new InvalidOperationException("A non-default InternalGateway:Secret of at least 32 characters is required outside Development.");
+}
+
 builder.Services.AddSingleton<IEmailSender, MailKitEmailSender>();
 builder.Services.AddSingleton<InAppNotificationStore>();
 builder.Services.AddSignalR();
@@ -116,3 +124,5 @@ app.MapPost("/api/notifications/read-all", (HttpContext ctx, InAppNotificationSt
 app.MapHub<NotificationHub>("/api/notifications/hub");
 
 await app.RunAsync();
+
+public partial class Program { }

@@ -9,3 +9,13 @@ const localStorageMock = {
 };
 
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: localStorageMock });
+
+// Radix UI primitives (Select) rely on pointer-capture and scrollIntoView APIs that jsdom does not implement.
+if (!Element.prototype.hasPointerCapture) {
+  Element.prototype.hasPointerCapture = () => false;
+  Element.prototype.setPointerCapture = () => undefined;
+  Element.prototype.releasePointerCapture = () => undefined;
+}
+if (!Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = () => undefined;
+}

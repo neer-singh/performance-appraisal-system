@@ -74,6 +74,65 @@ public class UpdateUserValidator : AbstractValidator<UpdateUserRequest>
     }
 }
 
+public record CreateAccessRequest(string RequestedRole, string Reason);
+
+public class CreateAccessRequestValidator : AbstractValidator<CreateAccessRequest>
+{
+    public CreateAccessRequestValidator()
+    {
+        RuleFor(x => x.RequestedRole)
+            .Must(role => role is AppRoles.Admin or AppRoles.Manager or AppRoles.Employee)
+            .WithMessage("Role must be Admin, Manager, or Employee.");
+        RuleFor(x => x.Reason).NotEmpty().MaximumLength(500);
+    }
+}
+
+public record ReviewAccessRequest(
+    string Decision,
+    string? AssignedRole,
+    string? EmployeeCode,
+    string? Designation,
+    Guid? DepartmentId,
+    Guid? L1ManagerId,
+    string? DecisionNote);
+
+public class ReviewAccessRequestValidator : AbstractValidator<ReviewAccessRequest>
+{
+    public ReviewAccessRequestValidator()
+    {
+        RuleFor(x => x.Decision).Must(decision => decision is "Approved" or "Denied")
+            .WithMessage("Decision must be Approved or Denied.");
+        RuleFor(x => x.AssignedRole)
+            .Must(role => role is AppRoles.Admin or AppRoles.Manager or AppRoles.Employee)
+            .When(x => x.Decision == "Approved")
+            .WithMessage("Assigned role must be Admin, Manager, or Employee.");
+        RuleFor(x => x.EmployeeCode).MaximumLength(32);
+        RuleFor(x => x.Designation).MaximumLength(120);
+        RuleFor(x => x.DecisionNote).MaximumLength(500);
+    }
+}
+
+public record AccessRequestDto(
+    Guid Id,
+    string Email,
+    string FullName,
+    string RequestedRole,
+    string Reason,
+    string Status,
+    DateTime SubmittedAtUtc,
+    DateTime? ReviewedAtUtc,
+    Guid? ReviewerId,
+    string? ReviewerName,
+    string? AssignedRole,
+    string? DecisionNote);
+
+public record MyAccessStatusDto(
+    bool HasAccess,
+    string Email,
+    string FullName,
+    string? CurrentRole,
+    List<AccessRequestDto> Requests);
+
 public record DepartmentDto(Guid Id, string Name, string Code);
 
 public record EmployeeSummaryDto(
@@ -106,3 +165,36 @@ public record CycleDto(
     DateTime? ActivatedAtUtc);
 
 public record CanManageResponse(bool CanManage, string Relationship);
+
+public record IssueAuthSessionRequest(
+    Guid UserId,
+    string Email,
+    string FullName,
+    string Role,
+    int IdleTimeoutMinutes = 20,
+    int AbsoluteTimeoutHours = 12);
+
+public record RotateAuthSessionRequest(
+    string RefreshToken,
+    int IdleTimeoutMinutes = 20);
+
+public record RevokeAuthSessionRequest(
+    Guid? SessionId,
+    string? RefreshToken,
+    bool RevokeAllForUser = false,
+    Guid? UserId = null,
+    string? Email = null,
+    string? Reason = null);
+
+public record IssuedAuthSessionDto(
+    Guid SessionId,
+    Guid UserId,
+    string Email,
+    string FullName,
+    string Role,
+    string RefreshToken,
+    DateTime IssuedAtUtc,
+    DateTime IdleExpiresAtUtc,
+    DateTime AbsoluteExpiresAtUtc);
+
+public record RevokedSessionsDto(List<Guid> RevokedSessionIds);

@@ -21,10 +21,31 @@ public static class OrgSeedData
 
     public static readonly Guid ActiveCycleId = Guid.Parse("33333333-3333-3333-3333-333333333301");
 
-    public static async Task SeedAsync(OrgDbContext db, CancellationToken ct = default)
+    public static async Task SeedAsync(
+        OrgDbContext db,
+        CancellationToken ct = default,
+        string? adminEmail = null,
+        string? adminName = null)
     {
         if (await db.Departments.AnyAsync(ct))
         {
+            if (!string.IsNullOrWhiteSpace(adminEmail))
+            {
+                Employee? seededAdmin = await db.Employees.FirstOrDefaultAsync(e => e.Id == AdminPrangyaId, ct) ?? throw new InvalidOperationException("The configured demo administrator was not found in the seeded organization.");
+                string normalizedEmail = adminEmail.Trim().ToLowerInvariant();
+                if (await db.Employees.AnyAsync(e => e.Id != AdminPrangyaId && e.Email.ToLower() == normalizedEmail, ct))
+                {
+                    throw new InvalidOperationException("DemoSeed:AdminEmail is already assigned to another employee.");
+                }
+
+                seededAdmin.Email = normalizedEmail;
+                if (!string.IsNullOrWhiteSpace(adminName))
+                {
+                    seededAdmin.FullName = adminName.Trim();
+                }
+                await db.SaveChangesAsync(ct);
+            }
+
             return;
         }
 
@@ -45,8 +66,13 @@ public static class OrgSeedData
         {
             new()
             {
-                Id = AdminPrangyaId, EmployeeCode = "EMP-001", FullName = "Prangya Mishra",
-                Email = "prangya@andortech.com", Designation = "Director & System Admin",
+                Id = AdminPrangyaId,
+                EmployeeCode = "EMP-001",
+                FullName = string.IsNullOrWhiteSpace(adminName)
+                    ? (string.IsNullOrWhiteSpace(adminEmail) ? "Prangya Mishra" : "Demo Administrator")
+                    : adminName.Trim(),
+                Email = string.IsNullOrWhiteSpace(adminEmail) ? "prangya@andortech.com" : adminEmail.Trim().ToLowerInvariant(),
+                Designation = "Director & System Admin",
                 DepartmentId = DeptOpsId, L1ManagerId = null, L2ManagerId = null, Role = AppRoles.Admin
             },
             new()

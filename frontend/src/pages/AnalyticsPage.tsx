@@ -1,3 +1,4 @@
+import { PageShell } from '@/components/ui/Shell';
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { EChartsOption } from 'echarts';
@@ -21,6 +22,7 @@ import {
   LoadingSkeleton,
   PageHeader,
 } from '@/components/ui';
+import { themeColor } from '@/lib/theme';
 
 const BELL_CURVE_LABELS = ['1 · Dev', '2 · Emg', '3 · Prof', '4 · Strg', '5 · Role'];
 const BELL_ACTUAL = [8, 14, 46, 22, 10];
@@ -53,12 +55,12 @@ export function AnalyticsPage() {
       xAxis: {
         type: 'category',
         data: data.statusFunnel.map((s) => s.status),
-        axisLabel: { fontSize: 11, color: '#52525B' },
+        axisLabel: { fontSize: 11, color: themeColor('muted-foreground') },
       },
       yAxis: {
         type: 'value',
         minInterval: 1,
-        axisLabel: { color: '#71717A' },
+        axisLabel: { color: themeColor('subtle-foreground') },
       },
       series: [
         {
@@ -69,7 +71,13 @@ export function AnalyticsPage() {
           itemStyle: {
             borderRadius: [8, 8, 0, 0],
             color: (params) => {
-              const palette = ['#71717A', '#2563EB', '#D97706', '#10B981', '#E9292D'];
+              const palette = [
+                themeColor('subtle-foreground'),
+                themeColor('chart-info'),
+                themeColor('chart-warning'),
+                themeColor('chart-success'),
+                themeColor('primary'),
+              ];
               return palette[params.dataIndex % palette.length];
             },
           },
@@ -82,13 +90,13 @@ export function AnalyticsPage() {
     if (!data) return {};
     return {
       tooltip: { trigger: 'axis' },
-      legend: { bottom: 0, textStyle: { fontSize: 11, color: '#52525B' } },
+      legend: { bottom: 0, textStyle: { fontSize: 11, color: themeColor('muted-foreground') } },
       grid: { left: 105, right: 20, top: 16, bottom: 40 },
       xAxis: { type: 'value', minInterval: 1 },
       yAxis: {
         type: 'category',
         data: data.departmentProgress.map((d) => d.departmentName),
-        axisLabel: { color: '#09090B', fontSize: 12 },
+        axisLabel: { color: themeColor('foreground'), fontSize: 12 },
       },
       series: [
         {
@@ -96,21 +104,21 @@ export function AnalyticsPage() {
           type: 'bar',
           stack: 'total',
           data: data.departmentProgress.map((d) => d.approvedOrLocked),
-          itemStyle: { color: '#10B981' },
+          itemStyle: { color: themeColor('chart-success') },
         },
         {
           name: 'Submitted',
           type: 'bar',
           stack: 'total',
           data: data.departmentProgress.map((d) => Math.max(0, d.submittedOrApproved - d.approvedOrLocked)),
-          itemStyle: { color: '#4338CA' },
+          itemStyle: { color: themeColor('secondary') },
         },
         {
           name: 'Remaining',
           type: 'bar',
           stack: 'total',
           data: data.departmentProgress.map((d) => Math.max(0, d.total - d.submittedOrApproved)),
-          itemStyle: { color: '#ECEEF2' },
+          itemStyle: { color: themeColor('accent') },
         },
       ],
     };
@@ -119,16 +127,16 @@ export function AnalyticsPage() {
   const previewBellOption = useMemo<EChartsOption>(() => {
     return {
       tooltip: { trigger: 'axis' },
-      legend: { top: 0, right: 0, textStyle: { fontSize: 11, color: '#52525B' } },
+      legend: { top: 0, right: 0, textStyle: { fontSize: 11, color: themeColor('muted-foreground') } },
       grid: { left: 36, right: 16, top: 32, bottom: 28 },
       xAxis: {
         type: 'category',
         data: BELL_CURVE_LABELS,
-        axisLabel: { color: '#52525B', fontSize: 11 },
+        axisLabel: { color: themeColor('muted-foreground'), fontSize: 11 },
       },
       yAxis: {
         type: 'value',
-        axisLabel: { formatter: '{value}%', color: '#71717A', fontSize: 11 },
+        axisLabel: { formatter: '{value}%', color: themeColor('subtle-foreground'), fontSize: 11 },
       },
       series: [
         {
@@ -136,14 +144,14 @@ export function AnalyticsPage() {
           type: 'bar',
           barWidth: '34%',
           data: BELL_ACTUAL,
-          itemStyle: { color: '#E9292D', borderRadius: [6, 6, 0, 0] },
+          itemStyle: { color: themeColor('primary'), borderRadius: [6, 6, 0, 0] },
         },
         {
           name: 'Target %',
           type: 'bar',
           barWidth: '34%',
           data: BELL_TARGET,
-          itemStyle: { color: '#D4D4D8', borderRadius: [6, 6, 0, 0] },
+          itemStyle: { color: themeColor('border-strong'), borderRadius: [6, 6, 0, 0] },
         },
       ],
     };
@@ -167,7 +175,7 @@ export function AnalyticsPage() {
   if (!data) return null;
 
   return (
-    <Flex data-testid="people-analytics-page" className="space-y-6" direction="col">
+    <PageShell data-testid="people-analytics-page">
       <PageHeader
         title="People Analytics & Org Pulse"
         subtitle="Cycle-scoped workflow and people metrics powered by the Python analytics service."
@@ -255,13 +263,13 @@ export function AnalyticsPage() {
                       name: 'Actual %',
                       type: 'bar',
                       data: people?.ratingDistribution.bands.map((band) => band.actualPct),
-                      itemStyle: { color: '#E9292D' },
+                      itemStyle: { color: themeColor('primary') },
                     },
                     {
                       name: 'Guideline %',
                       type: 'bar',
                       data: people?.ratingDistribution.bands.map((band) => band.guidelinePct),
-                      itemStyle: { color: '#D4D4D8' },
+                      itemStyle: { color: themeColor('border-strong') },
                     },
                   ],
                 }}
@@ -291,7 +299,7 @@ export function AnalyticsPage() {
                 Illustrative names and statuses; not live organizational data.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="gap-3">
               {[
                 {
                   name: 'Niraj Singh',
@@ -319,11 +327,11 @@ export function AnalyticsPage() {
                   justify="between"
                   wrap="wrap"
                   gap="2"
-                  className="rounded-xl border border-[#E4E4E7] bg-[#F4F5F7]/60 px-3.5 py-2.5"
+                  className="rounded-xl border border-border bg-muted/60 px-3.5 py-2.5"
                 >
                   <Flex direction="col">
-                    <Flex className="text-sm font-semibold text-[#09090B]">{item.name}</Flex>
-                    <Flex className="text-xs text-[#52525B]">{item.role}</Flex>
+                    <Flex className="text-sm font-semibold text-foreground">{item.name}</Flex>
+                    <Flex className="text-xs text-muted-foreground">{item.role}</Flex>
                   </Flex>
                   <Badge tone={item.tone}>{item.status}</Badge>
                 </Flex>
@@ -393,6 +401,6 @@ export function AnalyticsPage() {
           </CardContent>
         </Card>
       )}
-    </Flex>
+    </PageShell>
   );
 }

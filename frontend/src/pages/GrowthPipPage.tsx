@@ -1,3 +1,7 @@
+import { PageShell } from '@/components/ui/Shell';
+import { FormField } from '@/components/ui/Form';
+import { Input, Label, Textarea } from '@/components/ui/Form';
+import { Select } from '@/components/ui/Select';
 import React, { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -138,7 +142,7 @@ function PreviewGrowthPipPage() {
   };
 
   return (
-    <Flex data-testid="growth-pip-page" className="space-y-6" direction="col">
+    <PageShell data-testid="growth-pip-page">
       <PageHeader
         title="Growth & Coaching Plan (PIP)"
         subtitle="Active 60-Day Coaching Case · Confidential Workflow"
@@ -167,16 +171,16 @@ function PreviewGrowthPipPage() {
                 gap="2"
                 className={`rounded-xl border px-3 py-2 text-xs font-semibold ${
                   active
-                    ? 'border-[#E9292D] bg-[#E9292D] text-white'
+                    ? 'border-primary bg-primary text-white'
                     : done
                       ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                      : 'border-[#E4E4E7] bg-[#F4F5F7] text-[#71717A]'
+                      : 'border-border bg-muted text-subtle-foreground'
                 }`}
               >
                 <span
                   className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-bold ${
                     active
-                      ? 'bg-white text-[#E9292D]'
+                      ? 'bg-white text-primary'
                       : done
                         ? 'bg-emerald-600 text-white'
                         : 'bg-zinc-300 text-white'
@@ -211,15 +215,11 @@ function PreviewGrowthPipPage() {
             <CardTitle>Milestone Action Plan (60-Day Coaching Plan)</CardTitle>
             <CardDescription>Weekly progress tracked against SMART deliverables.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="gap-4">
             {MILESTONES.map((m) => (
-              <Flex
-                direction="col"
-                key={m.id}
-                className="rounded-xl border border-[#E4E4E7] bg-[#F4F5F7]/50 p-4"
-              >
+              <Flex direction="col" key={m.id} className="rounded-xl border border-border bg-muted/50 p-4">
                 <Flex direction="row" align="start" justify="between" wrap="wrap" gap="2">
-                  <Flex className="text-sm font-bold text-[#09090B]">{m.title}</Flex>
+                  <Flex className="text-sm font-bold text-foreground">{m.title}</Flex>
                   <Badge
                     tone={
                       m.status === 'Met'
@@ -232,17 +232,17 @@ function PreviewGrowthPipPage() {
                     {m.status}
                   </Badge>
                 </Flex>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#52525B]">{m.description}</p>
+                <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{m.description}</p>
                 <Flex
                   direction="row"
                   align="center"
                   justify="between"
                   wrap="wrap"
                   gap="2"
-                  className="mt-3 border-t border-[#E4E4E7] pt-2.5 text-xs text-[#71717A]"
+                  className="mt-3 border-t border-border pt-2.5 text-xs text-subtle-foreground"
                 >
                   <span>Owner: {m.owner}</span>
-                  <span className="whitespace-nowrap font-mono font-medium text-[#09090B]">
+                  <span className="whitespace-nowrap font-mono font-medium text-foreground">
                     {m.dateLabel}
                   </span>
                 </Flex>
@@ -252,29 +252,25 @@ function PreviewGrowthPipPage() {
         </Card>
 
         {/* Right: Check-In Log + Access Control */}
-        <Flex className="space-y-5 lg:col-span-4" direction="col">
+        <Flex className="gap-5 lg:col-span-4" direction="col">
           <Card className={mobileTab !== PreviewPipTab.Checkins ? 'hidden lg:block' : ''}>
             <CardHeader>
               <CardTitle>Weekly 1:1 Check-In Log</CardTitle>
               <CardDescription>Timestamped coaching observations</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="gap-3">
               {notes.map((n) => (
-                <Flex
-                  direction="col"
-                  key={n.id}
-                  className="rounded-xl border border-[#E4E4E7] bg-[#F4F5F7]/60 p-3"
-                >
+                <Flex direction="col" key={n.id} className="rounded-xl border border-border bg-muted/60 p-3">
                   <Flex
                     direction="row"
                     align="center"
                     justify="between"
-                    className="text-[11px] font-semibold text-[#52525B]"
+                    className="text-[11px] font-semibold text-muted-foreground"
                   >
                     <span>{n.author}</span>
                     <span className="font-mono">{n.date}</span>
                   </Flex>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#09090B]">{n.note}</p>
+                  <p className="mt-1.5 text-xs leading-relaxed text-foreground">{n.note}</p>
                 </Flex>
               ))}
             </CardContent>
@@ -290,8 +286,8 @@ function PreviewGrowthPipPage() {
                 <Lock className="h-4 w-4" />
               </Flex>
               <Flex direction="col">
-                <Flex className="text-xs font-bold text-[#09090B]">Privacy &amp; Access Notice</Flex>
-                <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
+                <Flex className="text-xs font-bold text-foreground">Privacy &amp; Access Notice</Flex>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                   Strictly restricted to the Employee, L1 Manager (Kavita Rao), L2 Director (Niraj Singh), and
                   Admin (Prangya Mishra). Peers and unrelated managers never see PIP flags.
                 </p>
@@ -307,13 +303,12 @@ function PreviewGrowthPipPage() {
         title="Log Coaching 1:1 Check-In"
         description="Check-ins append to the confidential coaching record."
       >
-        <Flex className="space-y-3" direction="col">
-          <textarea
+        <Flex className="gap-3" direction="col">
+          <Textarea
             rows={4}
             value={newNote}
             onChange={handlePreviewCheckInNoteChange}
             placeholder="Summarize milestone progress, blockers removed, and next sprint expectations..."
-            className="w-full rounded-xl border border-[#E4E4E7] p-3 text-sm focus:border-[#E9292D] focus:outline-none"
           />
           <Flex direction="row" justify="end" gap="2">
             <Button variant="secondary" onClick={handleClosePreviewCheckInModal}>
@@ -323,7 +318,7 @@ function PreviewGrowthPipPage() {
           </Flex>
         </Flex>
       </Modal>
-    </Flex>
+    </PageShell>
   );
 }
 
@@ -372,8 +367,8 @@ function PipMilestoneRow({
   isPending: boolean;
   handleChangeStatus: (planId: string, milestoneId: string, status: PipMilestoneStatus) => void;
 }) {
-  const handleMilestoneStatusChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    handleChangeStatus(planId, milestone.id, event.target.value as PipMilestoneStatus);
+  const handleMilestoneStatusChange = (value: string) => {
+    handleChangeStatus(planId, milestone.id, value as PipMilestoneStatus);
   };
 
   return (
@@ -383,17 +378,20 @@ function PipMilestoneRow({
         <Flex className="text-sm font-medium">{milestone.objective}</Flex>
         <Flex className="text-xs text-zinc-500">Due {formatShortDate(milestone.dueAtUtc)}</Flex>
       </Flex>
-      <select
-        aria-label={`Day ${milestone.dayNumber} status`}
+      <Select
         value={milestone.status}
+        onValueChange={handleMilestoneStatusChange}
+        aria-label={`Day ${milestone.dayNumber} status`}
         disabled={planStatus !== PipStatus.Active || isPending}
-        onChange={handleMilestoneStatusChange}
-        className="min-h-9 rounded-lg border border-zinc-200 bg-white px-2 text-xs"
-      >
-        <option value={PipMilestoneStatus.Pending}>Pending</option>
-        <option value={PipMilestoneStatus.InProgress}>In Progress</option>
-        <option value={PipMilestoneStatus.Completed}>Completed</option>
-      </select>
+        data-testid="milestone-status-change-select"
+        size="sm"
+        className="w-auto"
+        options={[
+          { value: PipMilestoneStatus.Pending, label: 'Pending' },
+          { value: PipMilestoneStatus.InProgress, label: 'In Progress' },
+          { value: PipMilestoneStatus.Completed, label: 'Completed' },
+        ]}
+      />
     </Grid>
   );
 }
@@ -490,7 +488,7 @@ function LivePipPlanCard({
           </Badge>
         </Flex>
       </CardHeader>
-      <CardContent className="space-y-5">
+      <CardContent className="gap-5">
         <Flex direction="row" className="rounded-xl bg-zinc-50 p-3 text-sm">
           <strong>Success criteria:</strong> {plan.successCriteria}
         </Flex>
@@ -501,12 +499,13 @@ function LivePipPlanCard({
               <Flex className="text-xs">{plan.employeeAcknowledgedAtUtc ? 'Acknowledged' : 'Pending'}</Flex>
               {isEmployee && !plan.employeeAcknowledgedAtUtc && (
                 <Flex direction="row" gap="2" className="mt-2">
-                  <input
+                  <Input
                     aria-label="PIP acknowledgement"
                     value={acknowledgement}
                     onChange={handleAcknowledgementInput}
                     placeholder="I acknowledge receipt"
-                    className="min-h-9 min-w-0 flex-1 rounded-lg border border-zinc-200 px-2 text-xs"
+                    className="min-w-0 flex-1"
+                    size="sm"
                   />
                   <Button
                     size="sm"
@@ -531,7 +530,7 @@ function LivePipPlanCard({
         )}
         <Flex direction="col">
           <h3 className="mb-2 text-sm font-semibold">Milestones</h3>
-          <Flex className="space-y-2" direction="col">
+          <Flex className="gap-2" direction="col">
             {plan.milestones.map((milestone) => (
               <PipMilestoneRow
                 key={milestone.id}
@@ -553,7 +552,7 @@ function LivePipPlanCard({
                 Log Check-In
               </Button>
             </Flex>
-            <Flex className="mt-2 space-y-2" direction="col">
+            <Flex className="mt-2 gap-2" direction="col">
               {plan.checkIns.map((entry) => (
                 <Flex
                   direction="col"
@@ -573,12 +572,13 @@ function LivePipPlanCard({
         )}
         {canClose && (
           <Flex direction="row" align="center" wrap="wrap" gap="2" className="border-t border-zinc-100 pt-3">
-            <input
+            <Input
               aria-label="PIP close reason"
               value={closeReason}
               onChange={handleCloseReasonInput}
               placeholder="Reason to close PIP"
-              className="min-h-9 min-w-56 flex-1 rounded-lg border border-zinc-200 px-2 text-xs"
+              className="min-w-56 flex-1"
+              size="sm"
             />
             <Button
               size="sm"
@@ -713,8 +713,8 @@ function LiveGrowthPipPage() {
     createForm.reset();
   };
 
-  const handleSelectPipEmployee = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    setSelectedEmployeeId(event.target.value);
+  const handleSelectPipEmployee = (value: string) => {
+    setSelectedEmployeeId(value);
   };
 
   const handleSubmitCreatePipForm = (values: CreatePipFormValues) => {
@@ -787,7 +787,7 @@ function LiveGrowthPipPage() {
       : (reports.find((person) => person.employeeId === employeeId)?.fullName ?? 'Employee');
 
   return (
-    <Flex data-testid="growth-pip-page" className="space-y-6" direction="col">
+    <PageShell data-testid="growth-pip-page">
       <PageHeader
         title="Growth & Coaching Plan (PIP)"
         subtitle="Confidential, cycle-scoped plans and check-ins."
@@ -805,21 +805,21 @@ function LiveGrowthPipPage() {
       />
 
       {canManagePips && (
-        <label className="block max-w-lg text-xs font-semibold text-zinc-600">
+        <Label className="flex flex-col gap-1.5 max-w-lg">
           Employee in your authorized scope
-          <select
-            aria-label="Select PIP employee"
+          <Select
             value={employeeId}
-            onChange={handleSelectPipEmployee}
-            className="mt-1 min-h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm"
-          >
-            {reports.map((person) => (
-              <option key={person.employeeId} value={person.employeeId}>
-                {person.fullName} · {person.designation}
-              </option>
-            ))}
-          </select>
-        </label>
+            onValueChange={handleSelectPipEmployee}
+            aria-label="Select PIP employee"
+            data-testid="pip-employee-select"
+            options={[
+              ...reports.map((person) => ({
+                value: person.employeeId,
+                label: `${person.fullName} · ${person.designation}`,
+              })),
+            ]}
+          />
+        </Label>
       )}
       {plansQuery.isLoading && <LoadingSkeleton className="h-48" />}
       {plansQuery.isError && <AlertBanner tone="error">Unable to load confidential PIP records.</AlertBanner>}
@@ -880,34 +880,29 @@ function LiveGrowthPipPage() {
         description="All three milestone objectives are required. The plan activates only after employee acknowledgement and HR co-sign."
       >
         <form className="space-y-3" onSubmit={createForm.handleSubmit(handleSubmitCreatePipForm)}>
-          <label className="block text-xs font-semibold">
-            PIP Goal
-            <input
-              {...createForm.register('goal')}
-              className="mt-1 min-h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm"
-            />
-            <FieldError message={createForm.formState.errors.goal?.message} />
-          </label>
-          <label className="block text-xs font-semibold">
-            Success Criteria
-            <textarea
-              {...createForm.register('successCriteria')}
-              className="mt-1 w-full rounded-lg border border-zinc-200 p-3 text-sm"
-            />
-            <FieldError message={createForm.formState.errors.successCriteria?.message} />
-          </label>
+          <FormField
+            label="PIP Goal"
+            htmlFor="create-goal-input"
+            error={createForm.formState.errors.goal?.message}
+          >
+            <Input id="create-goal-input" {...createForm.register('goal')} />
+          </FormField>
+          <FormField
+            label="Success Criteria"
+            htmlFor="create-success-criteria-input"
+            error={createForm.formState.errors.successCriteria?.message}
+          >
+            <Textarea id="create-success-criteria-input" {...createForm.register('successCriteria')} />
+          </FormField>
           {([30, 60, 90] as const).map((day) => {
             const key = `day${day}Objective` as const;
             const fieldError = createForm.formState.errors[key];
             return (
-              <label key={day} className="block text-xs font-semibold">
+              <Label key={day} className="flex flex-col gap-1.5">
                 Day {day} Objective
-                <input
-                  {...createForm.register(key)}
-                  className="mt-1 min-h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm"
-                />
+                <Input {...createForm.register(key)} />
                 <FieldError message={fieldError?.message} />
-              </label>
+              </Label>
             );
           })}
           <Flex direction="row" justify="end" gap="2">
@@ -928,11 +923,10 @@ function LiveGrowthPipPage() {
       >
         <form className="space-y-3" onSubmit={checkInForm.handleSubmit(handleSubmitCheckInForm)}>
           <Flex direction="col">
-            <textarea
+            <Textarea
               {...checkInForm.register('note')}
               rows={4}
               placeholder="Record progress, support provided, blockers, and next steps."
-              className="w-full rounded-xl border border-zinc-200 p-3 text-sm"
             />
             <FieldError message={checkInForm.formState.errors.note?.message} />
           </Flex>
@@ -946,6 +940,6 @@ function LiveGrowthPipPage() {
           </Flex>
         </form>
       </Modal>
-    </Flex>
+    </PageShell>
   );
 }

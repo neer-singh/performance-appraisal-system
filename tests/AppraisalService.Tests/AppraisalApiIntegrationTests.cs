@@ -110,12 +110,14 @@ public class RecordingPublishEndpoint : IPublishEndpoint
 
 public class AppraisalApiFactory : WebApplicationFactory<Program>
 {
+    private readonly string _inMemoryDbName = $"appraisal_test_db_{Guid.NewGuid():N}";
     public RecordingPublishEndpoint Bus { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("UseInMemoryDb", "true");
         builder.UseSetting("UseInMemoryBus", "true");
+        builder.UseSetting("InMemoryDbName", _inMemoryDbName);
         builder.UseSetting("InternalGateway:Secret", "test-secret");
         builder.ConfigureAppConfiguration((_, cfg) =>
         {
@@ -123,6 +125,7 @@ public class AppraisalApiFactory : WebApplicationFactory<Program>
             {
                 ["UseInMemoryDb"] = "true",
                 ["UseInMemoryBus"] = "true",
+                ["InMemoryDbName"] = _inMemoryDbName,
                 ["InternalGateway:Secret"] = "test-secret"
             });
         });

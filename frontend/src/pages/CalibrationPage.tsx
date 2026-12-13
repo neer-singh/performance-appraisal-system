@@ -1,3 +1,7 @@
+import { PageShell } from '@/components/ui/Shell';
+import { Input, Label } from '@/components/ui/Form';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
+import { Select } from '@/components/ui/Select';
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
@@ -29,6 +33,7 @@ import { getNineBoxPlacement, getPerformanceBand, isManagerOrAdmin } from '@/lib
 import { formatDateTime, getErrorMessage } from '@/lib/utils';
 import { AppraisalReviewStatus, BadgeTone, UserRole } from '@/types/enums';
 import type { AppraisalReviewDto } from '@/types/api';
+import { themeColor } from '@/lib/theme';
 
 enum CalibrationMobileTab {
   Distribution = 'distribution',
@@ -118,16 +123,16 @@ function PreviewMobileRosterCard({
   locked: boolean;
   onBandChange: (id: string, nextBand: number) => void;
 }) {
-  const handleSelectBandOverride = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    onBandChange(row.id, Number(event.target.value));
+  const handleSelectBandOverride = (value: string) => {
+    onBandChange(row.id, Number(value));
   };
 
   return (
-    <Flex className="space-y-3 p-4" direction="col">
+    <Flex className="gap-3 p-4" direction="col">
       <Flex direction="row" align="start" justify="between" gap="2">
         <Flex direction="col">
-          <Flex className="text-sm font-bold text-[#09090B]">{row.name}</Flex>
-          <Flex className="text-xs text-[#52525B]">{row.title}</Flex>
+          <Flex className="text-sm font-bold text-foreground">{row.name}</Flex>
+          <Flex className="text-xs text-muted-foreground">{row.title}</Flex>
         </Flex>
         <Badge
           tone={
@@ -142,20 +147,17 @@ function PreviewMobileRosterCard({
         </Badge>
       </Flex>
       <Flex direction="row" align="center" justify="between" gap="2">
-        <span className="font-mono text-xs text-[#52525B]">L1 Score: {row.l1Score.toFixed(1)}</span>
-        <select
+        <span className="font-mono text-xs text-muted-foreground">L1 Score: {row.l1Score.toFixed(1)}</span>
+        <Select
+          value={String(row.band)}
+          onValueChange={handleSelectBandOverride}
           aria-label={`Calibrated rating for ${row.name}`}
           disabled={locked}
-          value={row.band}
-          onChange={handleSelectBandOverride}
-          className="min-w-[155px] rounded-xl border border-[#E4E4E7] bg-white px-3 py-1.5 text-xs font-semibold text-[#09090B]"
-        >
-          {BAND_OPTIONS.map((b) => (
-            <option key={b.band} value={b.band}>
-              {b.label}
-            </option>
-          ))}
-        </select>
+          data-testid="band-override-select"
+          size="sm"
+          className="min-w-[155px]"
+          options={[...BAND_OPTIONS.map((b) => ({ value: String(b.band), label: b.label }))]}
+        />
       </Flex>
     </Flex>
   );
@@ -170,34 +172,33 @@ function PreviewDesktopRosterRow({
   locked: boolean;
   onBandChange: (id: string, nextBand: number) => void;
 }) {
-  const handleSelectDesktopBand = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    onBandChange(row.id, Number(event.target.value));
+  const handleSelectDesktopBand = (value: string) => {
+    onBandChange(row.id, Number(value));
   };
 
   return (
-    <tr className="hover:bg-[#F4F5F7]/50">
-      <td className="px-5 py-3.5">
-        <Flex className="font-semibold text-[#09090B]">{row.name}</Flex>
-        <Flex className="text-xs text-[#52525B]">{row.title}</Flex>
-      </td>
-      <td className="px-5 py-3.5 font-mono text-sm font-semibold tabular-nums">{row.l1Score.toFixed(1)}</td>
-      <td className="px-5 py-3.5">
-        <select
+    <TableRow className="hover:bg-muted/50">
+      <TableCell className="px-5 py-3.5">
+        <Flex className="font-semibold text-foreground">{row.name}</Flex>
+        <Flex className="text-xs text-muted-foreground">{row.title}</Flex>
+      </TableCell>
+      <TableCell className="px-5 py-3.5 font-mono text-sm font-semibold tabular-nums">
+        {row.l1Score.toFixed(1)}
+      </TableCell>
+      <TableCell className="px-5 py-3.5">
+        <Select
+          value={String(row.band)}
+          onValueChange={handleSelectDesktopBand}
           aria-label={`Calibrated rating for ${row.name}`}
           disabled={locked}
-          value={row.band}
-          onChange={handleSelectDesktopBand}
-          className="min-w-[172px] rounded-xl border border-[#E4E4E7] bg-white py-2 pl-3 pr-8 text-xs font-semibold text-[#09090B] focus:border-[#E9292D] focus:outline-none disabled:opacity-60"
-        >
-          {BAND_OPTIONS.map((b) => (
-            <option key={b.band} value={b.band}>
-              {b.label}
-            </option>
-          ))}
-        </select>
-      </td>
-      <td className="px-5 py-3.5 text-xs font-semibold text-[#52525B]">{row.nineBox}</td>
-      <td className="px-5 py-3.5 text-right">
+          data-testid="desktop-band-select"
+          size="sm"
+          className="min-w-[172px]"
+          options={[...BAND_OPTIONS.map((b) => ({ value: String(b.band), label: b.label }))]}
+        />
+      </TableCell>
+      <TableCell className="px-5 py-3.5 text-xs font-semibold text-muted-foreground">{row.nineBox}</TableCell>
+      <TableCell className="px-5 py-3.5 text-right">
         <Badge
           tone={
             row.status === 'Lock Ready'
@@ -209,8 +210,8 @@ function PreviewDesktopRosterRow({
         >
           {row.status}
         </Badge>
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -232,17 +233,17 @@ function PreviewCalibrationPage() {
   const bellOption = useMemo<EChartsOption>(
     () => ({
       tooltip: { trigger: 'axis' },
-      legend: { top: 0, right: 0, textStyle: { fontSize: 11, color: '#52525B' } },
+      legend: { top: 0, right: 0, textStyle: { fontSize: 11, color: themeColor('muted-foreground') } },
       grid: { left: 36, right: 16, top: 32, bottom: 28 },
       xAxis: {
         type: 'category',
         data: BAND_SHORT,
-        axisLabel: { fontSize: 11, color: '#52525B' },
+        axisLabel: { fontSize: 11, color: themeColor('muted-foreground') },
       },
       yAxis: {
         type: 'value',
         max: 60,
-        axisLabel: { formatter: '{value}%', fontSize: 11, color: '#71717A' },
+        axisLabel: { formatter: '{value}%', fontSize: 11, color: themeColor('subtle-foreground') },
       },
       series: [
         {
@@ -250,14 +251,14 @@ function PreviewCalibrationPage() {
           type: 'bar',
           barWidth: '34%',
           data: actualDistribution,
-          itemStyle: { color: '#E9292D', borderRadius: [6, 6, 0, 0] },
+          itemStyle: { color: themeColor('primary'), borderRadius: [6, 6, 0, 0] },
         },
         {
           name: 'Target %',
           type: 'bar',
           barWidth: '34%',
           data: TARGET_DISTRIBUTION,
-          itemStyle: { color: '#E4E4E7', borderRadius: [6, 6, 0, 0] },
+          itemStyle: { color: themeColor('border'), borderRadius: [6, 6, 0, 0] },
         },
       ],
     }),
@@ -296,7 +297,7 @@ function PreviewCalibrationPage() {
   ];
 
   return (
-    <Flex data-testid="calibration-page" className="space-y-6" direction="col">
+    <PageShell data-testid="calibration-page">
       <PageHeader
         title="Calibration & 9-Box"
         subtitle="Review calibrated performance ratings against enterprise Bell-Curve targets before lock."
@@ -330,19 +331,22 @@ function PreviewCalibrationPage() {
             <CardTitle>Rating Bell-Curve Distribution</CardTitle>
             <CardDescription>Actual team calibration vs. enterprise target guideline</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="gap-4">
             <EChartBox option={bellOption} height={240} />
             <Grid className="grid grid-cols-5 gap-2">
               {BAND_SHORT.map((lbl, idx) => (
                 <Flex
                   direction="col"
                   key={lbl}
-                  className="rounded-xl border border-[#E4E4E7] bg-[#F4F5F7] px-2 py-2 text-center"
+                  className="rounded-xl border border-border bg-muted px-2 py-2 text-center"
                 >
-                  <Flex className="text-[11px] font-bold text-[#09090B]">{lbl}</Flex>
-                  <Flex direction="row" className="mt-1 font-mono text-[10px] leading-tight text-[#52525B]">
+                  <Flex className="text-[11px] font-bold text-foreground">{lbl}</Flex>
+                  <Flex
+                    direction="row"
+                    className="mt-1 font-mono text-[10px] leading-tight text-muted-foreground"
+                  >
                     <Flex direction="row">T {TARGET_DISTRIBUTION[idx]}%</Flex>
-                    <Flex direction="row" className="font-semibold text-[#E9292D]">
+                    <Flex direction="row" className="font-semibold text-primary">
                       A {actualDistribution[idx]}%
                     </Flex>
                   </Flex>
@@ -377,20 +381,20 @@ function PreviewCalibrationPage() {
                           ? 'border-sky-200 bg-sky-50/40'
                           : cell === 'Core'
                             ? 'border-indigo-200 bg-indigo-50/40'
-                            : 'border-[#E4E4E7] bg-[#F4F5F7]/50'
+                            : 'border-border bg-muted/50'
                     }`}
                   >
-                    <Flex className="text-[10px] font-semibold text-[#52525B]">{cell}</Flex>
+                    <Flex className="text-[10px] font-semibold text-muted-foreground">{cell}</Flex>
                     <Flex direction="col" gap="1" className="mt-1.5">
                       {members.map((m) => (
                         <span
                           key={m.id}
                           className={`inline-block rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-white ${
                             cell === 'Star'
-                              ? 'bg-[#E9292D]'
+                              ? 'bg-primary'
                               : cell === 'High Impact'
                                 ? 'bg-sky-700'
-                                : 'bg-[#4338CA]'
+                                : 'bg-secondary'
                           }`}
                         >
                           {m.name}
@@ -422,7 +426,7 @@ function PreviewCalibrationPage() {
         </CardHeader>
 
         {/* Mobile Stacked Cards */}
-        <Flex direction="col" className="divide-y divide-[#F4F4F5] md:hidden">
+        <Flex direction="col" className="divide-y divide-divider md:hidden">
           {roster.map((r) => (
             <PreviewMobileRosterCard key={r.id} row={r} locked={locked} onBandChange={handleBandChange} />
           ))}
@@ -430,25 +434,25 @@ function PreviewCalibrationPage() {
 
         {/* Desktop Table */}
         <Flex className="hidden overflow-x-auto md:block">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[#F4F5F7] font-mono text-[11px] font-semibold text-[#52525B] uppercase">
-              <tr>
-                <th className="px-5 py-3">Employee</th>
-                <th className="px-5 py-3">L1 Score</th>
-                <th className="px-5 py-3">Calibrated Rating</th>
-                <th className="px-5 py-3">9-Box</th>
-                <th className="px-5 py-3 text-right">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F4F4F5]">
+          <Table className="w-full text-left text-sm">
+            <TableHeader className="bg-muted font-mono text-[11px] font-semibold text-muted-foreground uppercase">
+              <TableRow>
+                <TableHead className="px-5 py-3">Employee</TableHead>
+                <TableHead className="px-5 py-3">L1 Score</TableHead>
+                <TableHead className="px-5 py-3">Calibrated Rating</TableHead>
+                <TableHead className="px-5 py-3">9-Box</TableHead>
+                <TableHead className="px-5 py-3 text-right">Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="divide-y divide-divider">
               {roster.map((r) => (
                 <PreviewDesktopRosterRow key={r.id} row={r} locked={locked} onBandChange={handleBandChange} />
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </Flex>
       </Card>
-    </Flex>
+    </PageShell>
   );
 }
 
@@ -495,12 +499,12 @@ function LiveCalibrationRosterRow({
   onOpenAudit: (target: { employeeId: string; name: string }) => void;
   onFinalizeReview: (employeeId: string) => void;
 }) {
-  const handleSelectPerformanceLevel = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    onPerformanceChange(person.id, Number(event.target.value));
+  const handleSelectPerformanceLevel = (value: string) => {
+    onPerformanceChange(person.id, Number(value));
   };
 
-  const handleSelectPotentialLevel = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    onPotentialChange(person.id, Number(event.target.value));
+  const handleSelectPotentialLevel = (value: string) => {
+    onPotentialChange(person.id, Number(value));
   };
 
   const handleOverrideReasonChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -533,34 +537,40 @@ function LiveCalibrationRosterRow({
         </Flex>
       </Flex>
       <Badge tone={BadgeTone.Slate}>Composite {person.l1Score ? person.l1Score.toFixed(2) : '—'}</Badge>
-      <select
+      <Select
+        value={String(performance)}
+        onValueChange={handleSelectPerformanceLevel}
         aria-label={`Performance for ${person.name}`}
-        value={performance}
         disabled={!sessionId || isAdjustmentPending}
-        onChange={handleSelectPerformanceLevel}
-        className="min-h-9 rounded-lg border border-zinc-200 bg-white px-2 text-xs"
-      >
-        <option value={1}>Performance 1 · Low</option>
-        <option value={2}>Performance 2 · Medium</option>
-        <option value={3}>Performance 3 · High</option>
-      </select>
-      <select
+        data-testid="performance-level-select"
+        size="sm"
+        className="w-auto"
+        options={[
+          { value: '1', label: 'Performance 1 · Low' },
+          { value: '2', label: 'Performance 2 · Medium' },
+          { value: '3', label: 'Performance 3 · High' },
+        ]}
+      />
+      <Select
+        value={String(potential)}
+        onValueChange={handleSelectPotentialLevel}
         aria-label={`Potential for ${person.name}`}
-        value={potential}
         disabled={!sessionId || isAdjustmentPending}
-        onChange={handleSelectPotentialLevel}
-        className="min-h-9 rounded-lg border border-zinc-200 bg-white px-2 text-xs"
-      >
-        <option value={1}>Potential 1 · Low</option>
-        <option value={2}>Potential 2 · Medium</option>
-        <option value={3}>Potential 3 · High</option>
-      </select>
-      <input
+        data-testid="potential-level-select"
+        size="sm"
+        className="w-auto"
+        options={[
+          { value: '1', label: 'Potential 1 · Low' },
+          { value: '2', label: 'Potential 2 · Medium' },
+          { value: '3', label: 'Potential 3 · High' },
+        ]}
+      />
+      <Input
         aria-label={`Calibration reason for ${person.name}`}
         value={reason}
         onChange={handleOverrideReasonChange}
         placeholder="Reason for override *"
-        className="min-h-9 rounded-lg border border-zinc-200 px-2 text-xs"
+        size="sm"
       />
       <Flex align="center" wrap="wrap" gap="2">
         <Button
@@ -679,9 +689,9 @@ function LiveCalibrationPage() {
     setNewSessionOpen(false);
   };
 
-  const handleSelectCalibrationSession = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    setSelectedSessionByCycle((prev) => ({ ...prev, [cycleId]: event.target.value }));
-    localStorage.setItem(storageKey, event.target.value);
+  const handleSelectCalibrationSession = (value: string) => {
+    setSelectedSessionByCycle((prev) => ({ ...prev, [cycleId]: value }));
+    localStorage.setItem(storageKey, value);
   };
 
   const handleUpdatePerformanceLevel = (employeeId: string, value: number) => {
@@ -785,13 +795,18 @@ function LiveCalibrationPage() {
     xAxis: { type: 'category', data: BAND_SHORT },
     yAxis: { type: 'value', max: 100, axisLabel: { formatter: '{value}%' } },
     series: [
-      { name: 'Actual %', type: 'bar', data: distributions, itemStyle: { color: '#E9292D' } },
-      { name: 'Target %', type: 'bar', data: TARGET_DISTRIBUTION, itemStyle: { color: '#D4D4D8' } },
+      { name: 'Actual %', type: 'bar', data: distributions, itemStyle: { color: themeColor('primary') } },
+      {
+        name: 'Target %',
+        type: 'bar',
+        data: TARGET_DISTRIBUTION,
+        itemStyle: { color: themeColor('border-strong') },
+      },
     ],
   };
 
   return (
-    <Flex data-testid="calibration-page" className="space-y-6" direction="col">
+    <PageShell data-testid="calibration-page">
       <PageHeader
         title="Calibration & 9-Box"
         subtitle="Cycle-scoped adjustments are audited with required reasons."
@@ -811,21 +826,21 @@ function LiveCalibrationPage() {
         </AlertBanner>
       )}
       {!!sessionsQuery.data?.length && (
-        <label className="block max-w-lg text-xs font-semibold text-zinc-600">
+        <Label className="flex flex-col gap-1.5 max-w-lg">
           Calibration session
-          <select
-            aria-label="Calibration session"
+          <Select
             value={sessionId}
-            onChange={handleSelectCalibrationSession}
-            className="mt-1 min-h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm"
-          >
-            {sessionsQuery.data.map((session) => (
-              <option key={session.id} value={session.id}>
-                {session.name} · {new Date(session.createdAtUtc).toLocaleDateString()}
-              </option>
-            ))}
-          </select>
-        </label>
+            onValueChange={handleSelectCalibrationSession}
+            aria-label="Calibration session"
+            data-testid="calibration-session-select"
+            options={[
+              ...sessionsQuery.data.map((session) => ({
+                value: session.id,
+                label: `${session.name} · ${new Date(session.createdAtUtc).toLocaleDateString()}`,
+              })),
+            ]}
+          />
+        </Label>
       )}
       {!sessionId && !sessionsQuery.isLoading && !sessionsQuery.isError && (
         <AlertBanner tone="warning">
@@ -877,7 +892,7 @@ function LiveCalibrationPage() {
                     className="min-h-24 rounded-xl border border-zinc-200 bg-zinc-50 p-2 text-xs"
                   >
                     <Flex className="font-semibold">{cell}</Flex>
-                    <Flex className="mt-2 space-y-1" direction="col">
+                    <Flex className="mt-2 gap-1" direction="col">
                       {members.map((member) => (
                         <Flex key={member.id}>{member.name}</Flex>
                       ))}
@@ -897,7 +912,7 @@ function LiveCalibrationPage() {
             Use a 1–3 scale for performance and potential. Every override requires a reason.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="gap-3">
           {roster.map((person) => (
             <LiveCalibrationRosterRow
               key={person.id}
@@ -931,15 +946,11 @@ function LiveCalibrationPage() {
         description="Start a new committee calibration session for the active cycle."
       >
         <form className="space-y-3" onSubmit={handleCreateSessionSubmit}>
-          <label className="block text-xs font-semibold">
+          <Label className="flex flex-col gap-1.5">
             Session Name *
-            <input
-              {...registerSession('name')}
-              placeholder="e.g., Engineering Q4 Calibration"
-              className="mt-1 min-h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm"
-            />
+            <Input {...registerSession('name')} placeholder="e.g., Engineering Q4 Calibration" />
             <FieldError message={sessionErrors.name?.message} />
-          </label>
+          </Label>
           <Flex direction="row" justify="end" gap="2">
             <Button type="button" variant="secondary" onClick={handleCloseCreateSessionModal}>
               Cancel
@@ -957,7 +968,7 @@ function LiveCalibrationPage() {
         title={`Calibration Audit — ${auditTarget?.name ?? ''}`}
         description="Immutable append-only log of 9-box placement changes and justifications."
       >
-        <Flex className="max-h-80 space-y-2 overflow-y-auto" direction="col">
+        <Flex className="max-h-80 gap-2 overflow-y-auto" direction="col">
           {auditQuery.isLoading && <LoadingSkeleton className="h-16 rounded-lg bg-zinc-100" />}
           {auditQuery.data?.map((entry, idx) => (
             <Flex
@@ -977,6 +988,6 @@ function LiveCalibrationPage() {
           )}
         </Flex>
       </Modal>
-    </Flex>
+    </PageShell>
   );
 }

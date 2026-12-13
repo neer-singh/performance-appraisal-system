@@ -5,7 +5,7 @@
 ## Architecture Overview
 
 - **Frontend (`frontend/`)**: React + TypeScript + Vite + Tailwind CSS + React Hook Form + Zod + TanStack Query + TanStack Table + Apache ECharts. Calls `ApiGateway` only (`/api/*`).
-- **API Gateway (`gateway/ApiGateway/`)**: `.NET 10` YARP Reverse Proxy, Keycloak-ready OIDC JWT auth + strictly dev-only persona switcher (`DevAuth:Enabled`), header sanitization, rate limiting, CORS.
+- **API Gateway (`gateway/ApiGateway/`)**: `.NET 10` YARP reverse proxy, Cloudflare Access JWT validation with active-employee identity mapping, strictly development-only persona switching, header sanitization, rate limiting, CORS.
 - **OrgService (`services/OrgService/`)**: `.NET 10` + PostgreSQL 16 (`org_db`) — Departments, Employees, Appraisal Cycles, frozen `CycleEmployeeSnapshots`, and internal reporting-tree verification (`/internal/reporting/*`).
 - **AppraisalService (`services/AppraisalService/`)**: `.NET 10` + PostgreSQL 16 (`appraisal_db`) + FluentValidation + MassTransit/RabbitMQ — KRAs, KPIs, `100.00%` weightage guard, `Draft -> Submitted -> ChangesRequested -> Approved -> Locked` state machine, HR unlock with mandatory audit reason, append-only `audit_logs`.
 - **NotificationService (`services/NotificationService/`)**: `.NET 10` Worker consuming `GoalSubmittedEvent`, `GoalReviewedEvent`, `GoalUnlockedEvent` from RabbitMQ and sending HTML emails via MailKit to Mailpit (dev) / SMTP (prod).
@@ -36,6 +36,17 @@
    - **RabbitMQ Management:** `http://localhost:15672` (`guest` / `guest`)
 
 Edit `.env` to change runtime settings such as appraisal scoring weights and the compensation increment cap. Recreate containers to apply changes without rebuilding images: `docker compose -f infra/docker-compose.yml up -d`. The example values and `HardcodedSwitcher` authentication mode are for local development only; disable demo seeding and replace all development credentials and the internal gateway secret before deploying elsewhere.
+
+## Protected Public Demo Deployment
+
+The public profile routes traffic through Cloudflare Tunnel to the frontend; application, database, and broker ports bind to loopback only. It uses a separate Compose project, container prefix, and database volume from local development. Cloudflare Access must protect the whole application hostname. The gateway validates the Access JWT signature, issuer, audience, and lifetime, then maps the verified email to one active employee. Unknown or inactive users are denied. The development persona switcher and `X-Dev-User-Id` header are not used in production.
+
+1. Create a remotely managed Cloudflare Tunnel and configure its public hostname to route to `http://frontend:8080`. Create a Cloudflare Access self-hosted application for that hostname and an allow policy limited to approved email addresses; email one-time PIN can be used if no external identity provider is available.
+2. Copy `infra\.env.public.example` to `.env.public` in the repository root. Set the tunnel token, team issuer, Access application's audience tag, database/broker credentials, URL-safe random passwords, a random `INTERNAL_GATEWAY_SECRET` (at least 32 characters), and `DEMO_SEED_ADMIN_EMAIL` to an email explicitly allowed by the Access policy. Do not commit `.env.public`.
+3. Start the demo manually from the repository root with `docker compose --env-file .env.public --profile public -f infra\docker-compose.yml -f infra\docker-compose.public.yml up -d --build`. The public override forces Production mode and Cloudflare Access authentication. The demo seed assigns the configured admin email to the seeded administrator. Keep the Access allow policy restricted; all records are synthetic demo data.
+4. For automatic deploys, install a Windows x64 GitHub self-hosted runner on the always-on host, label it `self-hosted`, `windows`, `x64`, and ensure the runner account can use Docker Compose. Create a GitHub Environment named `production` and set the matching secrets listed in `.github/workflows/ci.yml`. The deploy job runs only on `main` after .NET line/branch/method, Python statement/branch/function, frontend statement/branch/function/line, security, and Compose checks pass. Require those checks in branch protection before merging to `main`. CI uses open-source Coverlet, pytest-cov/coverage.py, and Jest and uploads downloadable Cobertura, Python HTML/JSON, and Jest HTML reports as 30-day workflow artifacts.
+
+The pipeline is configured but has not deployed this application: a Cloudflare tunnel, Access application, production secrets, and the self-hosted runner must be created by the account owner. The sample SMTP host is Mailpit for demo capture, not an outbound email provider; configure an SMTP relay if real email delivery is needed.
 
 ## Local Verification Commands
 

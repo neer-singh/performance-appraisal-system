@@ -1,7 +1,8 @@
-import React, { useEffect } from 'react';
+import React from 'react';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { Flex } from '@/components/ui/Layout';
-import { Button } from '@/components/ui/Button';
 
 interface ModalProps {
   open: boolean;
@@ -12,6 +13,10 @@ interface ModalProps {
   maxWidthClass?: string;
 }
 
+/**
+ * Centered dialog (shadcn Dialog on Radix): focus is trapped inside, returned to the opener on close,
+ * page scroll is locked, and Escape / overlay click close it.
+ */
 export function Modal({
   open,
   onClose,
@@ -20,53 +25,50 @@ export function Modal({
   children,
   maxWidthClass = 'max-w-lg',
 }: ModalProps) {
-  useEffect(() => {
-    if (!open) return;
-    const handleModalEscapeKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleModalEscapeKeyDown);
-    return () => window.removeEventListener('keydown', handleModalEscapeKeyDown);
-  }, [open, onClose]);
-
-  const handleCloseModal = () => {
-    onClose();
+  const handleModalOpenChange = (next: boolean) => {
+    if (!next) onClose();
   };
 
-  if (!open) return null;
-
   return (
-    <Flex
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="modal-title"
-    >
-      <Flex
-        direction="col"
-        className={`w-full ${maxWidthClass} rounded-xl border border-slate-200 bg-white shadow-xl`}
-      >
-        <Flex direction="row" align="start" justify="between" className="border-b border-slate-200 px-6 py-4">
-          <Flex direction="col">
-            <h2 id="modal-title" className="text-base font-semibold text-slate-900">
-              {title}
-            </h2>
-            {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
-          </Flex>
-          <Button
-            type="button"
-            onClick={handleCloseModal}
-            aria-label="Close modal"
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-            variant="ghost"
+    <DialogPrimitive.Root open={open} onOpenChange={handleModalOpenChange}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-overlay/40 backdrop-blur-[1px]" />
+        <DialogPrimitive.Content
+          className={cn(
+            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-border bg-card shadow-xl focus:outline-none',
+            maxWidthClass,
+          )}
+          {...(description ? {} : { 'aria-describedby': undefined })}
+        >
+          <Flex
+            direction="row"
+            align="start"
+            justify="between"
+            gap="3"
+            className="border-b border-border px-6 py-4"
           >
-            <X className="h-5 w-5" />
-          </Button>
-        </Flex>
-        <Flex direction="col" className="px-6 py-5">
-          {children}
-        </Flex>
-      </Flex>
-    </Flex>
+            <Flex direction="col" gap="1">
+              <DialogPrimitive.Title className="font-display text-base font-semibold text-foreground">
+                {title}
+              </DialogPrimitive.Title>
+              {description && (
+                <DialogPrimitive.Description className="text-sm text-muted-foreground">
+                  {description}
+                </DialogPrimitive.Description>
+              )}
+            </Flex>
+            <DialogPrimitive.Close
+              aria-label="Close modal"
+              className="rounded-lg p-1 text-subtle-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
+            >
+              <X className="h-5 w-5" />
+            </DialogPrimitive.Close>
+          </Flex>
+          <Flex direction="col" className="overflow-y-auto px-6 py-5">
+            {children}
+          </Flex>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }

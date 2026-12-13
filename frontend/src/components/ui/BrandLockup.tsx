@@ -7,8 +7,8 @@ import { Flex } from '@/components/ui/Layout';
 export function BrandTriangleMark({ className = 'h-4 w-4' }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
-      <polygon points="16,4 28,26 16,20" fill="#E9292D" />
-      <polygon points="16,4 16,20 4,26" fill="#242021" />
+      <polygon points="16,4 28,26 16,20" className="fill-primary" />
+      <polygon points="16,4 16,20 4,26" className="fill-sidebar-deep" />
     </svg>
   );
 }
@@ -21,10 +21,10 @@ export function DesktopBrandPill() {
     >
       <BrandTriangleMark className="h-5 w-5 shrink-0" />
       <Flex direction="col" className="min-w-0">
-        <Flex className="font-display text-sm font-bold tracking-tight text-[#E9292D] leading-none">
+        <Flex className="font-display text-sm font-bold tracking-tight text-primary leading-none">
           AndorTech
         </Flex>
-        <Flex className="mt-1 font-mono text-[9px] font-semibold tracking-[0.16em] text-[#52525B] uppercase leading-none">
+        <Flex className="mt-1 font-mono text-[9px] font-semibold tracking-[0.16em] text-muted-foreground uppercase leading-none">
           PEOPLEPULSE
         </Flex>
       </Flex>

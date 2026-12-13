@@ -27,13 +27,13 @@ function NotificationItemCard({
       onClick={handleSelectNotificationItem}
       className={`w-full cursor-pointer rounded-xl border p-3.5 text-left transition-colors ${
         item.isRead
-          ? 'border-[#E4E4E7] bg-white text-[#52525B]'
-          : 'border-red-200 bg-red-50/40 text-[#09090B]'
+          ? 'border-border bg-white text-muted-foreground'
+          : 'border-red-200 bg-red-50/40 text-foreground'
       }`}
       variant="ghost"
     >
       <Flex direction="row" align="start" justify="between" gap="2">
-        <span className="font-mono text-[10px] font-semibold text-[#E9292D] uppercase">{item.eventType}</span>
+        <span className="font-mono text-[10px] font-semibold text-primary uppercase">{item.eventType}</span>
         <span className="text-[10px] text-zinc-400">
           {new Date(item.createdAtUtc).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
         </span>
@@ -67,10 +67,12 @@ export function NotificationCenter() {
     }
 
     let disposed = false;
+    const developmentIdentity = process.env.NODE_ENV !== 'production';
+    const hubUrl = developmentIdentity
+      ? `/api/notifications/hub?devUserId=${encodeURIComponent(selectedUserId)}`
+      : '/api/notifications/hub';
     const connection = new HubConnectionBuilder()
-      .withUrl(`/api/notifications/hub?devUserId=${encodeURIComponent(selectedUserId)}`, {
-        headers: { 'X-Dev-User-Id': selectedUserId },
-      })
+      .withUrl(hubUrl, developmentIdentity ? { headers: { 'X-Dev-User-Id': selectedUserId } } : {})
       .withAutomaticReconnect()
       .configureLogging(LogLevel.Warning)
       .build();
@@ -166,10 +168,10 @@ export function NotificationCenter() {
         type="button"
         onClick={handleOpenNotificationDrawer}
         aria-label={`Notifications (${unreadCount} unread)`}
-        className="relative inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#E4E4E7] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#09090B] hover:bg-[#F4F5F7]"
+        className="relative inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-border bg-white px-2.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
         variant="ghost"
       >
-        <Bell className="h-4 w-4 text-[#52525B]" />
+        <Bell className="h-4 w-4 text-muted-foreground" />
         <span
           title={
             effectiveConnected
@@ -179,7 +181,7 @@ export function NotificationCenter() {
           className={`h-2 w-2 rounded-full ${effectiveConnected ? 'bg-emerald-500' : 'bg-zinc-300'}`}
         />
         {unreadCount > 0 && (
-          <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-[#E9292D] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+          <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-primary px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
             {unreadCount}
           </span>
         )}
@@ -189,9 +191,9 @@ export function NotificationCenter() {
         <Flex
           direction="row"
           role="status"
-          className="fixed right-4 bottom-4 z-50 flex max-w-sm items-start gap-3 rounded-2xl border border-zinc-800 bg-[#18181B] p-4 text-white shadow-2xl"
+          className="fixed right-4 bottom-4 z-50 flex max-w-sm items-start gap-3 rounded-2xl border border-zinc-800 bg-sidebar p-4 text-white shadow-2xl"
         >
-          <Bell className="mt-0.5 h-4 w-4 shrink-0 text-[#E9292D]" />
+          <Bell className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
           <Flex direction="col" className="min-w-0 flex-1">
             <Flex className="text-xs font-bold">{toast.headline}</Flex>
             <p className="mt-0.5 text-xs text-zinc-300">{toast.body}</p>
@@ -214,14 +216,14 @@ export function NotificationCenter() {
         title={`Live Notifications (${unreadCount} unread)`}
         subtitle={connected ? 'Real-time SignalR push active' : 'Inbox synced with NotificationService'}
       >
-        <Flex className="space-y-3" direction="col">
+        <Flex className="gap-3" direction="col">
           {unreadCount > 0 && (
             <Flex justify="end">
               <Button
                 type="button"
                 disabled={markAllMutation.isPending}
                 onClick={handleMarkAllNotificationsRead}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E4E7] px-3 py-1.5 text-xs font-semibold text-[#09090B] hover:bg-[#F4F5F7]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
                 variant="ghost"
               >
                 <CheckCheck className="h-3.5 w-3.5 text-emerald-600" />
@@ -231,7 +233,7 @@ export function NotificationCenter() {
           )}
 
           {items.length === 0 && (
-            <Flex className="rounded-xl border border-[#E4E4E7] bg-[#F4F5F7] p-4 text-xs text-[#52525B]">
+            <Flex className="rounded-xl border border-border bg-muted p-4 text-xs text-muted-foreground">
               No notifications yet for this user. Workflow actions appear here instantaneously via SignalR.
             </Flex>
           )}

@@ -21,7 +21,7 @@
 ### Phase 1: Foundation + Feature 1 (Goal Setting — KRA/KPI)
 1. **API Gateway (`gateway/ApiGateway`)**:
    - YARP reverse proxy routing `/api/org/*`, `/api/appraisals/*`, `/api/analytics/*`
-   - JWT Bearer OIDC validation (Keycloak-ready) + strictly dev-only mock auth toggle (`DevAuth:Enabled`)
+   - `AuthMode`: `CloudflareAccess` in production (Access JWT signature/issuer/audience/lifetime validated, email mapped to one active employee; ADR-017), `HardcodedSwitcher` persona switcher in Development only (ADR-009)
    - Injects `X-User-Id`, `X-User-Roles`, `X-Internal-Gateway-Secret` downstream; strips client-spoofed identity headers
    - Fixed-window rate limiting, CORS policy, structured correlation IDs
 2. **OrgService (`services/OrgService`, `org_db`)**:
@@ -76,15 +76,15 @@
 | `GET /api/org/dev-users` | `OrgService` | Dev mode only | List seeded personas for QA switcher |
 | `GET /api/org/cycles` / `POST /api/org/cycles` | `OrgService` | All / `HR` | List or create appraisal cycles |
 | `POST /api/org/cycles/{id}/activate` | `OrgService` | `HR` | Activate cycle & freeze employee snapshots |
-| `GET /api/org/team` | `OrgService` | `L1Manager`, `L2Manager`, `HR` | Direct/subtree reports for active cycle |
+| `GET /api/org/team` | `OrgService` | `Manager`, `Admin` | Direct/subtree reports for active cycle |
 | `GET /api/appraisals/cycles/{cycleId}/goals/me` | `AppraisalService` | `Employee`+ | Fetch own KRAs, KPIs, status, reviews |
 | `PUT /api/appraisals/cycles/{cycleId}/goals/me` | `AppraisalService` | `Employee`+ | Save draft KRAs/KPIs (`Draft` or `ChangesRequested`) |
 | `POST /api/appraisals/cycles/{cycleId}/goals/me/submit` | `AppraisalService` | `Employee`+ | Validate 100.00% weightage & transition to `Submitted` |
-| `GET /api/appraisals/cycles/{cycleId}/goals/team` | `AppraisalService` | `L1Manager`, `L2Manager`, `HR` | Team goal status list |
+| `GET /api/appraisals/cycles/{cycleId}/goals/team` | `AppraisalService` | `Manager`, `Admin` | Team goal status list |
 | `GET /api/appraisals/cycles/{cycleId}/goals/employee/{empId}` | `AppraisalService` | Owner, L1/L2 (verified), `HR` | View specific employee goal sheet & timeline |
-| `POST /api/appraisals/cycles/{cycleId}/goals/employee/{empId}/review` | `AppraisalService` | `L1Manager`, `L2Manager` | `Approve` or `RequestChanges` (comment required) |
+| `POST /api/appraisals/cycles/{cycleId}/goals/employee/{empId}/review` | `AppraisalService` | `Manager` (verified L1/L2) | `Approve` or `RequestChanges` (comment required) |
 | `POST /api/appraisals/cycles/{cycleId}/goals/employee/{empId}/unlock` | `AppraisalService` | `HR` | Unlock `Approved`/`Locked` goals with audit reason |
-| `GET /api/analytics/goals-summary?cycleId={id}` | `AnalyticsService` | `HR`, `L1Manager`, `L2Manager` | Funnel counts + department progress (scoped by role) |
+| `GET /api/analytics/goals-summary?cycleId={id}` | `AnalyticsService` | `Admin`, `Manager` | Funnel counts + department progress (scoped by role) |
 
 ---
 
@@ -92,11 +92,13 @@
 - **Unit Tests (.NET xUnit + FluentAssertions):** Weightage sum precision (`100.00%`), invalid state transitions, RBAC/IDOR checks, FluentValidation rules.
 - **Integration Tests (.NET WebApplicationFactory):** End-to-end API pipeline with isolated DB & mocked event bus verifying 403 on IDOR, 400 on !=100% submit, audit log insertion, and event publishing.
 - **Python Tests (`pytest` + FastAPI `TestClient`):** Gateway secret enforcement (401/403 without secret), role enforcement, Polars funnel & department aggregation math.
-- **Frontend Tests (`Vitest` + React Testing Library):** 100% weightage submit button lock/unlock, Zod validation messages, KRA/KPI add/remove, L1 review modal comment enforcement.
+- **Frontend Tests (Jest + React Testing Library, 85% statement/branch/function/line gates):** 100% weightage submit button lock/unlock, Zod validation messages, KRA/KPI add/remove, L1 review modal comment enforcement.
 - **CI Security Gates:** Gitleaks (secret scan), Semgrep OSS (SAST), Trivy (FS/image vulnerability scan).
 
 ## 5. Current Implementation & Verification Notes
-- Frontend typecheck and all 7 Vitest tests pass; production build succeeds. ECharts remains a large (~1 MB) lazy-loaded chunk.
-- The full .NET solution builds with zero warnings/errors. Test execution is blocked on this Windows host by its Application Control policy (`0x800711C7`).
-- Analytics Python source/tests compile, but pytest execution is blocked when the same host policy prevents loading psycopg's binary extension. No Docker/container tests were run.
-- Live Confluence and Stitch publishing require external write integrations that are not available in this CLI session.
+- Roles follow ADR-009 (`Admin`, `Manager`, `Employee`); older `HR`/`L1Manager`/`L2Manager` names in this plan were mapped accordingly.
+- Frontend: ESLint, Prettier, typecheck, production build pass; 66 Jest tests pass with coverage above the 85% gates. UI uses the `components/ui` shadcn-pattern layer with Radix primitives and CSS-variable theme tokens (ADR-016).
+- Backend: the .NET solution builds with zero warnings. Local test execution is blocked by Windows Application Control (`0x800711C7`), so tests are run in the `mcr.microsoft.com/dotnet/sdk:10.0` container: 84 tests pass (Gateway 20, Notification 13, Org 16, Appraisal 35). Hosted CI is the gate of record.
+- Analytics: 23 pytest tests pass with 100% statement/branch/function coverage.
+- Known gap: domain events are published directly to RabbitMQ after `SaveChanges`; the transactional outbox described in Phase 1 is not yet implemented.
+- Public deployment (Cloudflare Tunnel + Access, self-hosted runner) is configured in CI/Compose but not yet live.

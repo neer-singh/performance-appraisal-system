@@ -1,0 +1,22 @@
+services:
+  org-service:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      DevAuth__Enabled: "false"
+
+  appraisal-service:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+
+  notification-service:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+
+  analytics-service:
+    environment:
+      APP_ENV: Production
+
+  api-gateway:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      AuthMode: CloudflareAccess

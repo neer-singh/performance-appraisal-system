@@ -2,7 +2,46 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Design tokens (shadcn/ui convention). Values are RGB channels so Tailwind opacity
+ * modifiers work, e.g. `bg-primary/10`. Change the theme here, never in components.
+ */
 @layer base {
+  :root {
+    --background: 244 245 247; /* page canvas #F4F5F7 */
+    --foreground: 9 9 11; /* primary text #09090B */
+    --card: 255 255 255;
+    --card-foreground: 9 9 11;
+    --popover: 255 255 255;
+    --popover-foreground: 9 9 11;
+    --primary: 233 41 45; /* AndorTech crimson #E9292D */
+    --primary-hover: 220 38 38; /* #DC2626 */
+    --primary-strong: 185 28 28; /* #B91C1C */
+    --primary-foreground: 255 255 255;
+    --secondary: 67 56 202; /* cobalt #4338CA */
+    --secondary-hover: 55 48 163; /* #3730A3 */
+    --secondary-foreground: 255 255 255;
+    --muted: 244 245 247; /* #F4F5F7 */
+    --muted-foreground: 82 82 91; /* #52525B */
+    --subtle-foreground: 113 113 122; /* #71717A */
+    --placeholder: 161 161 170; /* #A1A1AA */
+    --accent: 236 238 242; /* well / hover #ECEEF2 */
+    --accent-foreground: 9 9 11;
+    --border: 228 228 231; /* #E4E4E7 */
+    --border-strong: 212 212 216; /* #D4D4D8 */
+    --divider: 244 244 245; /* #F4F4F5 */
+    --row-hover: 250 250 250; /* #FAFAFA */
+    --input: 228 228 231;
+    --ring: 233 41 45;
+    --sidebar: 24 24 27; /* obsidian rail #18181B */
+    --sidebar-hover: 39 39 42; /* #27272A */
+    --sidebar-deep: 36 32 33; /* #242021 */
+    --overlay: 9 9 11;
+    --chart-info: 37 99 235; /* #2563EB */
+    --chart-warning: 217 119 6; /* #D97706 */
+    --chart-success: 16 185 129; /* #10B981 */
+  }
+
   body {
     font-family:
       Inter,
@@ -12,8 +51,8 @@
       'Segoe UI',
       Roboto,
       sans-serif;
-    background-color: #f4f5f7;
-    color: #09090b;
+    background-color: rgb(var(--background));
+    color: rgb(var(--foreground));
   }
 
   h1,

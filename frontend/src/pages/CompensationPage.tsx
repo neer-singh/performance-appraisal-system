@@ -1,3 +1,6 @@
+import { PageShell } from '@/components/ui/Shell';
+import { Checkbox, Input, Label } from '@/components/ui/Form';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Shield } from 'lucide-react';
@@ -91,20 +94,19 @@ function PreviewMobileCompCard({
   };
 
   return (
-    <Flex className="space-y-3 p-4" direction="col">
+    <Flex className="gap-3 p-4" direction="col">
       <Flex direction="row" align="start" justify="between" gap="2">
         <Flex direction="row" align="start" gap="2.5">
-          <input
-            type="checkbox"
+          <Checkbox
             aria-label={`Select ${row.name}`}
             disabled={row.status === 'Admin Approved'}
             checked={selected}
             onChange={handleToggleCompRowCheckbox}
-            className="mt-1 h-4 w-4 accent-[#E9292D]"
+            className="h-4 w-4 accent-primary"
           />
           <Flex direction="col">
-            <Flex className="text-sm font-bold text-[#09090B]">{row.name}</Flex>
-            <Flex className="text-xs text-[#52525B]">{row.title}</Flex>
+            <Flex className="text-sm font-bold text-foreground">{row.name}</Flex>
+            <Flex className="text-xs text-muted-foreground">{row.title}</Flex>
           </Flex>
         </Flex>
         <Badge tone={row.status === 'Admin Approved' ? BadgeTone.Emerald : BadgeTone.Cobalt}>
@@ -112,14 +114,14 @@ function PreviewMobileCompCard({
         </Badge>
       </Flex>
       <Flex align="center" justify="between" wrap="wrap" gap="2" className="text-xs">
-        <span className="font-mono text-[#52525B]">
+        <span className="font-mono text-muted-foreground">
           Rating: {row.rating.toFixed(1)} · Guide: {row.guide}
         </span>
         {row.promotion && <Badge tone={BadgeTone.Emerald}>Promo → {row.promotion}</Badge>}
       </Flex>
       <Flex direction="row" align="center" justify="between" gap="2">
-        <span className="text-xs text-[#52525B]">{row.rationale}</span>
-        <span className="font-mono text-sm font-bold text-[#09090B]">{row.incrementPct.toFixed(1)}%</span>
+        <span className="text-xs text-muted-foreground">{row.rationale}</span>
+        <span className="font-mono text-sm font-bold text-foreground">{row.incrementPct.toFixed(1)}%</span>
       </Flex>
     </Flex>
   );
@@ -145,25 +147,26 @@ function PreviewDesktopCompRow({
   };
 
   return (
-    <tr className="hover:bg-[#F4F5F7]/50">
-      <td className="px-4 py-3.5">
-        <input
-          type="checkbox"
+    <TableRow className="hover:bg-muted/50">
+      <TableCell className="px-4 py-3.5">
+        <Checkbox
           aria-label={`Select ${row.name}`}
           disabled={row.status === 'Admin Approved'}
           checked={selected}
           onChange={handleToggleCompSelection}
-          className="h-4 w-4 accent-[#E9292D]"
+          className="h-4 w-4 accent-primary"
         />
-      </td>
-      <td className="px-4 py-3.5">
-        <Flex className="font-semibold text-[#09090B]">{row.name}</Flex>
-        <Flex className="text-xs text-[#52525B]">{row.title}</Flex>
-      </td>
-      <td className="px-4 py-3.5 font-mono font-semibold tabular-nums">{row.rating.toFixed(1)}</td>
-      <td className="px-4 py-3.5 font-mono text-xs text-[#52525B]">{row.guide}</td>
-      <td className="px-4 py-3.5">
-        <input
+      </TableCell>
+      <TableCell className="px-4 py-3.5">
+        <Flex className="font-semibold text-foreground">{row.name}</Flex>
+        <Flex className="text-xs text-muted-foreground">{row.title}</Flex>
+      </TableCell>
+      <TableCell className="px-4 py-3.5 font-mono font-semibold tabular-nums">
+        {row.rating.toFixed(1)}
+      </TableCell>
+      <TableCell className="px-4 py-3.5 font-mono text-xs text-muted-foreground">{row.guide}</TableCell>
+      <TableCell className="px-4 py-3.5">
+        <Input
           type="number"
           step="0.5"
           max="11"
@@ -172,23 +175,24 @@ function PreviewDesktopCompRow({
           disabled={row.status === 'Admin Approved'}
           value={row.incrementPct}
           onChange={handleCompIncrementChange}
-          className="w-20 rounded-lg border border-[#E4E4E7] px-2.5 py-1 font-mono text-xs font-bold tabular-nums focus:border-[#E9292D] focus:outline-none disabled:bg-[#F4F5F7]"
+          className="w-20 font-mono font-bold tabular-nums"
+          size="sm"
         />
-      </td>
-      <td className="px-4 py-3.5">
+      </TableCell>
+      <TableCell className="px-4 py-3.5">
         {row.promotion ? (
           <Badge tone={BadgeTone.Emerald}>{row.promotion}</Badge>
         ) : (
-          <span className="text-xs text-[#71717A]">None</span>
+          <span className="text-xs text-subtle-foreground">None</span>
         )}
-      </td>
-      <td className="px-4 py-3.5 text-xs text-[#52525B]">{row.rationale}</td>
-      <td className="px-4 py-3.5 text-right">
+      </TableCell>
+      <TableCell className="px-4 py-3.5 text-xs text-muted-foreground">{row.rationale}</TableCell>
+      <TableCell className="px-4 py-3.5 text-right">
         <Badge tone={row.status === 'Admin Approved' ? BadgeTone.Emerald : BadgeTone.Cobalt}>
           {row.status}
         </Badge>
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -218,7 +222,7 @@ function PreviewCompensationPage() {
   };
 
   return (
-    <Flex data-testid="compensation-page" className="space-y-6" direction="col">
+    <PageShell data-testid="compensation-page">
       <PageHeader
         title="Compensation & Promos"
         subtitle="Merit increment % & promotion recommendations against the 11.0% pool cap."
@@ -247,16 +251,16 @@ function PreviewCompensationPage() {
                 gap="2"
                 className={`rounded-xl border px-3 py-2.5 text-xs font-semibold ${
                   active
-                    ? 'border-[#E9292D] bg-red-50 text-[#B91C1C]'
+                    ? 'border-primary bg-red-50 text-primary-strong'
                     : done
                       ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                      : 'border-[#E4E4E7] bg-[#F4F5F7] text-[#71717A]'
+                      : 'border-border bg-muted text-subtle-foreground'
                 }`}
               >
                 <span
                   className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-bold ${
                     active
-                      ? 'bg-[#E9292D] text-white'
+                      ? 'bg-primary text-white'
                       : done
                         ? 'bg-emerald-600 text-white'
                         : 'bg-zinc-300 text-white'
@@ -305,7 +309,7 @@ function PreviewCompensationPage() {
         </CardHeader>
 
         {/* Mobile Stacked Cards */}
-        <Flex direction="col" className="divide-y divide-[#F4F4F5] md:hidden">
+        <Flex direction="col" className="divide-y divide-divider md:hidden">
           {rows.map((r) => (
             <PreviewMobileCompCard
               key={r.id}
@@ -318,20 +322,20 @@ function PreviewCompensationPage() {
 
         {/* Desktop Table */}
         <Flex className="hidden overflow-x-auto md:block">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[#F4F5F7] font-mono text-[11px] font-semibold text-[#52525B] uppercase">
-              <tr>
-                <th className="w-10 px-4 py-3" />
-                <th className="px-4 py-3">Employee</th>
-                <th className="px-4 py-3">Rating</th>
-                <th className="px-4 py-3">Guide</th>
-                <th className="px-4 py-3">Inc %</th>
-                <th className="px-4 py-3">Promotion</th>
-                <th className="px-4 py-3">Rationale</th>
-                <th className="px-4 py-3 text-right">Approval</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F4F4F5]">
+          <Table className="w-full text-left text-sm">
+            <TableHeader className="bg-muted font-mono text-[11px] font-semibold text-muted-foreground uppercase">
+              <TableRow>
+                <TableHead className="w-10 px-4 py-3" />
+                <TableHead className="px-4 py-3">Employee</TableHead>
+                <TableHead className="px-4 py-3">Rating</TableHead>
+                <TableHead className="px-4 py-3">Guide</TableHead>
+                <TableHead className="px-4 py-3">Inc %</TableHead>
+                <TableHead className="px-4 py-3">Promotion</TableHead>
+                <TableHead className="px-4 py-3">Rationale</TableHead>
+                <TableHead className="px-4 py-3 text-right">Approval</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="divide-y divide-divider">
               {rows.map((r) => (
                 <PreviewDesktopCompRow
                   key={r.id}
@@ -341,11 +345,11 @@ function PreviewCompensationPage() {
                   onUpdatePct={handleUpdatePreviewIncrement}
                 />
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </Flex>
       </Card>
-    </Flex>
+    </PageShell>
   );
 }
 
@@ -443,7 +447,7 @@ function LiveCompensationEmployeeRow({
   };
 
   return (
-    <Flex className="space-y-3 p-4" direction="col">
+    <Flex className="gap-3 p-4" direction="col">
       <Flex direction="row" align="start" justify="between" wrap="wrap" gap="3">
         <Flex direction="col">
           <Flex className="font-semibold text-zinc-900">{person.fullName}</Flex>
@@ -478,12 +482,13 @@ function LiveCompensationEmployeeRow({
           <span className="text-xs text-zinc-600">{recommendation.reason}</span>
           {(canManagerApprove || canAdminApprove) && (
             <Flex direction="row" align="center" wrap="wrap" gap="2">
-              <input
+              <Input
                 aria-label={`Approval reason for ${person.fullName}`}
                 value={decisionReason}
                 onChange={handleDecisionReasonInput}
                 placeholder="Approval reason *"
-                className="min-h-9 min-w-36 rounded-lg border border-zinc-200 px-2 text-xs"
+                className="min-w-36"
+                size="sm"
               />
               <Button
                 size="sm"
@@ -505,28 +510,27 @@ function LiveCompensationEmployeeRow({
         </Grid>
       ) : isL1 && !isCompensationLoading ? (
         <Grid className="grid gap-2 rounded-lg border border-zinc-200 p-3 md:grid-cols-[0.7fr_auto_2fr_auto] md:items-center">
-          <label className="text-xs">
+          <Label className="flex flex-col gap-1.5">
             Increment % (max 11)
-            <input
+            <Input
               type="number"
               min="0"
               max="11"
               step="0.01"
               value={form.increment}
               onChange={handleIncrementInputChange}
-              className="mt-1 min-h-9 w-full rounded-lg border border-zinc-200 px-2"
             />
-          </label>
-          <label className="flex items-center gap-2 text-xs">
-            <input type="checkbox" checked={form.promotion} onChange={handlePromotionCheckboxChange} />
+          </Label>
+          <Label className="flex items-center gap-2">
+            <Checkbox checked={form.promotion} onChange={handlePromotionCheckboxChange} />
             Promotion
-          </label>
-          <input
+          </Label>
+          <Input
             aria-label={`Recommendation reason for ${person.fullName}`}
             value={form.reason}
             onChange={handleRecommendationReasonChange}
             placeholder="Recommendation rationale *"
-            className="min-h-9 rounded-lg border border-zinc-200 px-2 text-xs"
+            size="sm"
           />
           <Button
             size="sm"
@@ -664,7 +668,7 @@ function LiveCompensationPage() {
   }
 
   return (
-    <Flex data-testid="compensation-page" className="space-y-6" direction="col">
+    <PageShell data-testid="compensation-page">
       <PageHeader
         title="Compensation & Promos"
         subtitle="Persisted, role-gated approvals; compensation is stored as percentages only."
@@ -747,6 +751,6 @@ function LiveCompensationPage() {
           )}
         </Flex>
       </Card>
-    </Flex>
+    </PageShell>
   );
 }

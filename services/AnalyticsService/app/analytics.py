@@ -1,7 +1,6 @@
 import math
 from typing import Any
 import polars as pl
-import psycopg
 from scipy import stats
 
 RATING_GUIDELINE = {1: 5.0, 2: 15.0, 3: 60.0, 4: 15.0, 5: 5.0}
@@ -156,6 +155,8 @@ def fetch_and_compute_goals_summary(
     org_dsn: str,
     appraisal_dsn: str,
 ) -> dict[str, Any]:
+    import psycopg
+
     with psycopg.connect(org_dsn) as org_conn:
         with org_conn.cursor() as cur:
             if is_hr:
@@ -410,6 +411,8 @@ def fetch_and_compute_people_analytics(
     appraisal_dsn: str,
     budget_guideline_percent: float = 8.0,
 ) -> dict[str, Any]:
+    import psycopg
+
     with psycopg.connect(org_dsn) as org_conn:
         with org_conn.cursor() as cur:
             if is_admin:

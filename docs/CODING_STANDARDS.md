@@ -172,10 +172,26 @@ These standards apply to the PeoplePulse repository. Existing Architecture Decis
 ### Frontend Styling
 
 - Reuse `components/ui`, Tailwind primitives, Lucide, TanStack Table, and ECharts.
-- Follow the Obsidian-Rail and Tactile Bento design system; do not introduce ad hoc palettes or glassmorphism.
+- Follow the Obsidian-Rail and Tactile Bento design system (`docs/DESIGN_SYSTEM.md`); do not introduce ad hoc palettes or glassmorphism.
 - Use the current AndorTech crimson and charcoal palette.
 - Use responsive Tailwind classes and test desktop plus `390px` mobile layouts.
 - Do not add horizontal page overflow or fixed widths that break small screens.
+- Never render native form or table elements in pages; use the `components/ui` equivalents:
+  `Select` / `FormSelect` (react-hook-form bound, built on `@radix-ui/react-select`, the shadcn Select primitive),
+  `Input`, `Textarea`, `Checkbox` / `CheckboxField`, `Label`, `FormField` (label + control + hint + error),
+  and `Table`, `TableHeader`, `TableBody`, `TableRow`, `TableHead`, `TableCell`, `TableContainer`.
+- Every `FormField` control has an `id` matching `htmlFor`; every `Select` has an `aria-label` or field label and a
+  `data-testid`.
+- Spacing comes from shells, not ad hoc margins: `PageShell` (page root, `gap-6`), `Section` (card with standard
+  header and `p-5` body), `Stack`, `FormGrid`, and `FormActions`. Use `gap-*` on flex/grid containers; do not use
+  `space-y-*` / `space-x-*` there (they stack on top of `Flex`'s default gap).
+- In tests, pick `Select` options with `chooseOption` from `src/test/selectHelpers.ts`.
+- Overlays use `Modal` or `Sheet`/`Drawer` (Radix Dialog) and segmented controls use `SegmentedTabs` (Radix Tabs);
+  never hand-roll `role="dialog"`, Escape listeners, or focus handling. New interactive widgets (popover, tooltip,
+  dropdown menu, combobox) must wrap the matching Radix primitive inside `components/ui` (ADR-016).
+- Colours come only from theme tokens (`bg-primary`, `text-muted-foreground`, `border-border`, …) defined in
+  `src/index.css`; no hex literals in classes or components. Charts use `themeColor()` from `@/lib/theme`.
+  Neutral greys are `zinc`, never `slate`.
 
 ### Frontend Testing
 

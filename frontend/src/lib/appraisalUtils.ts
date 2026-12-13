@@ -13,7 +13,7 @@ export const MANAGER_DENIED_TABS: ReadonlyArray<NavTab> = [NavTab.PeopleCycles];
 export const ROLE_BADGE_CLASSES: Record<UserRole, string> = {
   [UserRole.Admin]: 'bg-red-50 text-red-700 border-red-200',
   [UserRole.Manager]: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-  [UserRole.Employee]: 'bg-slate-100 text-slate-700 border-slate-200',
+  [UserRole.Employee]: 'bg-zinc-100 text-zinc-700 border-zinc-200',
 };
 
 export const ROLE_TONE_MAP: Record<UserRole, BadgeTone> = {
@@ -25,11 +25,11 @@ export const ROLE_TONE_MAP: Record<UserRole, BadgeTone> = {
 export const GOAL_STATUS_STYLES: Record<GoalStatus, { label: string; classes: string }> = {
   [GoalStatus.NotStarted]: {
     label: 'Not Started',
-    classes: 'bg-slate-100 text-slate-600 border-slate-200',
+    classes: 'bg-zinc-100 text-zinc-600 border-zinc-200',
   },
   [GoalStatus.Draft]: {
     label: 'Draft',
-    classes: 'bg-slate-100 text-slate-700 border-slate-300',
+    classes: 'bg-zinc-100 text-zinc-700 border-zinc-300',
   },
   [GoalStatus.Submitted]: {
     label: 'Submitted',

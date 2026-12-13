@@ -1,3 +1,6 @@
+import { PageShell } from '@/components/ui/Shell';
+import { Checkbox, Input, Label, Textarea } from '@/components/ui/Form';
+import { Select } from '@/components/ui/Select';
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Plus, ShieldCheck } from 'lucide-react';
@@ -92,7 +95,7 @@ function PreviewFeedback360Page() {
   };
 
   return (
-    <Flex data-testid="feedback-360-page" className="space-y-6" direction="col">
+    <PageShell data-testid="feedback-360-page">
       <PageHeader
         title="360° Feedback"
         subtitle={`${currentUser?.fullName ?? 'Aarav Mehta'} · ${activeCycle?.fiscalYear ?? 'FY 2026-27'} · Hard 3-response anonymity guard`}
@@ -117,10 +120,10 @@ function PreviewFeedback360Page() {
                 <ShieldCheck className="h-5 w-5" />
               </Flex>
               <Flex direction="col">
-                <Flex className="text-sm font-bold text-[#09090B]">
+                <Flex className="text-sm font-bold text-foreground">
                   Anonymity Shield · {thresholdMet ? 'Threshold Met' : 'Sealed (< 3 responses)'}
                 </Flex>
-                <p className="mt-0.5 text-xs text-[#52525B]">
+                <p className="mt-0.5 text-xs text-muted-foreground">
                   Minimum 3 submitted peer responses required before aggregated theme scores and quotes
                   unseal.
                 </p>
@@ -144,7 +147,7 @@ function PreviewFeedback360Page() {
               <Badge tone={BadgeTone.Emerald}>100% Threshold Met</Badge>
             </Flex>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="gap-3">
             {raters.map((r) => (
               <Flex
                 direction="row"
@@ -152,11 +155,11 @@ function PreviewFeedback360Page() {
                 align="center"
                 justify="between"
                 gap="2"
-                className="rounded-xl border border-[#E4E4E7] bg-[#F4F5F7]/60 px-3.5 py-2.5"
+                className="rounded-xl border border-border bg-muted/60 px-3.5 py-2.5"
               >
                 <Flex direction="col" className="min-w-0">
-                  <Flex className="text-xs font-bold text-[#09090B]">{r.name}</Flex>
-                  <Flex className="text-[11px] text-[#52525B]">{r.team}</Flex>
+                  <Flex className="text-xs font-bold text-foreground">{r.name}</Flex>
+                  <Flex className="text-[11px] text-muted-foreground">{r.team}</Flex>
                 </Flex>
                 <Badge tone={r.status === 'Completed' ? BadgeTone.Emerald : BadgeTone.Amber}>
                   {r.status === 'Completed' && <CheckCircle2 className="h-3 w-3" />}
@@ -168,21 +171,21 @@ function PreviewFeedback360Page() {
         </Card>
 
         {/* Right: Aggregated Theme Feedback */}
-        <Flex className="space-y-5 lg:col-span-8" direction="col">
+        <Flex className="gap-5 lg:col-span-8" direction="col">
           <Card>
             <CardHeader>
               <CardTitle>Aggregated Theme Scores (Anonymized)</CardTitle>
               <CardDescription>Synthesized from {completedCount} peer responses</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="gap-4">
               {THEMES.map((t) => (
-                <Flex key={t.name} className="space-y-1.5" direction="col">
+                <Flex key={t.name} className="gap-1.5" direction="col">
                   <Flex direction="row" align="center" justify="between" className="text-xs">
-                    <span className="font-semibold text-[#09090B]">{t.name}</span>
-                    <span className="font-mono font-bold text-[#E9292D]">{t.score.toFixed(1)} / 5.0</span>
+                    <span className="font-semibold text-foreground">{t.name}</span>
+                    <span className="font-mono font-bold text-primary">{t.score.toFixed(1)} / 5.0</span>
                   </Flex>
-                  <Flex className="h-2.5 w-full overflow-hidden rounded-full bg-[#ECEEF2]">
-                    <Flex className="h-full rounded-full bg-[#E9292D]" style={{ width: `${t.pct}%` }} />
+                  <Flex className="h-2.5 w-full overflow-hidden rounded-full bg-accent">
+                    <Flex className="h-full rounded-full bg-primary" style={{ width: `${t.pct}%` }} />
                   </Flex>
                 </Flex>
               ))}
@@ -198,24 +201,24 @@ function PreviewFeedback360Page() {
               <Grid cols="1-md-2" gap="4">
                 <Flex
                   direction="col"
-                  className="rounded-xl border border-l-4 border-[#E4E4E7] border-l-emerald-600 bg-[#F4F5F7]/50 p-4"
+                  className="rounded-xl border border-l-4 border-border border-l-emerald-600 bg-muted/50 p-4"
                 >
                   <Flex className="text-[11px] font-bold tracking-wider text-emerald-700 uppercase">
                     Strengths
                   </Flex>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#09090B]">
+                  <p className="mt-1.5 text-xs leading-relaxed text-foreground">
                     Consistently diagnoses distributed retry bottlenecks calmly during incidents and leaves
                     constructive architectural review notes.
                   </p>
                 </Flex>
                 <Flex
                   direction="col"
-                  className="rounded-xl border border-l-4 border-[#E4E4E7] border-l-[#4338CA] bg-[#F4F5F7]/50 p-4"
+                  className="rounded-xl border border-l-4 border-border border-l-secondary bg-muted/50 p-4"
                 >
-                  <Flex className="text-[11px] font-bold tracking-wider text-[#4338CA] uppercase">
+                  <Flex className="text-[11px] font-bold tracking-wider text-secondary uppercase">
                     Growth Opportunities
                   </Flex>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#09090B]">
+                  <p className="mt-1.5 text-xs leading-relaxed text-foreground">
                     Share architecture RFC summaries earlier with downstream product teams before finalizing
                     API contract milestones.
                   </p>
@@ -232,29 +235,23 @@ function PreviewFeedback360Page() {
         title="Nominate Peer Rater"
         description="Peers receive an anonymous invite once approved by your L1 manager."
       >
-        <Flex className="space-y-3" direction="col">
+        <Flex className="gap-3" direction="col">
           <Flex direction="col">
-            <label className="text-xs font-semibold text-[#52525B]" htmlFor="peer-name">
-              Peer Full Name
-            </label>
-            <input
+            <Label htmlFor="peer-name">Peer Full Name</Label>
+            <Input
               id="peer-name"
               value={newName}
               onChange={handlePreviewPeerNameChange}
               placeholder="e.g., Arjun Patel"
-              className="mt-1 w-full rounded-xl border border-[#E4E4E7] px-3 py-2 text-sm focus:border-[#E9292D] focus:outline-none"
             />
           </Flex>
           <Flex direction="col">
-            <label className="text-xs font-semibold text-[#52525B]" htmlFor="peer-team">
-              Role &amp; Squad
-            </label>
-            <input
+            <Label htmlFor="peer-team">Role &amp; Squad</Label>
+            <Input
               id="peer-team"
               value={newTeam}
               onChange={handlePreviewPeerTeamChange}
               placeholder="e.g., DevOps Engineer · Infra"
-              className="mt-1 w-full rounded-xl border border-[#E4E4E7] px-3 py-2 text-sm focus:border-[#E9292D] focus:outline-none"
             />
           </Flex>
           <Flex direction="row" justify="end" gap="2" className="pt-2">
@@ -265,7 +262,7 @@ function PreviewFeedback360Page() {
           </Flex>
         </Flex>
       </Modal>
-    </Flex>
+    </PageShell>
   );
 }
 
@@ -284,8 +281,8 @@ function FeedbackInvitationCard({
   onUpdateResponse: (invitationId: string, patch: Partial<{ score: number; quote: string }>) => void;
   onSubmitFeedback: (invitationId: string, payload: { score: number; quote: string }) => void;
 }) {
-  const handleFeedbackScoreChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    onUpdateResponse(invitation.id, { score: Number(event.target.value) });
+  const handleFeedbackScoreChange = (value: string) => {
+    onUpdateResponse(invitation.id, { score: Number(value) });
   };
 
   const handleFeedbackQuoteChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -297,7 +294,7 @@ function FeedbackInvitationCard({
   };
 
   return (
-    <Flex className="space-y-3 rounded-xl border border-zinc-200 p-3" direction="col">
+    <Flex className="gap-3 rounded-xl border border-zinc-200 p-3" direction="col">
       <Flex direction="row" align="center" justify="between" gap="2">
         <span className="text-sm font-semibold">Feedback requested for {employeeName}</span>
         <Badge tone={invitation.hasSubmitted ? BadgeTone.Emerald : BadgeTone.Amber}>
@@ -306,31 +303,26 @@ function FeedbackInvitationCard({
       </Flex>
       {!invitation.hasSubmitted && (
         <Grid className="grid gap-2 md:grid-cols-[auto_1fr_auto] md:items-end">
-          <label className="text-xs">
+          <Label className="flex flex-col gap-1.5">
             Score
-            <select
+            <Select
+              value={String(response.score)}
+              onValueChange={handleFeedbackScoreChange}
               aria-label={`Feedback score for ${employeeName}`}
-              value={response.score}
-              onChange={handleFeedbackScoreChange}
-              className="mt-1 min-h-9 rounded-lg border border-zinc-200 bg-white px-2"
-            >
-              {FEEDBACK_SCORES.map((score) => (
-                <option key={score} value={score}>
-                  {score} / 5
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-xs">
+              data-testid="feedback-score-change-select"
+              className="w-auto"
+              options={[...FEEDBACK_SCORES.map((score) => ({ value: String(score), label: `${score} / 5` }))]}
+            />
+          </Label>
+          <Label className="flex flex-col gap-1.5">
             Constructive feedback
-            <textarea
+            <Textarea
               aria-label={`Feedback comment for ${employeeName}`}
               maxLength={2000}
               value={response.quote}
               onChange={handleFeedbackQuoteChange}
-              className="mt-1 min-h-9 w-full rounded-lg border border-zinc-200 p-2 text-sm"
             />
-          </label>
+          </Label>
           <Button
             size="sm"
             disabled={!response.quote.trim() || isPending}
@@ -404,12 +396,12 @@ function PeerSelectionCheckbox({
   };
 
   return (
-    <label className="flex items-center gap-2 rounded-lg border border-zinc-200 p-2 text-sm">
-      <input type="checkbox" checked={checked} onChange={handleTogglePeerSelection} />
+    <Label className="flex items-center gap-2 rounded-lg border border-zinc-200 p-2">
+      <Checkbox checked={checked} onChange={handleTogglePeerSelection} />
       <span>
         {peer.fullName} · {peer.designation} ({peer.departmentName})
       </span>
-    </label>
+    </Label>
   );
 }
 
@@ -516,8 +508,8 @@ function LiveFeedback360Page() {
     responseMutation.mutate({ nominationId, ...payload });
   };
 
-  const handleSelectEmployeeForNominations = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    setSelectedEmployeeId(event.target.value);
+  const handleSelectEmployeeForNominations = (value: string) => {
+    setSelectedEmployeeId(value);
   };
 
   const handleDecidePeerNomination = (nominationId: string, approve: boolean) => {
@@ -557,7 +549,7 @@ function LiveFeedback360Page() {
   const aggregate = aggregateQuery.data;
 
   return (
-    <Flex data-testid="feedback-360-page" className="space-y-6" direction="col">
+    <PageShell data-testid="feedback-360-page">
       <PageHeader
         title="360° Feedback"
         subtitle={`${currentUser?.fullName ?? ''} · ${activeCycle?.fiscalYear ?? ''} · persisted anonymous feedback`}
@@ -586,7 +578,7 @@ function LiveFeedback360Page() {
                 <Flex className="font-bold">
                   {aggregate?.available ? 'Anonymity Threshold Met' : 'Feedback Sealed'}
                 </Flex>
-                <p className="text-xs text-[#52525B]">
+                <p className="text-xs text-muted-foreground">
                   Scores remain hidden until at least three approved peer responses are submitted. Free-text
                   quotes are not shown.
                 </p>
@@ -606,10 +598,12 @@ function LiveFeedback360Page() {
             <CardDescription>Individual responses and free-text content are withheld.</CardDescription>
           </CardHeader>
           <CardContent className="flex items-baseline gap-2">
-            <span className="font-mono text-3xl font-bold text-[#E9292D]">
+            <span className="font-mono text-3xl font-bold text-primary">
               {formatScore(aggregate.averageScore)}
             </span>
-            <span className="text-sm text-[#52525B]">/ 5.00 · {aggregate.responseCount} responses</span>
+            <span className="text-sm text-muted-foreground">
+              / 5.00 · {aggregate.responseCount} responses
+            </span>
           </CardContent>
         </Card>
       )}
@@ -619,9 +613,9 @@ function LiveFeedback360Page() {
           <CardTitle>My Peer Nominations</CardTitle>
           <CardDescription>Nominee identities are not included in this employee-facing list.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-2">
+        <CardContent className="gap-2">
           {(nominationsQuery.data ?? []).length === 0 && (
-            <p className="text-sm text-[#71717A]">No peer nominations yet.</p>
+            <p className="text-sm text-subtle-foreground">No peer nominations yet.</p>
           )}
           {(nominationsQuery.data ?? []).map((nomination, index) => (
             <Flex
@@ -629,7 +623,7 @@ function LiveFeedback360Page() {
               key={nomination.id}
               align="center"
               justify="between"
-              className="rounded-xl border border-[#E4E4E7] p-3 text-sm"
+              className="rounded-xl border border-border p-3 text-sm"
             >
               <span>Peer nomination {index + 1}</span>
               <Badge
@@ -655,9 +649,9 @@ function LiveFeedback360Page() {
             Only manager-approved invitations are shown. Submitted feedback cannot be edited.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="gap-3">
           {(invitationsQuery.data ?? []).length === 0 && (
-            <p className="text-sm text-[#71717A]">No approved peer-feedback invitations.</p>
+            <p className="text-sm text-subtle-foreground">No approved peer-feedback invitations.</p>
           )}
           {(invitationsQuery.data ?? []).map((invitation) => (
             <FeedbackInvitationCard
@@ -680,19 +674,17 @@ function LiveFeedback360Page() {
           <CardHeader>
             <CardTitle>Approve Direct-Report Nominations</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3">
-            <select
-              aria-label="Select employee for peer nomination approval"
+          <CardContent className="gap-3">
+            <Select
               value={effectiveEmployeeId}
-              onChange={handleSelectEmployeeForNominations}
-              className="min-h-10 rounded-xl border border-zinc-200 bg-white px-3 text-sm"
-            >
-              {directReports.map((person) => (
-                <option key={person.employeeId} value={person.employeeId}>
-                  {person.fullName}
-                </option>
-              ))}
-            </select>
+              onValueChange={handleSelectEmployeeForNominations}
+              aria-label="Select employee for peer nomination approval"
+              data-testid="employee-for-nominations-select"
+              className="w-auto"
+              options={[
+                ...directReports.map((person) => ({ value: person.employeeId, label: person.fullName })),
+              ]}
+            />
             {approvalQuery.isLoading && <LoadingSkeleton className="h-16 rounded-xl bg-zinc-100" />}
             {approvalQuery.isError && (
               <AlertBanner tone="error" className="text-sm">
@@ -722,7 +714,7 @@ function LiveFeedback360Page() {
         title="Nominate Peer Raters"
         description="Nominate peers across teams. Anonymous scores stay sealed until at least 3 approved responses are submitted."
       >
-        <Flex className="max-h-72 space-y-2 overflow-y-auto" direction="col">
+        <Flex className="max-h-72 gap-2 overflow-y-auto" direction="col">
           {peers.map((peer) => (
             <PeerSelectionCheckbox
               key={peer.id}
@@ -746,6 +738,6 @@ function LiveFeedback360Page() {
           </Button>
         </Flex>
       </Modal>
-    </Flex>
+    </PageShell>
   );
 }

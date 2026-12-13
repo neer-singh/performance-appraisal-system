@@ -10,6 +10,11 @@ TestResults/
 node_modules/
 dist/
 coverage/
+.coverage
+.coverage.*
+htmlcov/
+coverage.json
+.coverage-report.json
 .vite/
 *.tsbuildinfo
 
@@ -22,6 +27,7 @@ __pycache__/
 # Environment / Secrets
 .env
 .env.local
+.env.public
 *.pfx
 *.key
 

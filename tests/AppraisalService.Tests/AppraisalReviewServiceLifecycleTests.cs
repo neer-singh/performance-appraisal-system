@@ -1,0 +1,234 @@
+using AppraisalService.Contracts;
+using AppraisalService.Data;
+using AppraisalService.Domain;
+using AppraisalService.Services;
+
+using Contracts.Security;
+
+using FluentAssertions;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+
+namespace AppraisalService.Tests;
+
+public class AppraisalReviewServiceLifecycleTests
+{
+    private static readonly Guid CycleId = Guid.NewGuid();
+    private static readonly Guid EmployeeId = Guid.NewGuid();
+    private static readonly Guid L1ManagerId = Guid.NewGuid();
+    private static readonly Guid L2ManagerId = Guid.NewGuid();
+    private static readonly Guid DepartmentId = Guid.NewGuid();
+
+    [Fact]
+    public async Task SelfAndSequentialManagerReviewsRemainRedactedUntilHrCalibration()
+    {
+        using AppraisalDbContext db = CreateDb();
+        var org = new ReviewOrgClient();
+        AppraisalReviewService service = CreateService(db, org);
+        var kraId = Guid.NewGuid();
+        db.GoalPlans.Add(new GoalPlan
+        {
+            Id = Guid.NewGuid(),
+            CycleId = CycleId,
+            EmployeeId = EmployeeId,
+            Status = GoalPlanStatus.Approved,
+            Kras = { new Kra { Id = kraId, Title = "Reliability", Weightage = 100m } }
+        });
+        await db.SaveChangesAsync();
+
+        ServiceResult<AppraisalReviewDto> saved = await service.SaveSelfDraftAsync(
+            CycleId, EmployeeId, EmployeeId, AppRoles.Employee, "corr",
+            new SaveSelfAppraisalRequest([new GoalSelfRatingInput(kraId, "Delivered the reliability target.", null, 3)]),
+            default);
+        saved.Success.Should().BeTrue();
+        saved.Data!.Status.Should().Be(AppraisalReviewStatus.SelfDraft.ToString());
+        db.GoalPlans.Single().Status.Should().Be(GoalPlanStatus.Locked);
+
+        ServiceResult<AppraisalReviewDto> submitted = await service.SubmitSelfAsync(
+            CycleId, EmployeeId, EmployeeId, AppRoles.Employee, "corr", default);
+        submitted.Success.Should().BeTrue();
+        submitted.Data!.Status.Should().Be(AppraisalReviewStatus.SelfSubmitted.ToString());
+
+        var managerReview = new SubmitManagerReviewRequest(
+            [new ManagerKraRatingInput(kraId, 4, "Strong execution.")], [], "Strength", "Growth", null);
+        ServiceResult<AppraisalReviewDto> l1 = await service.SubmitManagerReviewAsync(
+            CycleId, EmployeeId, L1ManagerId, [AppRoles.Manager], "corr", ReviewLevel.L1, managerReview, default);
+        l1.Success.Should().BeTrue();
+        l1.Data!.Status.Should().Be(AppraisalReviewStatus.L1Submitted.ToString());
+        l1.Data.KraCompositeScore.Should().Be(4m);
+
+        ServiceResult<AppraisalReviewDto> l2 = await service.SubmitManagerReviewAsync(
+            CycleId, EmployeeId, L2ManagerId, [AppRoles.Manager], "corr", ReviewLevel.L2,
+            managerReview with
+            {
+                KraRatings = [new ManagerKraRatingInput(kraId, 5, "Skip-level assessment.")],
+                PrivateNote = "Confidential discussion"
+            }, default);
+        l2.Success.Should().BeTrue();
+        l2.Data!.Status.Should().Be(AppraisalReviewStatus.L2Submitted.ToString());
+
+        ServiceResult<AppraisalReviewDto> hidden = await service.GetReviewAsync(
+            CycleId, EmployeeId, EmployeeId, [AppRoles.Employee], default);
+        hidden.Data!.CompositeScore.Should().BeNull();
+        hidden.Data.L1Strengths.Should().BeNull();
+        hidden.Data.ManagerKraRatings.Should().BeEmpty();
+
+        ServiceResult<List<L2PrivateNoteDto>> privateNotes = await service.GetPrivateNotesAsync(
+            CycleId, EmployeeId, L2ManagerId, [AppRoles.Manager], default);
+        privateNotes.Success.Should().BeTrue();
+        privateNotes.Data.Should().ContainSingle().Which.Note.Should().Be("Confidential discussion");
+        (await service.GetPrivateNotesAsync(CycleId, EmployeeId, EmployeeId, [AppRoles.Employee], default))
+            .StatusCode.Should().Be(403);
+
+        ServiceResult<AppraisalReviewDto> calibrated = await service.CalibrateAsync(
+            CycleId, EmployeeId, Guid.NewGuid(), [AppRoles.Admin], "corr", default);
+        calibrated.Success.Should().BeTrue();
+        calibrated.Data!.Status.Should().Be(AppraisalReviewStatus.Calibrated.ToString());
+
+        ServiceResult<AppraisalReviewDto> visible = await service.GetReviewAsync(
+            CycleId, EmployeeId, EmployeeId, [AppRoles.Employee], default);
+        visible.Data!.CompositeScore.Should().Be(5m);
+        visible.Data.L2Strengths.Should().Be("Strength");
+        visible.Data.ManagerKraRatings.Should().HaveCount(2);
+        visible.Data.ManagerKraRatings.Should().Contain(x => x.Level == "L2" && x.Score == 5);
+        db.AuditLogs.Select(x => x.Action).Should().Contain(
+            ["GoalsAutoLockedForAppraisal", "SelfAppraisalDraftSaved", "SelfAppraisalSubmitted",
+                "L1ReviewSubmitted", "L2ReviewSubmitted", "AppraisalCalibrated"]);
+    }
+
+    [Fact]
+    public async Task ReviewAccessAndFrameworkValidationRejectInvalidRequestsWithoutPersistence()
+    {
+        using AppraisalDbContext db = CreateDb();
+        var org = new ReviewOrgClient();
+        AppraisalReviewService service = CreateService(db, org);
+
+        (await service.GetFrameworksAsync(null, "Intern", default)).StatusCode.Should().Be(400);
+        (await service.SaveFrameworkAsync(EmployeeId, [AppRoles.Employee],
+            new SaveCompetencyFrameworkRequest("Framework", null, null, true, []), default))
+            .StatusCode.Should().Be(403);
+        (await service.SaveFrameworkAsync(Guid.NewGuid(), [AppRoles.Admin],
+            new SaveCompetencyFrameworkRequest("Framework", null, null, true, []), default))
+            .StatusCode.Should().Be(400);
+
+        ServiceResult<CompetencyFrameworkDto> created = await service.SaveFrameworkAsync(
+            Guid.NewGuid(), [AppRoles.Admin],
+            new SaveCompetencyFrameworkRequest("  Engineering  ", " Employee ", DepartmentId, true,
+            [
+                new CompetencyItemInput("Ownership", "", "Own outcomes.", 3),
+                new CompetencyItemInput("Collaboration", "", "Work together.", 1),
+                new CompetencyItemInput("Communication", "", "Communicate clearly.", 2),
+                new CompetencyItemInput("Learning", "", "Keep learning.", 0)
+            ]), default);
+
+        created.Success.Should().BeTrue();
+        created.Data!.Name.Should().Be("Engineering");
+        created.Data.Role.Should().Be(AppRoles.Employee);
+        created.Data.Items.Select(x => x.SortOrder).Should().Equal(0, 1, 2, 3);
+        (await service.GetFrameworksAsync(DepartmentId, AppRoles.Employee, default))
+            .Data.Should().ContainSingle().Which.Id.Should().Be(created.Data.Id);
+        (await service.GetFrameworksAsync(Guid.NewGuid(), AppRoles.Employee, default)).Data.Should().BeEmpty();
+        (await service.GetFrameworksAsync(DepartmentId, AppRoles.Manager, default)).Data.Should().BeEmpty();
+
+        ServiceResult<AppraisalReviewDto> forbidden = await service.GetReviewAsync(
+            CycleId, EmployeeId, Guid.NewGuid(), [AppRoles.Employee], default);
+        forbidden.StatusCode.Should().Be(403);
+        db.CompetencyFrameworks.Should().ContainSingle();
+        db.CompetencyItems.Should().HaveCount(4);
+    }
+
+    [Fact]
+    public async Task ManagerReviewRequiresCycleAssignmentAndL2PrivateNote()
+    {
+        using AppraisalDbContext db = CreateDb();
+        var org = new ReviewOrgClient { IncludeEmployeeInTree = false };
+        AppraisalReviewService service = CreateService(db, org);
+        var kraId = Guid.NewGuid();
+        db.GoalPlans.Add(new GoalPlan
+        {
+            Id = Guid.NewGuid(),
+            CycleId = CycleId,
+            EmployeeId = EmployeeId,
+            Status = GoalPlanStatus.Locked,
+            Kras = { new Kra { Id = kraId, Title = "Delivery", Weightage = 100m } }
+        });
+        db.AppraisalReviews.Add(new AppraisalReview
+        {
+            Id = Guid.NewGuid(),
+            CycleId = CycleId,
+            EmployeeId = EmployeeId,
+            GoalPlanId = db.GoalPlans.Local.Single().Id,
+            Status = AppraisalReviewStatus.SelfSubmitted
+        });
+        await db.SaveChangesAsync();
+
+        var request = new SubmitManagerReviewRequest(
+            [new ManagerKraRatingInput(kraId, 4, null)], [], null, null, null);
+        ServiceResult<AppraisalReviewDto> outsideSnapshot = await service.SubmitManagerReviewAsync(
+            CycleId, EmployeeId, L1ManagerId, [AppRoles.Manager], "", ReviewLevel.L1, request, default);
+        outsideSnapshot.StatusCode.Should().Be(403);
+
+        org.IncludeEmployeeInTree = true;
+        ServiceResult<AppraisalReviewDto> l2WithoutNote = await service.SubmitManagerReviewAsync(
+            CycleId, EmployeeId, L2ManagerId, [AppRoles.Manager], "", ReviewLevel.L2, request, default);
+        l2WithoutNote.StatusCode.Should().Be(409);
+
+        db.AppraisalReviews.Single().Status = AppraisalReviewStatus.L1Submitted;
+        await db.SaveChangesAsync();
+        ServiceResult<AppraisalReviewDto> missingNote = await service.SubmitManagerReviewAsync(
+            CycleId, EmployeeId, L2ManagerId, [AppRoles.Manager], "", ReviewLevel.L2, request, default);
+        missingNote.StatusCode.Should().Be(400);
+    }
+
+    private static AppraisalDbContext CreateDb() =>
+        new(new DbContextOptionsBuilder<AppraisalDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+
+    private static AppraisalReviewService CreateService(AppraisalDbContext db, ReviewOrgClient org) =>
+        new(db, org, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AppraisalScoring:KraWeightPercent"] = "70",
+            ["AppraisalScoring:CompetencyWeightPercent"] = "30"
+        }).Build());
+
+    private sealed class ReviewOrgClient : IOrgClient
+    {
+        public bool IncludeEmployeeInTree { get; set; } = true;
+
+        public Task<OrgUserDto?> GetUserAsync(Guid userId, CancellationToken ct = default) =>
+            Task.FromResult<OrgUserDto?>(userId == EmployeeId
+                ? new OrgUserDto(EmployeeId, "EMP-1", "Employee", "employee@example.com", "Engineer",
+                    DepartmentId, "Engineering", L1ManagerId, "L1", "l1@example.com", L2ManagerId, "L2", AppRoles.Employee)
+                : userId == L2ManagerId
+                    ? new OrgUserDto(L2ManagerId, "MGR-2", "L2", "l2@example.com", "Manager",
+                        DepartmentId, "Engineering", null, null, null, null, null, AppRoles.Manager)
+                    : null);
+
+        public Task<OrgCycleDto?> GetCycleAsync(Guid cycleId, CancellationToken ct = default) =>
+            Task.FromResult<OrgCycleDto?>(cycleId == CycleId
+                ? new OrgCycleDto(CycleId, "Cycle", "FY", "Active", 1, 8)
+                : null);
+
+        public Task<OrgDepartmentDto?> GetDepartmentAsync(Guid departmentId, CancellationToken ct = default) =>
+            Task.FromResult<OrgDepartmentDto?>(departmentId == DepartmentId
+                ? new OrgDepartmentDto(DepartmentId, "Engineering", "ENG")
+                : null);
+
+        public Task<CanManageDto> CanManageAsync(Guid managerId, Guid employeeId, Guid cycleId, CancellationToken ct = default) =>
+            Task.FromResult(new CanManageDto(
+                employeeId == EmployeeId && (managerId == L1ManagerId || managerId == L2ManagerId),
+                managerId == L1ManagerId ? "L1" : managerId == L2ManagerId ? "L2" : "None"));
+
+        public Task<List<OrgUserDto>> GetReportingTreeAsync(
+            Guid actorId, Guid cycleId, bool includeAllForAdmin, CancellationToken ct = default) =>
+            Task.FromResult(IncludeEmployeeInTree || includeAllForAdmin
+                ? new List<OrgUserDto>
+                {
+                    new(EmployeeId, "EMP-1", "Employee", "employee@example.com", "Engineer",
+                        DepartmentId, "Engineering", L1ManagerId, "L1", "l1@example.com",
+                        L2ManagerId, "L2", AppRoles.Employee)
+                }
+                : []);
+    }
+}

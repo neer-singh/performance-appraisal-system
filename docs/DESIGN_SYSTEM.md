@@ -2,26 +2,36 @@
 
 **Brand Alignment:** Derived directly from the official **AndorTech** vector logo (`frontend/public/andortech-logo.svg`):
 - **AndorTech Crimson Mark:** `#E9292D` / `#F7212C` (`red-600` `#DC2626` for accessible WCAG AA white-text buttons)
-- **AndorTech Ink Charcoal:** `#242021` (primary brand mark paired with `#0F172A` Slate 900 UI ink)
-- **Canvas & Surfaces:** Calm executive neutrals (`#F8FAFC` canvas, `#FFFFFF` cards, `1px #E2E8F0` borders)
+- **AndorTech Ink Charcoal:** `#242021` (brand mark) paired with `#09090B` UI ink
+- **Canvas & Surfaces:** Calm zinc neutrals (`#F4F5F7` canvas, `#FFFFFF` cards, `1px #E4E4E7` borders); see the token table below
 
 ---
 
-## 1. Color Palette (Tailwind / CSS Variables)
+## 1. Color Palette (Theme Tokens)
 
-| Token | Hex | Usage |
+The single source of truth is the `:root` block in `frontend/src/index.css` (shadcn/ui convention, RGB channels).
+`frontend/tailwind.config.js` exposes each variable as a Tailwind colour, so `bg-primary/10`, `text-muted-foreground`,
+`border-border` all follow the theme. Charts and canvas code read the same variables via `themeColor()` in
+`frontend/src/lib/theme.ts`. Components must never hard-code hex colours.
+
+| Token (CSS var / Tailwind) | Default | Usage |
 |---|---|---|
-| `--bg-canvas` | `#F8FAFC` (Slate 50) | Main application background |
-| `--bg-surface` | `#FFFFFF` | Cards, tables, drawers, modals |
-| `--bg-subtle` | `#F1F5F9` (Slate 100) | Table headers, secondary panels |
-| `--border-default` | `#E2E8F0` (Slate 200) | 1px crisp card & divider borders |
-| `--text-primary` | `#0F172A` (Slate 900) | Headings, primary metrics, body |
-| `--text-secondary` | `#475569` (Slate 600) | Descriptions, table sub-labels |
-| `--text-muted` | `#64748B` (Slate 500) | Timestamps, helper text |
-| `--brand-primary` | `#DC2626` (Red 600, derived from `#E9292D`) | Primary CTAs, active nav accent, focus rings |
-| `--brand-hover` | `#B91C1C` (Red 700) | Primary button hover |
-| `--brand-soft` | `#FEF2F2` (Red 50) | Active sidebar pill background |
-| `--brand-ink` | `#242021` | Official AndorTech wordmark charcoal |
+| `background` | `#F4F5F7` | Page canvas |
+| `foreground` | `#09090B` | Headings, primary text |
+| `card` / `popover` | `#FFFFFF` | Cards, modals, sheets, dropdown menus |
+| `primary` / `primary-hover` / `primary-strong` | `#E9292D` / `#DC2626` / `#B91C1C` | AndorTech crimson CTAs, active states, focus `ring` |
+| `secondary` / `secondary-hover` | `#4338CA` / `#3730A3` | Cobalt accents (L2, analytics) |
+| `muted` / `muted-foreground` | `#F4F5F7` / `#52525B` | Subtle panels / secondary text |
+| `subtle-foreground` / `placeholder` | `#71717A` / `#A1A1AA` | Helper text, captions / input placeholders |
+| `accent` | `#ECEEF2` | Hover wells, segmented-control track |
+| `border` / `border-strong` / `divider` | `#E4E4E7` / `#D4D4D8` / `#F4F4F5` | Card & input borders / hover borders / row dividers |
+| `row-hover` | `#FAFAFA` | Table row hover |
+| `sidebar` / `sidebar-hover` / `sidebar-deep` | `#18181B` / `#27272A` / `#242021` | Obsidian rail, brand ink |
+| `overlay` | `#09090B` | Modal / sheet backdrop (used at `/40`) |
+| `chart-info` / `chart-warning` / `chart-success` | `#2563EB` / `#D97706` / `#10B981` | ECharts series |
+
+Neutral greys use Tailwind `zinc` only (never `slate`). Status/semantic tints (emerald, amber, red, blue, indigo
+`-50/-200/-700`) remain Tailwind palette classes.
 
 ### Semantic Status Colors & Pills (Kept Distinct from Brand Red)
 

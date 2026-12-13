@@ -4,6 +4,12 @@ export enum UserRole {
   Employee = 'Employee',
 }
 
+export enum AccessRequestStatus {
+  Pending = 'Pending',
+  Approved = 'Approved',
+  Denied = 'Denied',
+}
+
 export enum GoalStatus {
   NotStarted = 'NotStarted',
   Draft = 'Draft',

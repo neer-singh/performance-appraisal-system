@@ -53,7 +53,9 @@
 | `@tanstack/react-query` / `@tanstack/react-table` | `^5.66.0` / `^8.21.2` | MIT | Data caching & manager table |
 | `echarts` | `^5.6.0` | Apache 2.0 | Goal funnel & department analytics charts |
 | `lucide-react` / `clsx` / `tailwind-merge` / `class-variance-authority` | `^0.475.0` / `^2.1.1` / `^3.0.1` / `^0.7.1` | ISC / MIT / Apache 2.0 | Icons & shadcn/ui styling utilities |
-| `vitest` / `@testing-library/react` / `jsdom` | `^3.0.5` / `^16.2.0` / `^26.0.0` | MIT | Frontend unit & component tests |
+| `@radix-ui/react-select` / `react-dialog` / `react-tabs` | `^2.4.4` / `^1.3.4` / `^1.2.4` | MIT | Accessible primitives under `components/ui` Select, Modal/Sheet, Tabs (ADR-016) |
+| `jest` / `ts-jest` / `jest-environment-jsdom` | `^30.5.2` / `^29.4.15` / `^30.5.2` | MIT | Frontend test runner with 85% coverage gates |
+| `@testing-library/react` / `user-event` / `jest-dom` | `^16.2.0` / `^14.6.1` / `^6.6.3` | MIT | Component interaction tests |
 
 ### Python Packages (`services/AnalyticsService`)
 | Package | Version | License | Purpose |

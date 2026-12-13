@@ -33,6 +33,21 @@ public class Employee
     public DateTime JoinedAtUtc { get; set; } = DateTime.UtcNow;
 }
 
+public class AccessRequest
+{
+    public Guid Id { get; set; }
+    public string Email { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public string RequestedRole { get; set; } = string.Empty;
+    public string Reason { get; set; } = string.Empty;
+    public string Status { get; set; } = "Pending";
+    public DateTime SubmittedAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime? ReviewedAtUtc { get; set; }
+    public Guid? ReviewerId { get; set; }
+    public string? AssignedRole { get; set; }
+    public string? DecisionNote { get; set; }
+}
+
 public class AppraisalCycle
 {
     public Guid Id { get; set; }
@@ -62,4 +77,22 @@ public class CycleEmployeeSnapshot
     public Guid? L2ManagerId { get; set; }
     public string Designation { get; set; } = string.Empty;
     public DateTime SnapshotAtUtc { get; set; } = DateTime.UtcNow;
+}
+
+public class AuthSession
+{
+    public Guid Id { get; set; }
+    public Guid FamilyId { get; set; }
+    public Guid UserId { get; set; }
+    public string Email { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public string Role { get; set; } = "Employee";
+    public string RefreshTokenHash { get; set; } = string.Empty;
+    public DateTime IssuedAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime LastActivityUtc { get; set; } = DateTime.UtcNow;
+    public DateTime IdleExpiresAtUtc { get; set; }
+    public DateTime AbsoluteExpiresAtUtc { get; set; }
+    public DateTime? RevokedAtUtc { get; set; }
+    public string? RevocationReason { get; set; }
+    public string? ReplacedByHash { get; set; }
 }

@@ -22,9 +22,11 @@ if (string.IsNullOrWhiteSpace(internalSecret))
 }
 
 if (!builder.Environment.IsDevelopment() &&
-    string.Equals(internalSecret, "dev-gateway-secret-change-in-prod", StringComparison.OrdinalIgnoreCase))
+    (internalSecret.Length < 32 ||
+     string.Equals(internalSecret, "dev-gateway-secret-change-in-prod", StringComparison.OrdinalIgnoreCase) ||
+     internalSecret.Contains("REPLACE_WITH", StringComparison.OrdinalIgnoreCase)))
 {
-    throw new InvalidOperationException("The default development internal gateway secret is not permitted outside Development.");
+    throw new InvalidOperationException("A non-default InternalGateway:Secret of at least 32 characters is required outside Development.");
 }
 
 builder.Services.AddDbContext<AppraisalDbContext>((sp, options) =>
@@ -32,7 +34,7 @@ builder.Services.AddDbContext<AppraisalDbContext>((sp, options) =>
     IConfiguration cfg = sp.GetRequiredService<IConfiguration>();
     if (cfg.GetValue<bool>("UseInMemoryDb"))
     {
-        options.UseInMemoryDatabase("appraisal_test_db");
+        options.UseInMemoryDatabase(cfg["InMemoryDbName"] ?? "appraisal_test_db");
     }
     else
     {

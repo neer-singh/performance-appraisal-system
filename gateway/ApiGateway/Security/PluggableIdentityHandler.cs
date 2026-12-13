@@ -17,10 +17,7 @@ public sealed class ResolvedIdentity
     public string Role { get; set; } = AppRoles.Employee;
 }
 
-/// <summary>
-/// Pluggable authentication seam. Swap this resolver later for Microsoft Entra SSO,
-/// Keycloak OIDC, or Passwordless Email Magic-Link without changing downstream microservices.
-/// </summary>
+/// <summary>Development-only header identity handler for the QA persona switcher.</summary>
 public interface IUserIdentityResolver
 {
     Task<ResolvedIdentity?> ResolveAsync(HttpRequest request, CancellationToken ct = default);
@@ -86,15 +83,20 @@ public sealed class PluggableIdentityHandler(
     {
         var claims = new List<Claim>
         {
-            new(ClaimTypes.NameIdentifier, user.Id.ToString()),
-            new("sub", user.Id.ToString()),
             new(ClaimTypes.Name, user.FullName),
             new(ClaimTypes.Email, user.Email),
             new(ClaimTypes.Role, user.Role)
         };
 
-        // Managers and Admins also hold Employee capability for their own goals
-        if (!string.Equals(user.Role, AppRoles.Employee, StringComparison.OrdinalIgnoreCase))
+        if (user.Id != Guid.Empty)
+        {
+            claims.Add(new(ClaimTypes.NameIdentifier, user.Id.ToString()));
+            claims.Add(new("sub", user.Id.ToString()));
+        }
+
+        // Managers and Admins also hold Employee capability for their own goals.
+        if (string.Equals(user.Role, AppRoles.Manager, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(user.Role, AppRoles.Admin, StringComparison.OrdinalIgnoreCase))
         {
             claims.Add(new(ClaimTypes.Role, AppRoles.Employee));
         }
