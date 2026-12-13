@@ -7,16 +7,28 @@
 - Phase 4 confidential PIPs (30/60/90-day milestones, employee acknowledgement, separate HR/Admin co-sign, check-ins, audited transitions) and scoped SciPy people analytics are implemented.
 - Frontend live workflows are connected for self/manager reviews, 360 feedback, calibration, compensation, PIPs, and analytics. Preview data is isolated to preview mode.
 
-## Verification
-- Frontend `tsc --noEmit`, 7/7 Vitest tests (`MyGoalsPage.test.tsx`, `SaaSScreens.test.tsx`), and `vite build` pass cleanly.
-- `.NET 10` solution tests pass inside `mcr.microsoft.com/dotnet/sdk:10.0` (`22/22` total across `OrgService.Tests` + `ApiGateway.Tests` + `AppraisalService.Tests`), and Python `AnalyticsService` passes (`8/8` pytest tests) inside the `analytics-service` container.
-- Live 9-container Docker Compose stack verified (`http://localhost:5173`, `isPreviewMode === false`, SignalR live WebSocket bell + Mailpit email delivery) across `Admin`, `Manager` (RBAC-isolated reportees only), and `Employee` roles including pre-calibration review redaction, pre-approval compensation hiding, and confidential PIP access.
-- Unused legacy Docker artifacts (`keycloak:26.0`, `pgadmin4:snapshot`, orphaned volumes, stale build cache) removed.
+- Public demo auth: Cloudflare Access JWT validation + email→employee mapping; self-service access requests with Admin approval (role, department, manager).
+- Transactional outbox (MassTransit EF Core, Postgres) for AppraisalService events.
+- Shared UI library (`components/ui`, Radix primitives), CSS-variable theme tokens, layout shells; no native form/table elements or hex colours in pages.
+
+## Verification (2026-12-14, HEAD `3bb6536`)
+- .NET: 127 tests, Coverlet 85% line/branch/method gates pass in all four projects (run in the .NET 10 SDK container; WDAC blocks local test DLLs).
+- Frontend: 66 Jest tests, 85% coverage gates, lint/format/typecheck/build, `npm audit` 0.
+- Python: 23 tests, 100% coverage.
+- Live Compose stack: outbox → RabbitMQ → Mailpit delivery and Postgres email lookup verified.
+- GitHub Actions run not yet observed (no `gh` CLI on this machine).
 
 ## Synced Integrations
-- **GitHub:** Pushed to `feat/phase1-foundation-and-goals` (`main` untouched).
-- **Confluence (`PAS`):** All 31 documentation & spec pages updated cleanly at `https://andortech.atlassian.net/wiki/spaces/PAS/overview`.
-- **Google Stitch:** All 20 audited `9.5–10.0 / 10` UI screens live at `https://stitch.google.com/projects/18380257087496049862` and exported to `design/stitch/screens/`.
+- **GitHub:** `feat/phase1-foundation-and-goals` pushed through `3bb6536` (`main` untouched).
+- **Confluence (`PAS`):** **STALE** — last synced 2026-12-11 (31 pages). Missing: Cloudflare Access + access requests, ADR-016/017, UI library & theme tokens, outbox, Postgres query fix, coverage/test results, updated plan/architecture/design-system/coding-standards docs. Needs an Atlassian MCP connection to sync.
+- **Google Stitch:** 20 screens + 7 access-request/dropdown screens (2026-12-11) at `https://stitch.google.com/projects/18380257087496049862`.
+
+## Next Steps
+1. Decide: wire the frontend to the `/api/auth/*` session layer (logout, idle timeout) or remove it.
+2. Sync Confluence `PAS` once Atlassian MCP is connected.
+3. Add Postgres-backed integration tests (Testcontainers) to CI.
+4. Route-level code splitting (main bundle 671 kB).
+5. Deploy: Cloudflare Tunnel + Access app, `.env.public` secrets, self-hosted runner; merge to `main` triggers the gated deploy job.
 
 ## Remaining Constraints
 - No approved demographic-data source exists, so promotion-equity analysis is intentionally not computed.

@@ -4,5 +4,5 @@
 
 ## Files in This Folder
 - `PROJECT_STATE.md` — Current build/phase status, branch, seeded personas/GUIDs, and verified environment constraints.
-- `NEXT_PHASE_HANDOFF.md` — Ready-to-execute blueprint for Phase 2 (Self-Appraisal, L1/L2 Reviews, Competencies) and Phases 3–4.
+- `NEXT_PHASE_HANDOFF.md` — Current status, verification results, integration sync state, and next steps.
 - `CONVERSATION_LOG.md` — Chronological log of key user approvals, policy preferences, and technical pivots.
