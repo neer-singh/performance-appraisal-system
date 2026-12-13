@@ -36,3 +36,6 @@ __pycache__/
 Thumbs.db
 .idea/
 .vscode/
+
+# Free public demo password gate (generated locally)
+infra/demo-auth/

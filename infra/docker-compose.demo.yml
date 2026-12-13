@@ -1,0 +1,17 @@
+# Free public demo: Cloudflare Quick Tunnel (random https://*.trycloudflare.com URL, no account or domain)
+# plus an nginx password gate. Uses the demo user switcher and demo-only seed data.
+# Start:  docker compose -f infra/docker-compose.yml -f infra/docker-compose.demo.yml up -d --build
+# URL:    docker logs pas-quick-tunnel 2>&1 | grep trycloudflare.com
+# Gate:   infra/demo-auth/ (git-ignored) holds auth.conf and .htpasswd; create them first (see README).
+services:
+  frontend:
+    volumes:
+      - ./demo-auth:/etc/nginx/conf.d/auth:ro
+
+  quick-tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: ${CONTAINER_PREFIX:-pas}-quick-tunnel
+    command: tunnel --no-autoupdate --url http://frontend:8080
+    depends_on:
+      - frontend
+    restart: unless-stopped

@@ -65,3 +65,21 @@ npm run typecheck
 npm run test -- --run
 npm run build
 ```
+
+## Free public demo (no domain, no cost)
+
+Shares the local stack on a random `https://*.trycloudflare.com` URL through a Cloudflare Quick Tunnel, behind an nginx password gate. Demo seed data and the user switcher only; the URL changes on every tunnel restart and works only while this machine and Docker are running.
+
+1. Create the git-ignored password gate (once):
+   ```bash
+   mkdir -p infra/demo-auth
+   PW=$(openssl rand -base64 12 | tr -d '/+=')
+   printf 'demo:%s\n' "$(openssl passwd -apr1 "$PW")" > infra/demo-auth/.htpasswd
+   printf 'auth_basic "PeoplePulse demo";\nauth_basic_user_file /etc/nginx/conf.d/auth/.htpasswd;\n' > infra/demo-auth/auth.conf
+   echo "user demo / password $PW"
+   ```
+2. Start: `docker compose -f infra/docker-compose.yml -f infra/docker-compose.demo.yml up -d --build`
+3. Public URL: `docker logs pas-quick-tunnel 2>&1 | grep trycloudflare.com`
+4. Stop sharing: `docker compose -f infra/docker-compose.yml -f infra/docker-compose.demo.yml stop quick-tunnel`
+
+For a protected production deployment with Cloudflare Access, see the public Compose profile above.
