@@ -387,12 +387,12 @@ app.MapPost("/api/org/admin/users", async (
 
     string employeeCode = request.EmployeeCode.Trim().ToUpperInvariant();
     string email = request.Email.Trim().ToLowerInvariant();
-    if (await db.Employees.AnyAsync(e => e.EmployeeCode.Equals(employeeCode, StringComparison.CurrentCultureIgnoreCase), ct))
+    if (await db.Employees.AnyAsync(e => e.EmployeeCode.ToUpper() == employeeCode.ToUpperInvariant(), ct))
     {
         return Results.Conflict(new { error = "Employee code is already in use." });
     }
 
-    if (await db.Employees.AnyAsync(e => e.Email.Equals(email, StringComparison.CurrentCultureIgnoreCase), ct))
+    if (await db.Employees.AnyAsync(e => e.Email.ToLower() == email, ct))
     {
         return Results.Conflict(new { error = "Email address is already in use." });
     }
@@ -751,7 +751,7 @@ app.MapGet("/internal/users/by-email", async (string email, OrgDbContext db, Can
     }
 
     List<Employee> matches = await db.Employees
-        .Where(e => e.IsActive && e.Email.Equals(normalizedEmail, StringComparison.CurrentCultureIgnoreCase))
+        .Where(e => e.IsActive && e.Email.ToLower() == normalizedEmail)
         .Take(2)
         .ToListAsync(ct);
     if (matches.Count != 1)

@@ -98,8 +98,8 @@
 ## 5. Current Implementation & Verification Notes
 - Roles follow ADR-009 (`Admin`, `Manager`, `Employee`); older `HR`/`L1Manager`/`L2Manager` names in this plan were mapped accordingly.
 - Frontend: ESLint, Prettier, typecheck, production build pass; 66 Jest tests pass with coverage above the 85% gates. UI uses the `components/ui` shadcn-pattern layer with Radix primitives and CSS-variable theme tokens (ADR-016).
-- Backend: the .NET solution builds with zero warnings. Local test execution is blocked by Windows Application Control (`0x800711C7`), so tests are run in the `mcr.microsoft.com/dotnet/sdk:10.0` container: 84 tests pass (Gateway 20, Notification 13, Org 16, Appraisal 35). Hosted CI is the gate of record.
+- Backend: the .NET solution builds with zero warnings. Local test execution is blocked by Windows Application Control (`0x800711C7`), so tests are run in the `mcr.microsoft.com/dotnet/sdk:10.0` container: 127 tests pass (Gateway 45, Notification 16, Org 27, Appraisal 39). Hosted CI is the gate of record.
 - Analytics: 23 pytest tests pass with 100% statement/branch/function coverage.
 - Transactional outbox: AppraisalService uses the MassTransit EF Core bus outbox on Postgres; events are written in the same transaction as the state change and delivered to RabbitMQ by a background service (at-least-once). Tests use the in-memory bus without the outbox.
-- Known gap: backend Coverlet 85% gates (line/branch/method per test project) are not yet met; the gateway and Org session-token code needs tests.
+- Backend Coverlet gates (85% line/branch/method per test project) pass: Gateway 95.5/88.8/100, Org 95.8/87.4/99.5, Appraisal 94.4/85.2/95.4, Notification 96.7/86.7/100 (127 tests, run in the .NET 10 SDK container).
 - Public deployment (Cloudflare Tunnel + Access, self-hosted runner) is configured in CI/Compose but not yet live.

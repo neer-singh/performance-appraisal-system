@@ -23,4 +23,7 @@
     <ProjectReference Include="..\..\shared\Contracts\Contracts.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="AppraisalService.Tests" />
+  </ItemGroup>
 </Project>

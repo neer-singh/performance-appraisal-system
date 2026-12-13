@@ -353,7 +353,8 @@ public static class GatewayAuthEndpoints
         }
 
         string email = principal.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
-        string name = principal.FindFirstValue(ClaimTypes.Name) ?? email;
+        string? rawName = principal.FindFirstValue(ClaimTypes.Name);
+        string name = string.IsNullOrWhiteSpace(rawName) ? email : rawName;
         if (string.IsNullOrWhiteSpace(email))
         {
             return null;

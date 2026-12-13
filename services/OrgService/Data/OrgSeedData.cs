@@ -33,7 +33,7 @@ public static class OrgSeedData
             {
                 Employee? seededAdmin = await db.Employees.FirstOrDefaultAsync(e => e.Id == AdminPrangyaId, ct) ?? throw new InvalidOperationException("The configured demo administrator was not found in the seeded organization.");
                 string normalizedEmail = adminEmail.Trim().ToLowerInvariant();
-                if (await db.Employees.AnyAsync(e => e.Id != AdminPrangyaId && e.Email.Equals(normalizedEmail, StringComparison.CurrentCultureIgnoreCase), ct))
+                if (await db.Employees.AnyAsync(e => e.Id != AdminPrangyaId && e.Email.ToLower() == normalizedEmail, ct))
                 {
                     throw new InvalidOperationException("DemoSeed:AdminEmail is already assigned to another employee.");
                 }
