@@ -77,9 +77,10 @@ if (builder.Environment.IsDevelopment() &&
 else
 {
     if (!string.Equals(authMode, "CloudflareAccess", StringComparison.OrdinalIgnoreCase) &&
+        !string.Equals(authMode, EntraIdSettings.Mode, StringComparison.OrdinalIgnoreCase) &&
         !string.Equals(authMode, "JwtToken", StringComparison.OrdinalIgnoreCase))
     {
-        throw new InvalidOperationException("CloudflareAccess authentication is required outside Development.");
+        throw new InvalidOperationException("CloudflareAccess or EntraId authentication is required outside Development.");
     }
 
     JwtSessionTokenService.ValidateStrongSecret(internalSecret, "InternalGateway:Secret");
@@ -95,6 +96,47 @@ else
         authBuilder.AddPolicyScheme(smartScheme, smartScheme, options =>
         {
             options.ForwardDefaultSelector = _ => gatewayJwtScheme;
+        });
+    }
+    else if (string.Equals(authMode, EntraIdSettings.Mode, StringComparison.OrdinalIgnoreCase))
+    {
+        EntraIdSettings entra = EntraIdSettings.FromConfiguration(builder.Configuration);
+        builder.Services.AddSingleton(entra);
+        builder.Services.AddScoped<EntraIdJwtBearerEvents>();
+        authBuilder = builder.Services.AddAuthentication(options =>
+        {
+            options.DefaultScheme = smartScheme;
+            options.DefaultChallengeScheme = smartScheme;
+        });
+        authBuilder.AddJwtBearer(EntraIdSettings.Scheme, options =>
+        {
+            options.IncludeErrorDetails = false;
+            options.Authority = entra.Authority;
+            options.TokenValidationParameters = new Microsoft.IdentityModel.Tokens.TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                ValidIssuers = entra.Issuers,
+                ValidateAudience = true,
+                ValidAudiences = entra.Audiences,
+                ValidateLifetime = true,
+                RequireExpirationTime = true,
+                ValidateIssuerSigningKey = true,
+                ClockSkew = TimeSpan.FromSeconds(tokenService.Policy.ClockSkewSeconds)
+            };
+            options.EventsType = typeof(EntraIdJwtBearerEvents);
+        });
+        authBuilder.AddPolicyScheme(smartScheme, smartScheme, options =>
+        {
+            options.ForwardDefaultSelector = ctx =>
+            {
+                string authHeader = ctx.Request.Headers.Authorization.ToString();
+                string? token = authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+                    ? authHeader["Bearer ".Length..].Trim()
+                    : ctx.Request.Path.StartsWithSegments("/api/notifications/hub", StringComparison.OrdinalIgnoreCase)
+                        ? ctx.Request.Query["access_token"].ToString()
+                        : null;
+                return entra.LooksLikeEntraToken(token) ? EntraIdSettings.Scheme : gatewayJwtScheme;
+            };
         });
     }
     else

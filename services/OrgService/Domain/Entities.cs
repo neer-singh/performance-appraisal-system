@@ -31,6 +31,36 @@ public class Employee
     public string Role { get; set; } = "Employee"; // Employee | L1Manager | L2Manager | HR
     public bool IsActive { get; set; } = true;
     public DateTime JoinedAtUtc { get; set; } = DateTime.UtcNow;
+
+    /// <summary>Permanent Microsoft Entra object ID; set by directory sync or first Entra sign-in.</summary>
+    public string? EntraObjectId { get; set; }
+
+    /// <summary>Who owns the record: <c>Manual</c> (Admin Portal) or <c>Entra</c> (directory sync).</summary>
+    public string DirectorySource { get; set; } = DirectorySources.Manual;
+
+    public DateTime? LastSyncedAtUtc { get; set; }
+}
+
+public static class DirectorySources
+{
+    public const string Manual = "Manual";
+    public const string Entra = "Entra";
+}
+
+public class DirectorySyncRun
+{
+    public Guid Id { get; set; }
+    public DateTime StartedAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime? FinishedAtUtc { get; set; }
+    public Guid? TriggeredById { get; set; }
+    public string Mode { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public int Created { get; set; }
+    public int Updated { get; set; }
+    public int Deactivated { get; set; }
+    public int Skipped { get; set; }
+    public int MissingManagers { get; set; }
+    public string? Error { get; set; }
 }
 
 public class AccessRequest

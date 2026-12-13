@@ -21,4 +21,8 @@
     <ProjectReference Include="..\..\shared\Contracts\Contracts.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="OrgService.Tests" />
+  </ItemGroup>
+
 </Project>

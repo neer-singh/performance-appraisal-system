@@ -8,6 +8,7 @@ using Microsoft.Extensions.Primitives;
 
 using OrgService.Contracts;
 using OrgService.Data;
+using OrgService.Directory;
 using OrgService.Domain;
 using OrgService.Middleware;
 using OrgService.Services;
@@ -57,6 +58,10 @@ builder.Services.AddDbContext<OrgDbContext>((sp, options) =>
 builder.Services.AddValidatorsFromAssemblyContaining<CreateCycleValidator>();
 builder.Services.AddScoped<AccessRequestService>();
 builder.Services.AddScoped<AuthSessionService>();
+builder.Services.Configure<DirectorySyncOptions>(builder.Configuration.GetSection(DirectorySyncOptions.SectionName));
+builder.Services.AddHttpClient<IDirectoryProvider, GraphDirectoryProvider>(client => client.Timeout = TimeSpan.FromSeconds(60));
+builder.Services.AddScoped<DirectorySyncService>();
+builder.Services.AddHostedService<DirectorySyncScheduler>();
 
 WebApplication app = builder.Build();
 
@@ -104,6 +109,25 @@ using (IServiceScope scope = app.Services.CreateScope())
                 CREATE UNIQUE INDEX IF NOT EXISTS "IX_auth_sessions_RefreshTokenHash" ON auth_sessions ("RefreshTokenHash");
                 CREATE INDEX IF NOT EXISTS "IX_auth_sessions_FamilyId_RevokedAtUtc" ON auth_sessions ("FamilyId", "RevokedAtUtc");
                 CREATE INDEX IF NOT EXISTS "IX_auth_sessions_UserId_RevokedAtUtc" ON auth_sessions ("UserId", "RevokedAtUtc");
+                ALTER TABLE employees ADD COLUMN IF NOT EXISTS "EntraObjectId" character varying(64) NULL;
+                ALTER TABLE employees ADD COLUMN IF NOT EXISTS "DirectorySource" character varying(16) NOT NULL DEFAULT 'Manual';
+                ALTER TABLE employees ADD COLUMN IF NOT EXISTS "LastSyncedAtUtc" timestamp with time zone NULL;
+                CREATE UNIQUE INDEX IF NOT EXISTS "IX_employees_EntraObjectId" ON employees ("EntraObjectId") WHERE "EntraObjectId" IS NOT NULL;
+                CREATE TABLE IF NOT EXISTS directory_sync_runs (
+                    "Id" uuid NOT NULL PRIMARY KEY,
+                    "StartedAtUtc" timestamp with time zone NOT NULL,
+                    "FinishedAtUtc" timestamp with time zone NULL,
+                    "TriggeredById" uuid NULL,
+                    "Mode" character varying(16) NOT NULL,
+                    "Status" character varying(16) NOT NULL,
+                    "Created" integer NOT NULL,
+                    "Updated" integer NOT NULL,
+                    "Deactivated" integer NOT NULL,
+                    "Skipped" integer NOT NULL,
+                    "MissingManagers" integer NOT NULL,
+                    "Error" character varying(1000) NULL
+                );
+                CREATE INDEX IF NOT EXISTS "IX_directory_sync_runs_StartedAtUtc" ON directory_sync_runs ("StartedAtUtc");
                 """);
         }
     }
@@ -739,6 +763,97 @@ app.MapGet("/internal/users/{id:guid}", async (Guid id, OrgDbContext db, Cancell
     }
 
     return Results.Ok(ToDto(emp, lookup));
+});
+
+app.MapGet("/api/org/admin/directory-sync", async (
+    HttpContext ctx,
+    OrgDbContext db,
+    Microsoft.Extensions.Options.IOptions<DirectorySyncOptions> syncOptions,
+    CancellationToken ct) =>
+{
+    if (!HasRole(ctx, AppRoles.Admin))
+    {
+        return Results.Json(new { error = "Forbidden" }, statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    DirectorySyncOptions settings = syncOptions.Value;
+    List<DirectorySyncRun> runs = await db.DirectorySyncRuns
+        .OrderByDescending(r => r.StartedAtUtc)
+        .Take(20)
+        .ToListAsync(ct);
+    int synced = await db.Employees.CountAsync(e => e.DirectorySource == DirectorySources.Entra, ct);
+    return Results.Ok(new
+    {
+        settings.Enabled,
+        settings.IsConfigured,
+        settings.ScheduleEnabled,
+        AllowedEmailDomains = settings.AllowedEmailDomains,
+        SyncedEmployees = synced,
+        Runs = runs
+    });
+});
+
+app.MapPost("/api/org/admin/directory-sync/runs", async (
+    HttpContext ctx,
+    RunDirectorySyncRequest request,
+    DirectorySyncService sync,
+    Microsoft.Extensions.Options.IOptions<DirectorySyncOptions> syncOptions,
+    CancellationToken ct) =>
+{
+    if (!HasRole(ctx, AppRoles.Admin))
+    {
+        return Results.Json(new { error = "Forbidden" }, statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    if (!string.Equals(request.Mode, DirectorySyncModes.DryRun, StringComparison.OrdinalIgnoreCase) &&
+        !string.Equals(request.Mode, DirectorySyncModes.Apply, StringComparison.OrdinalIgnoreCase))
+    {
+        return Results.BadRequest(new { error = "Mode must be DryRun or Apply." });
+    }
+
+    if (!syncOptions.Value.Enabled || !syncOptions.Value.IsConfigured)
+    {
+        return Results.Conflict(new { error = "Directory sync is not enabled. IT must provide the Entra tenant, app registration and consent first." });
+    }
+
+    DirectorySyncReport report = await sync.RunAsync(request.Mode, request.AllowMissingManagers, GetActorId(ctx), ct);
+    return report.Status switch
+    {
+        DirectorySyncStatuses.Failed => Results.Json(report, statusCode: StatusCodes.Status502BadGateway),
+        DirectorySyncStatuses.Blocked => Results.Conflict(report),
+        _ => Results.Ok(report)
+    };
+});
+
+app.MapGet("/internal/users/by-entra-id", async (string objectId, string? email, OrgDbContext db, CancellationToken ct) =>
+{
+    string trimmedId = objectId.Trim();
+    if (!Guid.TryParse(trimmedId, out _))
+    {
+        return Results.BadRequest(new { error = "A valid Entra object ID is required." });
+    }
+
+    Employee? employee = await db.Employees
+        .FirstOrDefaultAsync(e => e.IsActive && e.EntraObjectId == trimmedId, ct);
+    if (employee is null && !string.IsNullOrWhiteSpace(email))
+    {
+        // First Microsoft sign-in before any sync: link by email, once, to an unlinked active employee.
+        string normalizedEmail = email.Trim().ToLowerInvariant();
+        List<Employee> matches = await db.Employees
+            .Where(e => e.IsActive && e.EntraObjectId == null && e.Email.ToLower() == normalizedEmail)
+            .Take(2)
+            .ToListAsync(ct);
+        if (matches.Count == 1)
+        {
+            employee = matches[0];
+            employee.EntraObjectId = trimmedId;
+            await db.SaveChangesAsync(ct);
+        }
+    }
+
+    return employee is null
+        ? Results.NotFound()
+        : Results.Ok(new { employee.Id, employee.FullName, employee.Email, employee.Role });
 });
 
 app.MapGet("/internal/users/by-email", async (string email, OrgDbContext db, CancellationToken ct) =>

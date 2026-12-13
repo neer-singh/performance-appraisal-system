@@ -198,3 +198,5 @@ public record IssuedAuthSessionDto(
     DateTime AbsoluteExpiresAtUtc);
 
 public record RevokedSessionsDto(List<Guid> RevokedSessionIds);
+
+public record RunDirectorySyncRequest(string Mode, bool AllowMissingManagers = false);

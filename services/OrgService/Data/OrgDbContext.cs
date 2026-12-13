@@ -12,6 +12,7 @@ public class OrgDbContext(DbContextOptions<OrgDbContext> options) : DbContext(op
     public DbSet<AppraisalCycle> AppraisalCycles => Set<AppraisalCycle>();
     public DbSet<CycleEmployeeSnapshot> CycleEmployeeSnapshots => Set<CycleEmployeeSnapshot>();
     public DbSet<AuthSession> AuthSessions => Set<AuthSession>();
+    public DbSet<DirectorySyncRun> DirectorySyncRuns => Set<DirectorySyncRun>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -35,7 +36,20 @@ public class OrgDbContext(DbContextOptions<OrgDbContext> options) : DbContext(op
             e.Property(x => x.Role).HasMaxLength(32).IsRequired();
             e.HasIndex(x => x.EmployeeCode).IsUnique();
             e.HasIndex(x => x.Email).IsUnique();
+            e.Property(x => x.EntraObjectId).HasMaxLength(64);
+            e.Property(x => x.DirectorySource).HasMaxLength(16).IsRequired();
+            e.HasIndex(x => x.EntraObjectId).IsUnique().HasFilter("\"EntraObjectId\" IS NOT NULL");
             e.HasOne(x => x.Department).WithMany(d => d.Employees).HasForeignKey(x => x.DepartmentId);
+        });
+
+        modelBuilder.Entity<DirectorySyncRun>(e =>
+        {
+            e.ToTable("directory_sync_runs");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Mode).HasMaxLength(16).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(16).IsRequired();
+            e.Property(x => x.Error).HasMaxLength(1000);
+            e.HasIndex(x => x.StartedAtUtc);
         });
 
         modelBuilder.Entity<AccessRequest>(e =>
