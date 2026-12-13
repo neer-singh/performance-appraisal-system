@@ -1,10 +1,10 @@
 flowchart TB
   subgraph MS[Microsoft Entra ID · existing M365 tenant]
-    dir[(Users · managers · groups)]
+    dir[(Users · managers)]
     idp[Microsoft sign-in<br/>MFA · Conditional Access]
   end
   subgraph Sync[Directory sync · OrgService job]
-    job[Nightly + Sync now<br/>Graph users/delta, app-only token]
+    job[Admin Sync now + optional daily run<br/>Graph /users, app-only token]
     diff[Dry-run diff report<br/>new · changed · leavers · missing managers]
     apply[Apply after Admin approval<br/>derive L2 = manager's manager]
   end

@@ -1,7 +1,6 @@
 stateDiagram-v2
   direction TB
-  [*] --> NotStarted
-  NotStarted --> Draft: employee saves
+  [*] --> Draft: employee saves first time
   Draft --> Submitted: submit at 100.00%
   Submitted --> Approved: L1 approves
   Submitted --> ChangesRequested: L1 requests changes

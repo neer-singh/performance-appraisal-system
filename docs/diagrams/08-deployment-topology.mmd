@@ -3,7 +3,7 @@ flowchart TB
     direction LR
     dev[Docker Compose<br/>user switcher · Development]
   end
-  subgraph Free["Free public demo · LIVE"]
+  subgraph Free["Free public demo · runs while the host PC is on"]
     direction LR
     qt[Cloudflare Quick Tunnel<br/>random trycloudflare.com URL] --> gate[nginx password gate] --> stack1[Compose stack<br/>demo seed data]
   end
