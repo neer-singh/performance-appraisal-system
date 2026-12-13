@@ -20,12 +20,12 @@
 
 ## Synced Integrations
 - **GitHub:** `feat/phase1-foundation-and-goals` pushed through `3bb6536` (`main` untouched).
-- **Confluence (`PAS`):** **STALE** (ready-to-apply changes in `docs/CONFLUENCE_SYNC_2026-12-14.md`) — last synced 2026-12-11 (31 pages). Missing: Cloudflare Access + access requests, ADR-016/017, UI library & theme tokens, outbox, Postgres query fix, coverage/test results, updated plan/architecture/design-system/coding-standards docs. Needs an Atlassian MCP connection to sync.
+- **Confluence (`PAS`):** **Synced 2026-12-14** with repo `ed28530` via the Atlassian MCP: 11 pages updated in place (Home, Roadmap, ADRs, RBAC/SSO, Microservices, Database, Component Tokens, People & Cycles, Docker Runbook, Testing, Audit Log) and new page `Access Requests & Onboarding` (id `131104769`) under 05 Feature Specs. Source: `docs/CONFLUENCE_SYNC_2026-12-14.md`. Atlassian MCP uses the deprecated V1 endpoint (removed 2027-03-01); move to `https://mcp.atlassian.com/v2/mcp`.
 - **Google Stitch:** 20 screens + 7 access-request/dropdown screens (2026-12-11) at `https://stitch.google.com/projects/18380257087496049862`.
 
 ## Next Steps
 1. Decide: wire the frontend to the `/api/auth/*` session layer (logout, idle timeout) or remove it.
-2. Sync Confluence `PAS` once Atlassian MCP is connected.
+2. Keep Confluence `PAS` in sync after each pushed milestone (Home page has an info panel: edit it as HTML, not markdown).
 3. Add Postgres-backed integration tests (Testcontainers) to CI.
 4. Route-level code splitting (main bundle 671 kB).
 5. Deploy: Cloudflare Tunnel + Access app, `.env.public` secrets, self-hosted runner; merge to `main` triggers the gated deploy job.

@@ -2,7 +2,7 @@
 
 **Repository:** `C:\Users\pc\.copilot_backup\repos\performance-appraisal-system`
 **Active Branch:** `feat/phase1-foundation-and-goals` (never push to `main`; the user explicitly requested publishing this feature work to GitHub)
-**Current Phase:** Phases 1–4 implemented; public-demo auth (Cloudflare Access), access-request flow, transactional outbox, shared UI library and theme tokens done and pushed (HEAD `3bb6536`, 2026-12-14). Not yet deployed. Confluence `PAS` last synced 2026-12-11 and is now stale (no Atlassian MCP in the Claude Code session). Promotion-equity analytics still need an approved demographic-data source.
+**Current Phase:** Phases 1–4 implemented; public-demo auth (Cloudflare Access), access-request flow, transactional outbox, shared UI library and theme tokens done and pushed (2026-12-14). Not yet deployed. Confluence `PAS` synced with repo `ed28530` on 2026-12-14 via the Atlassian MCP (V1 endpoint, deprecated 2027-03-01). Promotion-equity analytics still need an approved demographic-data source.
 
 ---
 
