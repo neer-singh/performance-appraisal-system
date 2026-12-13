@@ -17,8 +17,8 @@ flowchart TB
   app -->|events| mq{{RabbitMQ}}
   mq --> ns
   ns --> mail[Mailpit / SMTP]
-  classDef edge fill:#FDE2E2,stroke:#B91C1C,color:#18181B
-  classDef store fill:#E0E7FF,stroke:#4338CA,color:#18181B
+  classDef edge fill:#FFE4E6,stroke:#E11D48,stroke-width:2px,color:#18181B
+  classDef store fill:#ECFDF5,stroke:#059669,stroke-width:2px,color:#18181B
   classDef off fill:#F4F4F5,stroke:#71717A,stroke-dasharray:4 3,color:#18181B
   class edge,gw edge
   class orgdb,appdb,mq store
