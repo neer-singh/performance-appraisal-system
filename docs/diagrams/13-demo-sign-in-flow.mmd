@@ -1,0 +1,23 @@
+sequenceDiagram
+  autonumber
+  actor U as User
+  participant FE as Frontend (Sign in page)
+  participant GW as API Gateway (AuthMode=JwtToken)
+  participant ORG as OrgService
+  U->>FE: open demo, enter username + password
+  FE->>GW: POST /api/auth/login
+  GW->>GW: username → username@andortech.com, constant-time password check
+  GW->>ORG: find one active employee by email
+  alt valid
+    ORG-->>GW: employee + role
+    GW->>ORG: create session
+    GW-->>FE: access token (memory) + HttpOnly refresh cookie
+    FE-->>U: app with role-scoped data
+  else wrong username or password
+    GW-->>FE: 401 (one generic message)
+  end
+  Note over FE,GW: reload → POST /api/auth/refresh restores the session · expired token renewed once
+  U->>FE: Sign out
+  FE->>GW: POST /api/auth/logout
+  GW->>ORG: revoke session
+  GW-->>FE: cookie cleared → Sign in page

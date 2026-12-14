@@ -22,8 +22,8 @@ from v1 pages; the v2 material is parked, not deleted (section 6).
 
 | # | Question | Recommendation |
 |---|---|---|
-| D1 | Is username/password **the v1 login** (also for the real 200-person rollout), or only the demo login with Cloudflare Access for production? | v1 = username/password for everyone, but **per-user passwords** (hashed, Admin reset, change on first login) before real rollout. The shared password stays demo-only. Cloudflare Access becomes an optional outer gate, not the login. |
-| D2 | What happens to the v2 page and v2 code? | Keep the v2 page, move it under a new "Future (not in v1)" parent, and remove v2 text from all v1 pages. Keep the switched-off code. |
+| D1 | Is username/password **the v1 login** (also for the real 200-person rollout), or only the demo login with Cloudflare Access for production? | **Decided 2026-12-14:** v1 = username + **one shared password** for everyone. No per-user passwords in v1. |
+| D2 | What happens to the v2 page and v2 code? | **Decided 2026-12-14:** do not move the v2 page; it stays where it is, clearly labelled v2. Keep the switched-off code. |
 | D3 | Does Swopna report to Shrikanth (current) or directly to Prangya? | Current (Shrikanth). |
 | D4 | Real people's names in Confluence and repo docs? | Yes in Confluence (internal company space) and the seed; mockups and public-facing images keep fictional names. |
 
