@@ -1,3 +1,4 @@
+import { CycleStatus } from '@/types/enums';
 import { Card } from '@/components/ui/Card';
 import { PageShell } from '@/components/ui/Shell';
 import { FormField, Input, Textarea } from '@/components/ui/Form';
@@ -219,7 +220,9 @@ export function MyGoalsEditor({
   isSaving,
   isSubmitting,
   actionError,
+  cycleClosed = false,
 }: {
+  cycleClosed?: boolean;
   cycleId: string;
   cycleName: string;
   employeeId: string;
@@ -234,7 +237,7 @@ export function MyGoalsEditor({
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
-  const canEdit = isGoalEditable(initialPlan.status);
+  const canEdit = !cycleClosed && isGoalEditable(initialPlan.status);
   const readOnly = !canEdit;
 
   const {
@@ -408,7 +411,7 @@ export function MyGoalsEditor({
         />
         <BentoStatCard
           label="Next Step"
-          value={getGoalNextStep(initialPlan.status)}
+          value={cycleClosed ? 'Closed' : getGoalNextStep(initialPlan.status)}
           subtext={canEdit ? 'Editable' : 'Read-only'}
           accent="cobalt"
         />
@@ -444,11 +447,13 @@ export function MyGoalsEditor({
               />
             </Flex>
             <p className="mt-1.5 text-xs text-zinc-500">
-              {isWeightage100
-                ? 'Weightage is balanced at 100.00% and ready for manager approval.'
-                : remaining > 0
-                  ? `Add ${formatPercent(remaining)} more weightage to enable goal submission.`
-                  : `Reduce weightage by ${formatPercent(Math.abs(remaining))} to match 100.00%.`}
+              {cycleClosed
+                ? 'The cycle is closed, so this plan can no longer change.'
+                : isWeightage100
+                  ? 'Weightage is balanced at 100.00% and ready for manager approval.'
+                  : remaining > 0
+                    ? `Add ${formatPercent(remaining)} more weightage to enable goal submission.`
+                    : `Reduce weightage by ${formatPercent(Math.abs(remaining))} to match 100.00%.`}
             </p>
           </Flex>
 
@@ -756,6 +761,7 @@ export function MyGoalsPage() {
       isSaving={saveMutation.isPending}
       isSubmitting={submitMutation.isPending}
       actionError={actionError}
+      cycleClosed={activeCycle.status === CycleStatus.Closed}
     />
   );
 }

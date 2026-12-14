@@ -90,6 +90,17 @@ using (IServiceScope scope = app.Services.CreateScope())
                 CREATE INDEX IF NOT EXISTS "IX_access_requests_Email_SubmittedAtUtc" ON access_requests ("Email", "SubmittedAtUtc");
                 CREATE INDEX IF NOT EXISTS "IX_access_requests_Status_SubmittedAtUtc" ON access_requests ("Status", "SubmittedAtUtc");
                 CREATE UNIQUE INDEX IF NOT EXISTS "UX_access_requests_PendingEmail" ON access_requests ("Email") WHERE "Status" = 'Pending';
+                ALTER TABLE appraisal_cycles ADD COLUMN IF NOT EXISTS "DeletedAtUtc" timestamp with time zone NULL;
+                ALTER TABLE appraisal_cycles ADD COLUMN IF NOT EXISTS "DeletedBy" uuid NULL;
+                ALTER TABLE appraisal_cycles ADD COLUMN IF NOT EXISTS "DeleteReason" character varying(500) NULL;
+                CREATE TABLE IF NOT EXISTS cycle_events (
+                    "Id" uuid NOT NULL PRIMARY KEY,
+                    "CycleId" uuid NOT NULL,
+                    "Action" character varying(16) NOT NULL,
+                    "ActorId" uuid NULL,
+                    "Reason" character varying(500) NULL,
+                    "AtUtc" timestamp with time zone NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS auth_sessions (
                     "Id" uuid NOT NULL PRIMARY KEY,
                     "FamilyId" uuid NOT NULL,
@@ -357,6 +368,137 @@ app.MapPost("/api/org/cycles", async (
         cycle.Id, cycle.Name, cycle.FiscalYear, cycle.Status.ToString(),
         cycle.GoalSettingStart, cycle.GoalSettingEnd, cycle.MinKras, cycle.MaxKras,
         0, cycle.CreatedAtUtc, cycle.ActivatedAtUtc));
+});
+
+app.MapPut("/api/org/cycles/{id:guid}", async (
+    Guid id,
+    HttpContext ctx,
+    CreateCycleRequest request,
+    IValidator<CreateCycleRequest> validator,
+    OrgDbContext db,
+    CancellationToken ct) =>
+{
+    if (!HasRole(ctx, AppRoles.Admin))
+    {
+        return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    ValidationResult validation = await validator.ValidateAsync(request, ct);
+    if (!validation.IsValid)
+    {
+        return Results.ValidationProblem(validation.ToDictionary());
+    }
+
+    AppraisalCycle? cycle = await db.AppraisalCycles.FirstOrDefaultAsync(c => c.Id == id, ct);
+    if (cycle is null)
+    {
+        return Results.NotFound();
+    }
+
+    if (cycle.Status == CycleStatus.Closed)
+    {
+        return Results.Conflict(new { error = "Closed cycles cannot be edited." });
+    }
+
+    cycle.Name = request.Name.Trim();
+    cycle.FiscalYear = request.FiscalYear.Trim();
+    cycle.GoalSettingStart = request.GoalSettingStart;
+    cycle.GoalSettingEnd = request.GoalSettingEnd;
+    await db.SaveChangesAsync(ct);
+    app.Logger.LogInformation("Cycle {CycleId} edited by {ActorId}", cycle.Id, GetActorId(ctx));
+    return Results.NoContent();
+});
+
+app.MapDelete("/api/org/cycles/{id:guid}", async (
+    Guid id,
+    string? reason,
+    HttpContext ctx,
+    OrgDbContext db,
+    CancellationToken ct) =>
+{
+    if (!HasRole(ctx, AppRoles.Admin))
+    {
+        return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    string why = reason?.Trim() ?? string.Empty;
+    if (why.Length is < 5 or > 500)
+    {
+        return Results.BadRequest(new { error = "Give a reason of 5 to 500 characters." });
+    }
+
+    AppraisalCycle? cycle = await db.AppraisalCycles.FirstOrDefaultAsync(c => c.Id == id, ct);
+    if (cycle is null)
+    {
+        return Results.NotFound();
+    }
+
+    if (cycle.Status != CycleStatus.Draft)
+    {
+        return Results.Conflict(new { error = "Only draft cycles can be deleted." });
+    }
+
+    cycle.DeletedAtUtc = DateTime.UtcNow;
+    cycle.DeletedBy = GetActorId(ctx);
+    cycle.DeleteReason = why;
+    await db.SaveChangesAsync(ct);
+    return Results.NoContent();
+});
+
+app.MapPost("/api/org/cycles/{id:guid}/close", async (
+    Guid id, HttpContext ctx, OrgDbContext db, CancellationToken ct) =>
+{
+    if (!HasRole(ctx, AppRoles.Admin))
+    {
+        return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    AppraisalCycle? cycle = await db.AppraisalCycles.FirstOrDefaultAsync(c => c.Id == id, ct);
+    if (cycle is null)
+    {
+        return Results.NotFound();
+    }
+
+    if (cycle.Status != CycleStatus.Active)
+    {
+        return Results.Conflict(new { error = "Only active cycles can be closed." });
+    }
+
+    cycle.Status = CycleStatus.Closed;
+    db.CycleEvents.Add(new CycleEvent { Id = Guid.NewGuid(), CycleId = id, Action = "Closed", ActorId = GetActorId(ctx) });
+    await db.SaveChangesAsync(ct);
+    return Results.NoContent();
+});
+
+app.MapPost("/api/org/cycles/{id:guid}/reopen", async (
+    Guid id, string? reason, HttpContext ctx, OrgDbContext db, CancellationToken ct) =>
+{
+    if (!HasRole(ctx, AppRoles.Admin))
+    {
+        return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    string why = reason?.Trim() ?? string.Empty;
+    if (why.Length is < 5 or > 500)
+    {
+        return Results.BadRequest(new { error = "Give a reason of 5 to 500 characters." });
+    }
+
+    AppraisalCycle? cycle = await db.AppraisalCycles.FirstOrDefaultAsync(c => c.Id == id, ct);
+    if (cycle is null)
+    {
+        return Results.NotFound();
+    }
+
+    if (cycle.Status != CycleStatus.Closed)
+    {
+        return Results.Conflict(new { error = "Only closed cycles can be reopened." });
+    }
+
+    cycle.Status = CycleStatus.Active;
+    db.CycleEvents.Add(new CycleEvent { Id = Guid.NewGuid(), CycleId = id, Action = "Reopened", ActorId = GetActorId(ctx), Reason = why });
+    await db.SaveChangesAsync(ct);
+    return Results.NoContent();
 });
 
 app.MapPost("/api/org/cycles/{id:guid}/activate", async (

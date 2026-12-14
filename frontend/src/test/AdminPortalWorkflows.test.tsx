@@ -24,6 +24,14 @@ jest.mock('@/lib/api', () => ({
     createCycle: jest.fn(),
     activateCycle: jest.fn(),
     unlockEmployeeGoals: jest.fn(),
+    getDirectory: jest.fn(),
+    updateCycle: jest.fn(),
+    deleteCycle: jest.fn(),
+    closeCycle: jest.fn(),
+    reopenCycle: jest.fn(),
+    getCyclePending: jest.fn(),
+    updateCompetencyFramework: jest.fn(),
+    deleteCompetencyFramework: jest.fn(),
   },
 }));
 
@@ -48,8 +56,14 @@ function renderAdmin() {
   );
 }
 
+async function pickManager(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByLabelText(/Reports to/i), 'Nir');
+  await user.click(await screen.findByRole('button', { name: /Niraj Singh\s*Lead/ }));
+}
+
 describe('admin portal workflows', () => {
   beforeEach(() => {
+    jest.clearAllMocks();
     jest.mocked(mockedApi.createUser).mockResolvedValue({} as never);
     jest.mocked(mockedApi.updateUser).mockResolvedValue({} as never);
     jest.mocked(mockedApi.createCycle).mockResolvedValue({} as never);
@@ -62,6 +76,11 @@ describe('admin portal workflows', () => {
     jest.mocked(mockedApi.getTeamGoals).mockResolvedValue(getPreviewTeamRows('emp-prangya') as never);
     jest.mocked(mockedApi.getCompetencyFrameworks).mockResolvedValue([] as never);
     jest.mocked(mockedApi.saveCompetencyFramework).mockResolvedValue({} as never);
+    jest
+      .mocked(mockedApi.getDirectory)
+      .mockResolvedValue([
+        { id: 'emp-niraj', fullName: 'Niraj Singh', designation: 'Lead', departmentName: 'Engineering' },
+      ] as never);
     mockedUseAuth.mockReturnValue({
       cycles: [...PREVIEW_CYCLES, draftCycle],
       activeCycle: PREVIEW_CYCLES[0],
@@ -74,10 +93,7 @@ describe('admin portal workflows', () => {
     renderAdmin();
     await user.click(screen.getByRole('button', { name: 'Add User' }));
 
-    const role = screen.getAllByRole('combobox')[0];
-    await chooseOption(user, role, 'Manager');
-    await user.click(screen.getByRole('button', { name: /^Remove / }));
-    await chooseOption(user, role, 'Employee');
+    await pickManager(user);
     expect(screen.getByRole('button', { name: /^Remove .*Niraj/ })).toBeInTheDocument();
 
     await user.clear(screen.getByPlaceholderText('EMP-006'));
@@ -117,14 +133,14 @@ describe('admin portal workflows', () => {
       );
     });
 
-    await user.click(screen.getByRole('button', { name: /Goal Governance & Unlock/i }));
-    await user.click((await screen.findAllByRole('button', { name: 'Unlock' }))[0]);
+    await user.click(screen.getByRole('tab', { name: 'Goal plans' }));
+    await user.click((await screen.findAllByRole('button', { name: 'Reopen goals' }))[0]);
     const reason = screen.getByPlaceholderText(/Role transition/i);
     await user.type(reason, 'No');
-    expect(screen.getByRole('button', { name: /Confirm Unlock & Log Audit/i })).toBeDisabled();
+    expect(screen.getAllByRole('button', { name: 'Reopen goals' }).at(-1)!).toBeDisabled();
     await user.clear(reason);
     await user.type(reason, 'Approved role transition');
-    await user.click(screen.getByRole('button', { name: /Confirm Unlock & Log Audit/i }));
+    await user.click(screen.getAllByRole('button', { name: 'Reopen goals' }).at(-1)!);
     await waitFor(() => {
       expect(mockedApi.unlockEmployeeGoals).toHaveBeenCalledWith(
         PREVIEW_CYCLES[0].id,
@@ -137,9 +153,10 @@ describe('admin portal workflows', () => {
   it('activates a draft cycle and enforces a valid appraisal window', async () => {
     const user = userEvent.setup();
     renderAdmin();
-    await user.click(screen.getByRole('button', { name: /Appraisal Cycles/i }));
+    await user.click(screen.getByRole('tab', { name: /Appraisal cycles/i }));
     expect(screen.getByText('Mid-Year Review')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Activate & Snapshot Org/i }));
+    await user.click(screen.getByRole('button', { name: /Activate cycle/i }));
+    await user.click(screen.getByRole('button', { name: 'Activate' }));
     await waitFor(() => expect(mockedApi.activateCycle).toHaveBeenCalledWith('cycle-draft'));
 
     await user.click(screen.getByRole('button', { name: 'Create Appraisal Cycle' }));
@@ -178,7 +195,7 @@ describe('admin portal workflows', () => {
     } as never);
 
     renderAdmin();
-    await user.click(screen.getByRole('button', { name: /Competency Frameworks/i }));
+    await user.click(screen.getByRole('tab', { name: /Competencies/i }));
     await user.click(screen.getByRole('button', { name: /Add Competency Framework/i }));
     await user.type(screen.getByPlaceholderText(/Engineering Leadership Rubric/i), 'Engineering Core Skills');
 
@@ -239,9 +256,10 @@ describe('admin portal workflows', () => {
     ] as never);
 
     renderAdmin();
-    await user.click(await screen.findByRole('button', { name: /Access Requests \(2\)/i }));
+    await user.click(await screen.findByRole('tab', { name: /Access requests \(2\)/i }));
 
     await user.click(screen.getAllByRole('button', { name: 'Approve' })[0]);
+    await pickManager(user);
     await user.click(screen.getByRole('button', { name: /Approve & Onboard User/i }));
 
     await waitFor(() =>
@@ -282,6 +300,7 @@ describe('admin portal workflows', () => {
     await user.type(screen.getByPlaceholderText('e.g., Rohan Verma'), 'Rohan Verma');
     await user.type(screen.getByPlaceholderText('rohan@andortech.com'), 'rohan@example.test');
     await user.type(screen.getByPlaceholderText('QA Engineer'), 'QA Engineer');
+    await pickManager(user);
     await user.click(screen.getByRole('button', { name: 'Create User' }));
     expect(await screen.findByText(/already in use/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -297,7 +316,7 @@ describe('admin portal workflows', () => {
     expect((await screen.findAllByText(/Cycle refused/)).length).toBeGreaterThan(0);
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
 
-    await user.click(screen.getByRole('button', { name: /Competency Frameworks/i }));
+    await user.click(screen.getByRole('tab', { name: /Competencies/i }));
     expect(await screen.findByRole('button', { name: /Add Competency Framework/i })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Add Competency Framework/i }));
     expect(screen.getByText('To save, name criterion 1, 2, 3, 4.')).toBeInTheDocument();
@@ -307,5 +326,98 @@ describe('admin portal workflows', () => {
     }
     await user.click(screen.getByRole('button', { name: 'Save Framework' }));
     expect((await screen.findAllByText(/Framework refused/)).length).toBeGreaterThan(0);
+  });
+
+  it('edits and soft-deletes draft cycles and frameworks, and filters people', async () => {
+    const user = userEvent.setup();
+    jest.mocked(mockedApi.updateCycle).mockResolvedValue(undefined as never);
+    jest.mocked(mockedApi.deleteCycle).mockRejectedValueOnce(new Error('Delete refused'));
+    jest.mocked(mockedApi.deleteCompetencyFramework).mockResolvedValue(undefined as never);
+    jest.mocked(mockedApi.updateCompetencyFramework).mockResolvedValue({} as never);
+    jest.mocked(mockedApi.getCompetencyFrameworks).mockResolvedValue([
+      {
+        id: 'fw-1',
+        name: 'Core',
+        items: [1, 2, 3, 4].map((n) => ({
+          id: `i${n}`,
+          name: `Skill ${n}`,
+          behavioralAnchors: '1: Low; 5: High',
+        })),
+      },
+    ] as never);
+    renderAdmin();
+
+    const filter = screen.getByRole('textbox', { name: 'Search people' });
+    await user.type(filter, 'nobody-at-all');
+    expect(screen.queryAllByRole('button', { name: /Edit Role \/ Manager/i })).toHaveLength(0);
+    await user.clear(filter);
+
+    await user.click(screen.getByRole('tab', { name: /Appraisal cycles/i }));
+    await user.click(screen.getAllByRole('button', { name: 'Edit' }).at(-1)!);
+    await user.click(screen.getByRole('button', { name: 'Save cycle' }));
+    await waitFor(() =>
+      expect(mockedApi.updateCycle).toHaveBeenCalledWith(
+        'cycle-draft',
+        expect.objectContaining({ name: 'Mid-Year Review' }),
+      ),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Activate cycle' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(mockedApi.activateCycle).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.type(screen.getByRole('textbox', { name: 'Reason for deleting' }), 'Created twice');
+    await user.click(screen.getAllByRole('button', { name: 'Delete' }).at(-1)!);
+    expect(await screen.findByText(/Delete refused/)).toBeInTheDocument();
+    expect(mockedApi.deleteCycle).toHaveBeenCalledWith('cycle-draft', 'Created twice');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await user.click(screen.getByRole('tab', { name: /Competencies/i }));
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByRole('button', { name: 'Save Framework' }));
+    await waitFor(() =>
+      expect(mockedApi.updateCompetencyFramework).toHaveBeenCalledWith(
+        'fw-1',
+        expect.objectContaining({ name: 'Core' }),
+      ),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.type(screen.getByRole('textbox', { name: 'Reason for deleting' }), 'No longer used');
+    await user.click(screen.getAllByRole('button', { name: 'Delete' }).at(-1)!);
+    await waitFor(() =>
+      expect(mockedApi.deleteCompetencyFramework).toHaveBeenCalledWith('fw-1', 'No longer used'),
+    );
+  });
+
+  it('closes an active cycle after showing unfinished work, and reopens a closed one', async () => {
+    const user = userEvent.setup();
+    mockedUseAuth.mockReturnValue({
+      cycles: [
+        { ...draftCycle, id: 'open', name: 'Open one', status: CycleStatus.Active },
+        { ...draftCycle, id: 'shut', name: 'Shut one', status: CycleStatus.Closed },
+      ],
+      activeCycle: PREVIEW_CYCLES[0],
+      selectedUserId: 'emp-prangya',
+    } as never);
+    jest
+      .mocked(mockedApi.getCyclePending)
+      .mockResolvedValue({ goalPlans: 2, reviews: 1, feedback: 0, compensation: 0 } as never);
+    jest.mocked(mockedApi.closeCycle).mockRejectedValueOnce(new Error('Close refused'));
+    jest.mocked(mockedApi.reopenCycle).mockResolvedValue(undefined as never);
+    renderAdmin();
+    await user.click(screen.getByRole('tab', { name: /Appraisal cycles/i }));
+
+    await user.click(screen.getByRole('button', { name: 'Close cycle' }));
+    expect(await screen.findByText(/2 goal plans, 1 reviews/)).toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: 'Close cycle' }).at(-1)!);
+    expect(await screen.findByText(/Close refused/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await user.click(screen.getByRole('button', { name: 'Reopen cycle' }));
+    await user.type(screen.getByRole('textbox', { name: 'Reason for reopening' }), 'Late corrections');
+    await user.click(screen.getByRole('button', { name: 'Reopen' }));
+    await waitFor(() => expect(mockedApi.reopenCycle).toHaveBeenCalledWith('shut', 'Late corrections'));
   });
 });

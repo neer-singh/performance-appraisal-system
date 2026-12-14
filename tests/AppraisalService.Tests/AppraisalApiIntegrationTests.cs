@@ -25,6 +25,7 @@ namespace AppraisalService.Tests;
 public class FakeOrgClient : IOrgClient
 {
     public static readonly Guid CycleId = Guid.Parse("33333333-3333-3333-3333-333333333301");
+    public static readonly Guid ClosedCycleId = Guid.NewGuid();
     public static readonly Guid EmpId = Guid.Parse("99999999-9999-9999-9999-999999999901");
     public static readonly Guid RedactedEmpId = Guid.Parse("99999999-9999-9999-9999-999999999906");
     public static readonly Guid OtherEmpId = Guid.Parse("99999999-9999-9999-9999-999999999902");
@@ -46,7 +47,9 @@ public class FakeOrgClient : IOrgClient
     public Task<OrgCycleDto?> GetCycleAsync(Guid cycleId, CancellationToken ct = default) =>
         Task.FromResult<OrgCycleDto?>(cycleId == CycleId
             ? new OrgCycleDto(CycleId, "FY 2026-27", "FY 2026-27", "Active", 1, 8)
-            : null);
+            : cycleId == ClosedCycleId
+                ? new OrgCycleDto(ClosedCycleId, "FY 2025-26", "FY 2025-26", "Closed", 1, 8)
+                : null);
 
     public Task<OrgDepartmentDto?> GetDepartmentAsync(Guid departmentId, CancellationToken ct = default) =>
         Task.FromResult<OrgDepartmentDto?>(new OrgDepartmentDto(departmentId, "Engineering", "ENG"));
@@ -153,6 +156,28 @@ public class AppraisalApiIntegrationTests(AppraisalApiFactory factory) : IClassF
         req.Headers.Add(InternalHeaders.UserRoles, roles);
         req.Headers.Add(InternalHeaders.UserName, name);
         return req;
+    }
+
+    [Fact]
+    public async Task ClosedCycleRefusesWritesEvenFromAdminButAllowsReadsAndGrowthPlans()
+    {
+        HttpClient client = factory.CreateClient();
+        string cycle = $"/api/appraisals/cycles/{FakeOrgClient.ClosedCycleId}";
+
+        async Task<HttpResponseMessage> Send(HttpMethod method, string path, string role = AppRoles.Admin)
+        {
+            HttpRequestMessage message = Authed(method, cycle + path, FakeOrgClient.HrId, role);
+            message.Content = method == HttpMethod.Get ? null : JsonContent.Create(new { });
+            return await client.SendAsync(message);
+        }
+
+        HttpResponseMessage refused = await Send(HttpMethod.Post, $"/goals/employee/{Guid.NewGuid()}/lock");
+        refused.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await refused.Content.ReadAsStringAsync()).Should().Contain("cycle is closed");
+        (await (await Send(HttpMethod.Post, $"/pip/{Guid.NewGuid()}/complete")).Content.ReadAsStringAsync())
+            .Should().NotContain("cycle is closed");
+        (await Send(HttpMethod.Get, "/pending", AppRoles.Manager)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Send(HttpMethod.Get, "/pending")).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]

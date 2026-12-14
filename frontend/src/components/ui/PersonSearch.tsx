@@ -19,13 +19,22 @@ interface PersonSearchProps {
   excludeIds?: string[];
   /** Limit results to people who can be someone's manager. */
   managersOnly?: boolean;
+  /** Shown only while the user is not typing a search. */
+  error?: string;
 }
 
 function ResultRow({ person, onPick }: { person: DirectoryEntry; onPick: (p: DirectoryEntry) => void }) {
   const handlePick = () => onPick(person);
   return (
-    <Button variant="ghost" className="w-full justify-start text-left" onClick={handlePick}>
-      {person.fullName} · {person.designation} ({person.departmentName})
+    <Button
+      variant="ghost"
+      className="h-auto w-full shrink-0 flex-col items-start gap-0 text-left whitespace-normal"
+      onClick={handlePick}
+    >
+      <span className="text-foreground">{person.fullName}</span>
+      <span className="text-[11px] font-normal">
+        {person.designation} · {person.departmentName}
+      </span>
     </Button>
   );
 }
@@ -55,6 +64,7 @@ export function PersonSearch({
   reportsOnly = false,
   excludeIds = [],
   managersOnly = false,
+  error,
 }: PersonSearchProps) {
   const [term, setTerm] = useState('');
   const query = term.trim();
@@ -84,15 +94,21 @@ export function PersonSearch({
           ))}
         </Flex>
       )}
-      <Input
-        id={id}
-        value={term}
-        onChange={handleTermChange}
-        placeholder="Type a name to search"
-        autoComplete="off"
-      />
+      {(multiple || selected.length === 0) && (
+        <Input
+          id={id}
+          value={term}
+          onChange={handleTermChange}
+          placeholder="Type a name to search"
+          autoComplete="off"
+        />
+      )}
+      {!query && error && <p className="text-xs text-red-700">{error}</p>}
       {query && (
-        <Flex direction="col" className="max-h-56 overflow-y-auto rounded-xl border border-border p-1">
+        <Flex
+          direction="col"
+          className="max-h-56 overflow-x-hidden overflow-y-auto rounded-xl border border-border p-1"
+        >
           {matches.map((person) => (
             <ResultRow key={person.id} person={person} onPick={handlePick} />
           ))}

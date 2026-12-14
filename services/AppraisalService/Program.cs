@@ -136,6 +136,27 @@ using (IServiceScope scope = app.Services.CreateScope())
 
 app.UseMiddleware<InternalGatewayMiddleware>();
 
+// A closed cycle is read-only for everyone, Admin included. PIPs are follow-ups, so they carry on.
+app.Use(async (context, next) =>
+{
+    if (!HttpMethods.IsGet(context.Request.Method)
+        && !HttpMethods.IsHead(context.Request.Method)
+        && Guid.TryParse(context.Request.RouteValues["cycleId"]?.ToString(), out Guid cycleId)
+        && !context.Request.Path.Value!.Contains("/pip/", StringComparison.OrdinalIgnoreCase))
+    {
+        IOrgClient org = context.RequestServices.GetRequiredService<IOrgClient>();
+        OrgCycleDto? cycle = await org.GetCycleAsync(cycleId, context.RequestAborted);
+        if (string.Equals(cycle?.Status, "Closed", StringComparison.OrdinalIgnoreCase))
+        {
+            context.Response.StatusCode = StatusCodes.Status409Conflict;
+            await context.Response.WriteAsJsonAsync(new { error = "This cycle is closed. An Admin must reopen it to make changes." });
+            return;
+        }
+    }
+
+    await next();
+});
+
 app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "AppraisalService" }));
 
 static Guid? GetActorId(HttpContext ctx) =>
@@ -177,6 +198,26 @@ static IResult ToHttpResult<T>(ServiceResult<T> result)
         _ => Results.Problem(result.Error, statusCode: result.StatusCode)
     };
 }
+
+// What would be left unfinished if the cycle were closed now.
+app.MapGet("/api/appraisals/cycles/{cycleId:guid}/pending", async (
+    Guid cycleId, HttpContext ctx, AppraisalDbContext db, CancellationToken ct) =>
+{
+    if (!GetActorRoles(ctx).Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase))
+    {
+        return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    return Results.Ok(new
+    {
+        goalPlans = await db.GoalPlans.CountAsync(x => x.CycleId == cycleId
+            && x.Status != GoalPlanStatus.Approved && x.Status != GoalPlanStatus.Locked, ct),
+        reviews = await db.AppraisalReviews.CountAsync(x => x.CycleId == cycleId && x.Status != AppraisalReviewStatus.Calibrated, ct),
+        feedback = await db.FeedbackRequests.CountAsync(x => x.CycleId == cycleId && x.SubmittedAtUtc == null, ct),
+        compensation = await db.CompensationRecommendations.CountAsync(x => x.CycleId == cycleId
+            && (x.Status == CompensationStatus.PendingManager || x.Status == CompensationStatus.PendingAdmin), ct)
+    });
+});
 
 app.MapGet("/api/appraisals/cycles/{cycleId:guid}/goals/me", async (
     Guid cycleId, HttpContext ctx, GoalAppService service, CancellationToken ct) =>
@@ -350,6 +391,30 @@ app.MapPost("/api/appraisals/competency-frameworks", async (
     }
 
     return ToHttpResult(await service.SaveFrameworkAsync(actorId.Value, GetActorRoles(ctx), request, ct));
+});
+
+app.MapPut("/api/appraisals/competency-frameworks/{id:guid}", async (
+    Guid id, SaveCompetencyFrameworkRequest request, HttpContext ctx, AppraisalReviewService service, CancellationToken ct) =>
+{
+    Guid? actorId = GetActorId(ctx);
+    if (actorId is null)
+    {
+        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    return ToHttpResult(await service.ChangeFrameworkAsync(id, actorId.Value, GetActorRoles(ctx), request, null, ct));
+});
+
+app.MapDelete("/api/appraisals/competency-frameworks/{id:guid}", async (
+    Guid id, string? reason, HttpContext ctx, AppraisalReviewService service, CancellationToken ct) =>
+{
+    Guid? actorId = GetActorId(ctx);
+    if (actorId is null)
+    {
+        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    return ToHttpResult(await service.ChangeFrameworkAsync(id, actorId.Value, GetActorRoles(ctx), null, reason, ct));
 });
 
 app.MapGet("/api/appraisals/cycles/{cycleId:guid}/reviews/me", async (

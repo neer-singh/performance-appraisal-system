@@ -112,7 +112,7 @@ describe('screen states', () => {
     expect(await screen.findByText(/submit failed/i)).toBeInTheDocument();
 
     await user.type(screen.getByLabelText('About whom'), 'Rak');
-    await user.click(await screen.findByRole('button', { name: /Rakesh · Engineer/ }));
+    await user.click(await screen.findByRole('button', { name: /Rakesh\s*Engineer/ }));
     expect(await screen.findByText('4 / 5')).toBeInTheDocument();
     expect(screen.getByText('Waiting')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Remove Rakesh' }));
@@ -261,14 +261,14 @@ describe('screen states', () => {
     renderAs(UserRole.Manager, <Feedback360Page />);
 
     await user.type(await screen.findByLabelText('About whom'), 'Rak');
-    await user.click(await screen.findByRole('button', { name: /Rakesh · Engineer/ }));
+    await user.click(await screen.findByRole('button', { name: /Rakesh\s*Engineer/ }));
     expect(await screen.findByText(/results refused/)).toBeInTheDocument();
     await user.type(screen.getByLabelText('Ask these people'), 'zz');
     expect(await screen.findByText('No one matches that name.')).toBeInTheDocument();
     jest.spyOn(api, 'getDirectory').mockResolvedValue([person('p1', 'Niraj')]);
     await user.clear(screen.getByLabelText('Ask these people'));
     await user.type(screen.getByLabelText('Ask these people'), 'Nir');
-    await user.click(await screen.findByRole('button', { name: /Niraj · Engineer/ }));
+    await user.click(await screen.findByRole('button', { name: /Niraj\s*Engineer/ }));
     await user.type(screen.getByLabelText('Note to providers (optional)'), 'Please');
     await user.click(screen.getByRole('button', { name: 'Send request' }));
     expect(await screen.findByText(/already asked/)).toBeInTheDocument();

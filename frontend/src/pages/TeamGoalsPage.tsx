@@ -1,3 +1,4 @@
+import { useCycleClosed } from '@/context/useCycleClosed';
 import { Card } from '@/components/ui/Card';
 import { FieldError } from '@/components/ui/Feedback';
 import { PageShell } from '@/components/ui/Shell';
@@ -54,6 +55,7 @@ function TeamGoalActionButton({
 
 export function TeamGoalsPage() {
   const { activeCycle, currentUser } = useAuth();
+  const cycleClosed = useCycleClosed();
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
 
@@ -368,7 +370,7 @@ export function TeamGoalsPage() {
                   </span>
                 </Flex>
 
-                {resolvedDetail.status === GoalStatus.Submitted && (
+                {!cycleClosed && resolvedDetail.status === GoalStatus.Submitted && (
                   <Flex direction="row" align="center" gap="2">
                     <Button type="button" onClick={handleOpenChangesModal} variant="amber" size="sm">
                       <MessageSquareWarning className="h-3.5 w-3.5" /> Request Changes

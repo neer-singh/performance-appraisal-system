@@ -1,5 +1,10 @@
 import { clsx, type ClassValue } from 'clsx';
-import { twMerge } from 'tailwind-merge';
+import { extendTailwindMerge } from 'tailwind-merge';
+
+// Our type utilities are sizes; without this a colour class would silently replace them.
+const twMerge = extendTailwindMerge({
+  extend: { classGroups: { 'font-size': [{ text: ['metric', 'caption', 'eyebrow'] }] } },
+});
 
 /** Merges Tailwind class lists cleanly using shadcn/ui standard helpers. */
 export function cn(...inputs: ClassValue[]) {

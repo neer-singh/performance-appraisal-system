@@ -1,3 +1,4 @@
+import { useCycleClosed } from '@/context/useCycleClosed';
 import { PageShell } from '@/components/ui/Shell';
 import { Checkbox, Input, Label } from '@/components/ui/Form';
 import React, { useState } from 'react';
@@ -74,6 +75,7 @@ function LiveCompensationEmployeeRow({
     reason: string;
   }) => void;
 }) {
+  const cycleClosed = useCycleClosed();
   const handleDecisionReasonInput = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (recommendation) {
       onUpdateDecisionReason(recommendation.id, event.target.value);
@@ -155,7 +157,7 @@ function LiveCompensationEmployeeRow({
             Promotion: <strong>{recommendation.promotionRecommended ? 'Recommended' : 'No'}</strong>
           </span>
           <span className="text-xs text-zinc-600">{recommendation.reason}</span>
-          {(canManagerApprove || canAdminApprove) && (
+          {!cycleClosed && (canManagerApprove || canAdminApprove) && (
             <Flex direction="row" align="center" wrap="wrap" gap="2">
               <Input
                 aria-label={`Approval reason for ${person.fullName}`}
@@ -183,7 +185,7 @@ function LiveCompensationEmployeeRow({
             </Flex>
           )}
         </Grid>
-      ) : isL1 && !isCompensationLoading ? (
+      ) : !cycleClosed && isL1 && !isCompensationLoading ? (
         <Grid className="grid gap-2 rounded-lg border border-zinc-200 p-3 md:grid-cols-[0.7fr_auto_2fr_auto] md:items-center">
           <Label className="flex flex-col gap-1.5">
             Increment % (max 11)

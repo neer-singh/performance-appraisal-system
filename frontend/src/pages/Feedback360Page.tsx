@@ -1,3 +1,4 @@
+import { useCycleClosed } from '@/context/useCycleClosed';
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
@@ -30,6 +31,7 @@ function TaskRow({ cycleId, task }: { cycleId: string; task: FeedbackTaskDto }) 
   const queryClient = useQueryClient();
   const [score, setScore] = useState(3);
   const [comment, setComment] = useState('');
+  const cycleClosed = useCycleClosed();
   const submit = useMutation({
     mutationFn: () => api.submitFeedback(cycleId, task.id, { score, comment }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['feedback-tasks', cycleId] }),
@@ -49,7 +51,7 @@ function TaskRow({ cycleId, task }: { cycleId: string; task: FeedbackTaskDto }) 
         </Badge>
       </Flex>
       {task.note && <p className="text-xs text-muted-foreground">{task.note}</p>}
-      {!task.submittedAtUtc && (
+      {!task.submittedAtUtc && !cycleClosed && (
         <>
           <Select
             value={String(score)}
@@ -101,6 +103,7 @@ function ManageFeedback({ cycleId }: { cycleId: string }) {
   const [employee, setEmployee] = useState<DirectoryEntry[]>([]);
   const [providers, setProviders] = useState<DirectoryEntry[]>([]);
   const [note, setNote] = useState('');
+  const cycleClosed = useCycleClosed();
   const employeeId = employee[0]?.id ?? '';
   const results = useQuery({
     queryKey: ['feedback-results', cycleId, employeeId],
@@ -145,26 +148,30 @@ function ManageFeedback({ cycleId }: { cycleId: string }) {
         />
         {employeeId && (
           <>
-            <PersonSearch
-              id="feedback-providers"
-              label="Ask these people"
-              selected={providers}
-              onChange={handleProvidersChange}
-              multiple
-              excludeIds={[employeeId, ...(results.data ?? []).map((r) => r.providerId)]}
-            />
-            <Label htmlFor="feedback-note">Note to providers (optional)</Label>
-            <Textarea id="feedback-note" maxLength={1000} value={note} onChange={handleNoteChange} />
-            {request.isError && (
-              <AlertBanner tone="error">
-                {getErrorMessage(request.error, 'Unable to request feedback.')}
-              </AlertBanner>
-            )}
-            <Button disabled={providers.length === 0 || request.isPending} onClick={handleRequest}>
-              Send request
-            </Button>
-            {providers.length === 0 && (
-              <p className="text-xs text-muted-foreground">Choose at least one person to ask.</p>
+            {!cycleClosed && (
+              <>
+                <PersonSearch
+                  id="feedback-providers"
+                  label="Ask these people"
+                  selected={providers}
+                  onChange={handleProvidersChange}
+                  multiple
+                  excludeIds={[employeeId, ...(results.data ?? []).map((r) => r.providerId)]}
+                />
+                <Label htmlFor="feedback-note">Note to providers (optional)</Label>
+                <Textarea id="feedback-note" maxLength={1000} value={note} onChange={handleNoteChange} />
+                {request.isError && (
+                  <AlertBanner tone="error">
+                    {getErrorMessage(request.error, 'Unable to request feedback.')}
+                  </AlertBanner>
+                )}
+                <Button disabled={providers.length === 0 || request.isPending} onClick={handleRequest}>
+                  Send request
+                </Button>
+                {providers.length === 0 && (
+                  <p className="text-xs text-muted-foreground">Choose at least one person to ask.</p>
+                )}
+              </>
             )}
             {results.isError && (
               <AlertBanner tone="error">

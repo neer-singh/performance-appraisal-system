@@ -274,6 +274,10 @@ describe('live appraisal phase 2-4 workflows', () => {
     renderWithQuery(<ManagerReviewsPage />);
     expect(await screen.findByText('Solid delivery')).toBeInTheDocument();
     expect(screen.getByText('Existing L2 calibration note')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Submit L2 Review/i })).toBeDisabled();
+    expect(screen.getByText('Rate every KRA and competency to submit.')).toBeInTheDocument();
+    await chooseOption(user, screen.getByLabelText('L2 rating for Service Reliability'), '4 / 5');
+    await chooseOption(user, screen.getByLabelText('L2 competency rating for Ownership'), '4 / 5');
     await user.type(screen.getByLabelText('Strengths'), 'Confirmed delivery');
     await user.type(screen.getByLabelText('Growth areas'), 'Scale architecture');
     await user.type(screen.getByLabelText('L2 private note'), 'Ready for senior scope');

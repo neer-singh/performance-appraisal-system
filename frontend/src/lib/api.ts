@@ -108,6 +108,7 @@ async function request<T>(url: string, config?: AxiosRequestConfig): Promise<T> 
 const get = <T>(url: string) => request<T>(url, { method: 'GET' });
 const post = <T>(url: string, data?: unknown) => request<T>(url, { method: 'POST', data });
 const put = <T>(url: string, data?: unknown) => request<T>(url, { method: 'PUT', data });
+const del = <T>(url: string) => request<T>(url, { method: 'DELETE' });
 
 export const api = {
   getMe: () => get<EmployeeProfile>('/api/org/me'),
@@ -196,6 +197,27 @@ export const api = {
     const query = params.size > 0 ? `?${params.toString()}` : '';
     return get<CompetencyFrameworkDto[]>(`/api/appraisals/competency-frameworks${query}`);
   },
+  updateCycle: (
+    id: string,
+    payload: { name: string; fiscalYear: string; goalSettingStart: string; goalSettingEnd: string },
+  ) => put<void>(`/api/org/cycles/${id}`, payload),
+  closeCycle: (id: string) => post<void>(`/api/org/cycles/${id}/close`),
+  reopenCycle: (id: string, reason: string) =>
+    post<void>(`/api/org/cycles/${id}/reopen?reason=${encodeURIComponent(reason)}`),
+  getCyclePending: (id: string) =>
+    get<{ goalPlans: number; reviews: number; feedback: number; compensation: number }>(
+      `/api/appraisals/cycles/${id}/pending`,
+    ),
+  deleteCycle: (id: string, reason: string) =>
+    del<void>(`/api/org/cycles/${id}?reason=${encodeURIComponent(reason)}`),
+  updateCompetencyFramework: (
+    id: string,
+    payload: Omit<CompetencyFrameworkDto, 'id' | 'items'> & {
+      items: Array<Omit<CompetencyFrameworkDto['items'][number], 'id'>>;
+    },
+  ) => put<CompetencyFrameworkDto>(`/api/appraisals/competency-frameworks/${id}`, payload),
+  deleteCompetencyFramework: (id: string, reason: string) =>
+    del<void>(`/api/appraisals/competency-frameworks/${id}?reason=${encodeURIComponent(reason)}`),
   saveCompetencyFramework: (
     payload: Omit<CompetencyFrameworkDto, 'id' | 'items'> & {
       items: Array<Omit<CompetencyFrameworkDto['items'][number], 'id'>>;

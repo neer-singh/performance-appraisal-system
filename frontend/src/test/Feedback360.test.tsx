@@ -62,9 +62,9 @@ describe('360 feedback', () => {
     renderAs(UserRole.Manager);
 
     await user.type(await screen.findByLabelText('About whom'), 'Rak');
-    await user.click(await screen.findByRole('button', { name: /Rakesh · Engineer/ }));
+    await user.click(await screen.findByRole('button', { name: /Rakesh\s*Engineer/ }));
     await user.type(await screen.findByLabelText('Ask these people'), 'Nir');
-    await user.click(await screen.findByRole('button', { name: /Niraj · Engineer/ }));
+    await user.click(await screen.findByRole('button', { name: /Niraj\s*Engineer/ }));
     await user.click(screen.getByRole('button', { name: 'Send request' }));
 
     await waitFor(() => expect(request).toHaveBeenCalledWith('c1', 'e1', { providerIds: ['p1'], note: '' }));

@@ -7,10 +7,13 @@ using FluentAssertions;
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 using OrgService.Contracts;
 using OrgService.Data;
+using OrgService.Domain;
 
 namespace OrgService.Tests;
 
@@ -44,6 +47,67 @@ public class OrgApiIntegrationTests(OrgApiFactory factory) : IClassFixture<OrgAp
         req.Headers.Add(InternalHeaders.UserId, actorId.ToString());
         req.Headers.Add(InternalHeaders.UserRoles, role);
         return req;
+    }
+
+    [Fact]
+    public async Task Cycles_CanBeEditedAndOnlyDraftsSoftDeleted_ByAdmin()
+    {
+        HttpClient client = factory.CreateClient();
+        var request = new CreateCycleRequest("Temp Cycle", "FY 2027-28", new DateOnly(2027, 4, 1), new DateOnly(2027, 4, 30));
+
+        async Task<HttpResponseMessage> Send(HttpMethod method, string url, string role = AppRoles.Admin, object? body = null)
+        {
+            HttpRequestMessage message = WithHeaders(method, url, OrgSeedData.AdminPrangyaId, role);
+            message.Content = body is null ? null : JsonContent.Create(body, body.GetType());
+            return await client.SendAsync(message);
+        }
+
+        HttpResponseMessage created = await Send(HttpMethod.Post, "/api/org/cycles", body: request);
+        Guid id = (await created.Content.ReadFromJsonAsync<CycleDto>())!.Id;
+        string url = $"/api/org/cycles/{id}";
+        string delete = $"{url}?reason=Created by mistake";
+
+        (await Send(HttpMethod.Put, url, AppRoles.Manager, request)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Send(HttpMethod.Delete, delete, AppRoles.Manager)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Send(HttpMethod.Put, url, body: request with { Name = "" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await Send(HttpMethod.Put, $"/api/org/cycles/{Guid.NewGuid()}", body: request)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Send(HttpMethod.Delete, $"/api/org/cycles/{Guid.NewGuid()}?reason=Created by mistake")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Send(HttpMethod.Delete, $"{url}?reason=no")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await Send(HttpMethod.Delete, url)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await Send(HttpMethod.Delete, $"/api/org/cycles/{OrgSeedData.ActiveCycleId}?reason=Created by mistake"))
+            .StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        (await Send(HttpMethod.Put, url, body: request with { Name = "Renamed Cycle" })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await (await Send(HttpMethod.Get, "/api/org/cycles")).Content.ReadFromJsonAsync<List<CycleDto>>())!
+            .Should().Contain(c => c.Id == id && c.Name == "Renamed Cycle");
+
+        (await Send(HttpMethod.Delete, delete)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await (await Send(HttpMethod.Get, "/api/org/cycles")).Content.ReadFromJsonAsync<List<CycleDto>>())!
+            .Should().NotContain(c => c.Id == id);
+        (await Send(HttpMethod.Delete, delete)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        HttpResponseMessage second = await Send(HttpMethod.Post, "/api/org/cycles", body: request);
+        string cycle = $"/api/org/cycles/{(await second.Content.ReadFromJsonAsync<CycleDto>())!.Id}";
+        const string Why = "?reason=Late corrections";
+        (await Send(HttpMethod.Post, $"{cycle}/close")).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await Send(HttpMethod.Post, $"{cycle}/reopen{Why}")).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await Send(HttpMethod.Post, $"{cycle}/activate")).EnsureSuccessStatusCode();
+        (await Send(HttpMethod.Post, $"{cycle}/close", AppRoles.Manager)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Send(HttpMethod.Post, $"{cycle}/close")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await Send(HttpMethod.Put, cycle, body: request)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await Send(HttpMethod.Post, $"{cycle}/activate")).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await Send(HttpMethod.Post, $"{cycle}/reopen{Why}", AppRoles.Manager)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Send(HttpMethod.Post, $"{cycle}/reopen")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await Send(HttpMethod.Post, $"/api/org/cycles/{Guid.NewGuid()}/close")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Send(HttpMethod.Post, $"/api/org/cycles/{Guid.NewGuid()}/reopen{Why}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Send(HttpMethod.Post, $"{cycle}/reopen{Why}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        using IServiceScope scope = factory.Services.CreateScope();
+        OrgDbContext db = scope.ServiceProvider.GetRequiredService<OrgDbContext>();
+        AppraisalCycle kept = db.AppraisalCycles.IgnoreQueryFilters().Single(c => c.Id == id);
+        kept.DeletedBy.Should().Be(OrgSeedData.AdminPrangyaId);
+        kept.DeleteReason.Should().Be("Created by mistake");
+        db.CycleEvents.Select(e => e.Action).ToList().Should().Contain(["Closed", "Reopened"]);
     }
 
     [Fact]

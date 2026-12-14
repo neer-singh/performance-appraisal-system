@@ -1,5 +1,16 @@
 namespace OrgService.Domain;
 
+/// <summary>History of closing and reopening a cycle.</summary>
+public class CycleEvent
+{
+    public Guid Id { get; set; }
+    public Guid CycleId { get; set; }
+    public string Action { get; set; } = string.Empty;
+    public Guid? ActorId { get; set; }
+    public string? Reason { get; set; }
+    public DateTime AtUtc { get; set; } = DateTime.UtcNow;
+}
+
 public enum CycleStatus
 {
     Draft = 0,
@@ -91,6 +102,9 @@ public class AppraisalCycle
     public Guid CreatedBy { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime? ActivatedAtUtc { get; set; }
+    public DateTime? DeletedAtUtc { get; set; }
+    public Guid? DeletedBy { get; set; }
+    public string? DeleteReason { get; set; }
 
     public ICollection<CycleEmployeeSnapshot> Snapshots { get; set; } = [];
 }

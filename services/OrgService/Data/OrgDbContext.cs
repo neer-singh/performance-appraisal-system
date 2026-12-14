@@ -11,6 +11,7 @@ public class OrgDbContext(DbContextOptions<OrgDbContext> options) : DbContext(op
     public DbSet<AccessRequest> AccessRequests => Set<AccessRequest>();
     public DbSet<AppraisalCycle> AppraisalCycles => Set<AppraisalCycle>();
     public DbSet<CycleEmployeeSnapshot> CycleEmployeeSnapshots => Set<CycleEmployeeSnapshot>();
+    public DbSet<CycleEvent> CycleEvents => Set<CycleEvent>();
     public DbSet<AuthSession> AuthSessions => Set<AuthSession>();
     public DbSet<DirectorySyncRun> DirectorySyncRuns => Set<DirectorySyncRun>();
 
@@ -67,6 +68,8 @@ public class OrgDbContext(DbContextOptions<OrgDbContext> options) : DbContext(op
             e.HasIndex(x => new { x.Status, x.SubmittedAtUtc });
         });
 
+        modelBuilder.Entity<CycleEvent>().ToTable("cycle_events");
+
         modelBuilder.Entity<AppraisalCycle>(e =>
         {
             e.ToTable("appraisal_cycles");
@@ -74,6 +77,8 @@ public class OrgDbContext(DbContextOptions<OrgDbContext> options) : DbContext(op
             e.Property(x => x.Name).HasMaxLength(160).IsRequired();
             e.Property(x => x.FiscalYear).HasMaxLength(32).IsRequired();
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+            e.Property(x => x.DeleteReason).HasMaxLength(500);
+            e.HasQueryFilter(x => x.DeletedAtUtc == null); // soft delete
         });
 
         modelBuilder.Entity<CycleEmployeeSnapshot>(e =>

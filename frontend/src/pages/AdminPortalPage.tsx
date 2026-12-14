@@ -1,3 +1,4 @@
+import { useCycleClosed } from '@/context/useCycleClosed';
 import { Card } from '@/components/ui/Card';
 import { PageShell } from '@/components/ui/Shell';
 import { Checkbox, FormField, Input, Label, Textarea } from '@/components/ui/Form';
@@ -6,20 +7,7 @@ import { FormSelect } from '@/components/ui/Select';
 import { useMemo, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Award,
-  CalendarRange,
-  Check,
-  Edit3,
-  GitBranch,
-  LockOpen,
-  PlayCircle,
-  Plus,
-  UserCheck,
-  UserPlus,
-  Users,
-  X,
-} from 'lucide-react';
+import { Check, Edit3, GitBranch, LockOpen, PlayCircle, Plus, UserPlus, X } from 'lucide-react';
 import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { api } from '@/lib/api';
@@ -34,10 +22,12 @@ import type {
   EmployeeProfile,
   TeamGoalRowDto,
   DirectoryEntry,
+  CompetencyFrameworkDto,
 } from '@/types/api';
 import { BadgeTone } from '@/types/enums';
 import { Button } from '@/components/ui/Button';
 import { PersonSearch } from '@/components/ui/PersonSearch';
+import { SegmentedTabs } from '@/components/ui/Tabs';
 
 enum AdminSection {
   Users = 'users',
@@ -277,17 +267,30 @@ function AdminCycleRow({
   cycle,
   isActivating,
   onActivate,
+  onEdit,
+  onDelete,
+  onClose,
+  onReopen,
 }: {
+  onClose: (cycle: AppraisalCycle) => void;
+  onReopen: (cycle: AppraisalCycle) => void;
   cycle: AppraisalCycle;
   isActivating: boolean;
-  onActivate: (cycleId: string) => void;
+  onActivate: (cycle: AppraisalCycle) => void;
+  onEdit: (cycle: AppraisalCycle) => void;
+  onDelete: (cycle: AppraisalCycle) => void;
 }) {
+  const handleCloseCycle = () => onClose(cycle);
+  const handleReopenCycle = () => onReopen(cycle);
+  const handleEditCycle = () => onEdit(cycle);
+  const handleDeleteCycle = () => onDelete(cycle);
   const handleActivateDraftCycle = () => {
-    onActivate(cycle.id);
+    onActivate(cycle);
   };
 
   return (
     <Flex
+      direction="row"
       align="center"
       justify="between"
       wrap="wrap"
@@ -308,22 +311,44 @@ function AdminCycleRow({
           </span>
         </Flex>
         <Flex direction="row" className="mt-0.5 text-xs text-zinc-500">
-          {cycle.fiscalYear} &bull; Window: {cycle.goalSettingStart} to {cycle.goalSettingEnd} &bull;
-          Snapshots: {cycle.snapshotCount}
+          {cycle.fiscalYear} &bull; Goal setting: {cycle.goalSettingStart} to {cycle.goalSettingEnd} &bull;
+          People included: {cycle.snapshotCount}
         </Flex>
       </Flex>
 
-      {cycle.status === CycleStatus.Draft && (
-        <Button
-          type="button"
-          disabled={isActivating}
-          onClick={handleActivateDraftCycle}
-          variant="success-soft"
-          size="sm"
-        >
-          <PlayCircle className="h-3.5 w-3.5" /> Activate &amp; Snapshot Org
-        </Button>
-      )}
+      <Flex direction="row" gap="2" wrap="wrap">
+        {cycle.status !== CycleStatus.Closed && (
+          <Button type="button" onClick={handleEditCycle} variant="secondary" size="sm">
+            <Edit3 className="h-3.5 w-3.5" /> Edit
+          </Button>
+        )}
+        {cycle.status === CycleStatus.Active && (
+          <Button type="button" onClick={handleCloseCycle} variant="secondary" size="sm">
+            Close cycle
+          </Button>
+        )}
+        {cycle.status === CycleStatus.Closed && (
+          <Button type="button" onClick={handleReopenCycle} variant="secondary" size="sm">
+            Reopen cycle
+          </Button>
+        )}
+        {cycle.status === CycleStatus.Draft && (
+          <>
+            <Button type="button" onClick={handleDeleteCycle} variant="danger" size="sm">
+              Delete
+            </Button>
+            <Button
+              type="button"
+              disabled={isActivating}
+              onClick={handleActivateDraftCycle}
+              variant="success-soft"
+              size="sm"
+            >
+              <PlayCircle className="h-3.5 w-3.5" /> Activate cycle
+            </Button>
+          </>
+        )}
+      </Flex>
     </Flex>
   );
 }
@@ -350,8 +375,31 @@ function UnlockPlanButton({
       } text-xs font-medium text-zinc-700 hover:bg-zinc-100`}
       variant="ghost"
     >
-      <LockOpen className="h-3.5 w-3.5" /> Unlock
+      <LockOpen className="h-3.5 w-3.5" /> Reopen goals
     </Button>
+  );
+}
+
+function FrameworkActions({
+  framework,
+  onEdit,
+  onDelete,
+}: {
+  framework: CompetencyFrameworkDto;
+  onEdit: (target: CompetencyFrameworkDto) => void;
+  onDelete: (target: CompetencyFrameworkDto) => void;
+}) {
+  const handleEditFramework = () => onEdit(framework);
+  const handleDeleteFramework = () => onDelete(framework);
+  return (
+    <Flex direction="row" gap="2">
+      <Button type="button" onClick={handleEditFramework} variant="secondary" size="sm">
+        <Edit3 className="h-3.5 w-3.5" /> Edit
+      </Button>
+      <Button type="button" onClick={handleDeleteFramework} variant="danger" size="sm">
+        Delete
+      </Button>
+    </Flex>
   );
 }
 
@@ -375,7 +423,7 @@ function ManagerSearch({
   const current = people.find((person) => person.id === value);
   const handleSelectManager = (next: DirectoryEntry[]) => onChange(next[0]?.id ?? '');
   return (
-    <Flex direction="col" gap="1">
+    <Flex direction="col" gap="1" className="col-span-full">
       <PersonSearch
         id={id}
         label={label}
@@ -383,8 +431,8 @@ function ManagerSearch({
         onChange={handleSelectManager}
         excludeIds={excludeId ? [excludeId] : []}
         managersOnly
+        error={error}
       />
-      <FieldError message={error} />
     </Flex>
   );
 }
@@ -481,6 +529,34 @@ export function AdminPortalPage() {
 
   const watchedFwItems = useWatch({ control: fwForm.control, name: 'items' });
   const unnamedCriteria = (watchedFwItems ?? []).flatMap((item, idx) => (item.name?.trim() ? [] : [idx + 1]));
+  const cycleClosed = useCycleClosed();
+  const [peopleFilter, setPeopleFilter] = useState('');
+  const [activateTarget, setActivateTarget] = useState<AppraisalCycle | null>(null);
+  const [editCycleId, setEditCycleId] = useState<string | null>(null);
+  const [editFrameworkId, setEditFrameworkId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    kind: 'cycle' | 'framework' | 'reopen';
+    id: string;
+    name: string;
+  } | null>(null);
+  const [deleteReason, setDeleteReason] = useState('');
+  const [closeTarget, setCloseTarget] = useState<AppraisalCycle | null>(null);
+  const pendingQuery = useQuery({
+    queryKey: ['cycle-pending', closeTarget?.id],
+    queryFn: () => api.getCyclePending(closeTarget!.id),
+    enabled: Boolean(closeTarget),
+  });
+  const closeMutation = useMutation({
+    mutationFn: (id: string) => api.closeCycle(id),
+    onSuccess: async () => {
+      setCloseTarget(null);
+      setErrorMsg(null);
+      await queryClient.invalidateQueries();
+    },
+    onError: (err) => setErrorMsg(getErrorMessage(err, 'Failed to close the cycle')),
+  });
+  const cycleName = useWatch({ control: cycleForm.control, name: 'name' });
+  const watchedIsActive = useWatch({ control: editUserForm.control, name: 'isActive' });
   const watchedAddRole = useWatch({ control: addUserForm.control, name: 'role' });
   const watchedEditRole = useWatch({ control: editUserForm.control, name: 'role' });
 
@@ -533,9 +609,29 @@ export function AdminPortalPage() {
     queryFn: () => api.getCompetencyFrameworks(),
   });
 
+  const saveFramework = (payload: Parameters<typeof api.saveCompetencyFramework>[0]) =>
+    editFrameworkId
+      ? api.updateCompetencyFramework(editFrameworkId, payload)
+      : api.saveCompetencyFramework(payload);
+
+  const deleteMutation = useMutation({
+    mutationFn: () =>
+      deleteTarget!.kind === 'reopen'
+        ? api.reopenCycle(deleteTarget!.id, deleteReason.trim())
+        : deleteTarget!.kind === 'cycle'
+          ? api.deleteCycle(deleteTarget!.id, deleteReason.trim())
+          : api.deleteCompetencyFramework(deleteTarget!.id, deleteReason.trim()),
+    onSuccess: async () => {
+      setDeleteTarget(null);
+      setErrorMsg(null);
+      await queryClient.invalidateQueries();
+    },
+    onError: (err) => setErrorMsg(getErrorMessage(err, 'Failed to delete')),
+  });
+
   const saveFrameworkMutation = useMutation({
     mutationFn: (values: CompetencyFrameworkFormValues) =>
-      api.saveCompetencyFramework({
+      saveFramework({
         name: values.name.trim(),
         role: values.role || null,
         departmentId: values.departmentId || null,
@@ -560,20 +656,12 @@ export function AdminPortalPage() {
   const users = useMemo(() => adminUsersQuery.data ?? [], [adminUsersQuery.data]);
   const departments = useMemo(() => departmentsQuery.data ?? [], [departmentsQuery.data]);
 
-  const managerCandidates = useMemo(
-    () =>
-      users.filter(
-        (u) =>
-          u.isActive !== false &&
-          (u.role === UserRole.Manager || u.role === UserRole.Admin) &&
-          u.id !== editTarget?.id,
-      ),
-    [users, editTarget?.id],
-  );
+  const saveCycle = async (payload: Parameters<typeof api.createCycle>[0]): Promise<unknown> =>
+    editCycleId ? api.updateCycle(editCycleId, payload) : api.createCycle(payload);
 
   const createCycleMutation = useMutation({
     mutationFn: (values: CreateCycleFormValues) =>
-      api.createCycle({
+      saveCycle({
         name: values.name.trim(),
         fiscalYear: values.fiscalYear.trim(),
         goalSettingStart: values.goalSettingStart,
@@ -696,21 +784,15 @@ export function AdminPortalPage() {
     onError: (err) => setErrorMsg(getErrorMessage(err, 'Failed to deny access request')),
   });
 
-  const getFallbackManagerId = () =>
-    (managerCandidates.find((m) => m.role === UserRole.Manager) ?? managerCandidates[0])?.id ?? '';
-
   const handleOpenAddUserModal = () => {
     setErrorMsg(null);
-    const defaultMgr =
-      users.find((u) => u.isActive !== false && u.role === UserRole.Manager) ??
-      users.find((u) => u.role === UserRole.Admin);
     addUserForm.reset({
       employeeCode: `EMP-${String(users.length + 1).padStart(3, '0')}`,
       fullName: '',
       email: '',
       designation: '',
       departmentId: departments[0]?.id ?? '',
-      l1ManagerId: defaultMgr?.id ?? '',
+      l1ManagerId: '',
       role: UserRole.Employee,
     });
     setAddUserOpen(true);
@@ -739,6 +821,7 @@ export function AdminPortalPage() {
 
   const handleOpenCreateCycleModal = () => {
     setErrorMsg(null);
+    setEditCycleId(null);
     cycleForm.reset({
       name: '',
       fiscalYear: 'FY 2026-27',
@@ -754,8 +837,72 @@ export function AdminPortalPage() {
 
   const handleOpenFrameworkModal = () => {
     setErrorMsg(null);
+    setEditFrameworkId(null);
     fwForm.reset({ name: '', role: '', departmentId: '', items: makeInitialFwItems() });
     setFwOpen(true);
+  };
+
+  const handleSelectSection = (next: AdminSection) => setSection(next);
+  const handlePeopleFilterChange = (event: React.ChangeEvent<HTMLInputElement>) =>
+    setPeopleFilter(event.target.value);
+  const handleOpenEditCycleModal = (cycle: AppraisalCycle) => {
+    setErrorMsg(null);
+    setEditCycleId(cycle.id);
+    cycleForm.reset(
+      {
+        name: cycle.name,
+        fiscalYear: cycle.fiscalYear,
+        goalSettingStart: cycle.goalSettingStart,
+        goalSettingEnd: cycle.goalSettingEnd,
+      },
+      { keepDefaultValues: true },
+    );
+    void cycleForm.trigger();
+    setCreateCycleOpen(true);
+  };
+  const handleOpenEditFramework = (framework: CompetencyFrameworkDto) => {
+    setErrorMsg(null);
+    setEditFrameworkId(framework.id);
+    fwForm.reset(
+      {
+        name: framework.name,
+        role: (framework.role ?? '') as '' | UserRole.Manager | UserRole.Employee,
+        departmentId: framework.departmentId ?? '',
+        items: framework.items.map((item) => ({
+          name: item.name,
+          description: item.description ?? '',
+          behavioralAnchors: item.behavioralAnchors,
+        })),
+      },
+      { keepDefaultValues: true },
+    );
+    void fwForm.trigger();
+    setFwOpen(true);
+  };
+  const openDelete = (kind: 'cycle' | 'framework' | 'reopen', id: string, name: string) => {
+    setErrorMsg(null);
+    setDeleteReason('');
+    setDeleteTarget({ kind, id, name });
+  };
+  const handleDeleteCycleRequest = (cycle: AppraisalCycle) => openDelete('cycle', cycle.id, cycle.name);
+  const handleDeleteFramework = (framework: CompetencyFrameworkDto) =>
+    openDelete('framework', framework.id, framework.name);
+  const handleReopenRequest = (cycle: AppraisalCycle) => openDelete('reopen', cycle.id, cycle.name);
+  const handleCloseRequest = (cycle: AppraisalCycle) => {
+    setErrorMsg(null);
+    setCloseTarget(cycle);
+  };
+  const handleDismissCloseModal = () => setCloseTarget(null);
+  const handleConfirmClose = () => closeMutation.mutate(closeTarget!.id);
+  const handleCloseDeleteModal = () => setDeleteTarget(null);
+  const handleDeleteReasonChange = (event: React.ChangeEvent<HTMLTextAreaElement>) =>
+    setDeleteReason(event.target.value);
+  const handleConfirmDelete = () => deleteMutation.mutate();
+  const handleActivateRequest = (cycle: AppraisalCycle) => setActivateTarget(cycle);
+  const handleCloseActivateModal = () => setActivateTarget(null);
+  const handleConfirmActivate = () => {
+    if (activateTarget) activateMutation.mutate(activateTarget.id);
+    setActivateTarget(null);
   };
 
   const handleCloseFrameworkModal = () => {
@@ -772,26 +919,15 @@ export function AdminPortalPage() {
     setUnlockTarget(null);
   };
 
-  const handleSelectUsersSection = () => {
-    setSection(AdminSection.Users);
-  };
-
-  const handleSelectAccessRequestsSection = () => {
-    setSection(AdminSection.AccessRequests);
-  };
-
   const handleOpenApproveAccessModal = (request: AccessRequestDto) => {
     setErrorMsg(null);
-    const defaultMgr =
-      users.find((u) => u.isActive !== false && u.role === UserRole.Manager) ??
-      users.find((u) => u.role === UserRole.Admin);
     setApproveTarget(request);
     approveAccessForm.reset({
       assignedRole: request.requestedRole,
       employeeCode: `EMP-${String(users.length + 1).padStart(3, '0')}`,
       designation: 'Software Engineer',
       departmentId: departments[0]?.id ?? '',
-      l1ManagerId: request.requestedRole === UserRole.Employee ? (defaultMgr?.id ?? '') : '',
+      l1ManagerId: '',
       decisionNote: '',
     });
   };
@@ -810,14 +946,6 @@ export function AdminPortalPage() {
     setDenyTarget(null);
   };
 
-  const handleApproveAccessRoleChange = (value: string) => {
-    const nextRole = value as UserRole;
-    if (nextRole === UserRole.Employee && !approveAccessForm.getValues('l1ManagerId')) {
-      const fallbackId = getFallbackManagerId();
-      if (fallbackId) approveAccessForm.setValue('l1ManagerId', fallbackId, { shouldValidate: true });
-    }
-  };
-
   const handleSubmitApproveAccessRequest = (values: ApproveAccessFormValues) => {
     approveAccessMutation.mutate(values);
   };
@@ -826,44 +954,12 @@ export function AdminPortalPage() {
     denyAccessMutation.mutate(values);
   };
 
-  const handleSelectCyclesSection = () => {
-    setSection(AdminSection.Cycles);
-  };
-
-  const handleSelectGovernanceSection = () => {
-    setSection(AdminSection.Governance);
-  };
-
-  const handleSelectCompetenciesSection = () => {
-    setSection(AdminSection.Competencies);
-  };
-
-  const handleAddUserRoleChange = (value: string) => {
-    const nextRole = value as UserRole;
-    if (nextRole === UserRole.Employee && !addUserForm.getValues('l1ManagerId')) {
-      const fallbackId = getFallbackManagerId();
-      if (fallbackId) addUserForm.setValue('l1ManagerId', fallbackId, { shouldValidate: true });
-    }
-  };
-
-  const handleEditUserRoleChange = (value: string) => {
-    const nextRole = value as UserRole;
-    if (nextRole === UserRole.Employee && !editUserForm.getValues('l1ManagerId')) {
-      const fallbackId = getFallbackManagerId();
-      if (fallbackId) editUserForm.setValue('l1ManagerId', fallbackId, { shouldValidate: true });
-    }
-  };
-
   const handleAppendFrameworkCriterion = () => {
     appendFwItem({ name: '', description: '', behavioralAnchors: DEFAULT_ANCHOR });
   };
 
   const handleRemoveFrameworkCriterion = (idx: number) => {
     removeFwItem(idx);
-  };
-
-  const handleActivateAppraisalCycle = (id: string) => {
-    activateMutation.mutate(id);
   };
 
   const handleSaveCompetencyFramework = (values: CompetencyFrameworkFormValues) => {
@@ -899,6 +995,10 @@ export function AdminPortalPage() {
   );
 
   const governanceRows = teamQuery.data ?? [];
+  const matchesFilter = (...fields: Array<string | null | undefined>) =>
+    fields.join(' ').toLowerCase().includes(peopleFilter.trim().toLowerCase());
+  const shownUsers = users.filter((u) => matchesFilter(u.fullName, u.email, u.departmentName));
+  const shownGovernanceRows = governanceRows.filter((r) => matchesFilter(r.fullName, r.departmentName));
   const accessRequests = accessRequestsQuery.data ?? [];
   const pendingAccessRequestCount = accessRequests.filter(
     (r) => r.status === AccessRequestStatus.Pending,
@@ -908,10 +1008,9 @@ export function AdminPortalPage() {
     <PageShell data-testid="people-cycles-page">
       <Flex direction="row" align="center" justify="between" wrap="wrap" gap="3">
         <Flex direction="col">
-          <h1 className="text-xl font-semibold tracking-tight text-zinc-900">Admin Portal</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-zinc-900">People &amp; Cycles</h1>
           <p className="mt-1 text-sm text-zinc-500">
-            Manage users, 3-role access, manager-under-manager reporting hierarchy, appraisal cycles, and
-            audit unlocks.
+            Manage people, who reports to whom, appraisal cycles, goal plans and competencies.
           </p>
         </Flex>
 
@@ -936,7 +1035,7 @@ export function AdminPortalPage() {
           <Flex className="text-metric mt-1 text-primary-strong">{orgCounts.admins}</Flex>
         </Flex>
         <Flex direction="col" className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
-          <Flex className="text-xs font-medium text-indigo-700">Managers (incl. Nested)</Flex>
+          <Flex className="text-xs font-medium text-indigo-700">Managers</Flex>
           <Flex className="text-metric mt-1 text-indigo-700">{orgCounts.managers}</Flex>
         </Flex>
         <Card direction="col" className="p-4">
@@ -945,69 +1044,29 @@ export function AdminPortalPage() {
         </Card>
       </Grid>
 
-      {/* Sub-navigation Tabs */}
-      <Flex direction="row" wrap="wrap" gap="1.5" className="border-b border-zinc-200 pb-2">
-        <Button
-          type="button"
-          onClick={handleSelectUsersSection}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold ${
-            section === AdminSection.Users
-              ? 'bg-red-50 text-primary-strong'
-              : 'text-zinc-600 hover:bg-zinc-100'
-          }`}
-          variant="ghost"
-        >
-          <Users className="h-3.5 w-3.5" /> Users &amp; Reporting Hierarchy ({users.length})
-        </Button>
-        <Button
-          type="button"
-          onClick={handleSelectAccessRequestsSection}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold ${
-            section === AdminSection.AccessRequests
-              ? 'bg-red-50 text-primary-strong'
-              : 'text-zinc-600 hover:bg-zinc-100'
-          }`}
-          variant="ghost"
-        >
-          <UserCheck className="h-3.5 w-3.5" /> Access Requests ({pendingAccessRequestCount})
-        </Button>
-        <Button
-          type="button"
-          onClick={handleSelectCyclesSection}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold ${
-            section === AdminSection.Cycles
-              ? 'bg-red-50 text-primary-strong'
-              : 'text-zinc-600 hover:bg-zinc-100'
-          }`}
-          variant="ghost"
-        >
-          <CalendarRange className="h-3.5 w-3.5" /> Appraisal Cycles ({cycles.length})
-        </Button>
-        <Button
-          type="button"
-          onClick={handleSelectGovernanceSection}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold ${
-            section === AdminSection.Governance
-              ? 'bg-red-50 text-primary-strong'
-              : 'text-zinc-600 hover:bg-zinc-100'
-          }`}
-          variant="ghost"
-        >
-          <LockOpen className="h-3.5 w-3.5" /> Goal Governance &amp; Unlock
-        </Button>
-        <Button
-          type="button"
-          onClick={handleSelectCompetenciesSection}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold ${
-            section === AdminSection.Competencies
-              ? 'bg-red-50 text-primary-strong'
-              : 'text-zinc-600 hover:bg-zinc-100'
-          }`}
-          variant="ghost"
-        >
-          <Award className="h-3.5 w-3.5" /> Competency Frameworks ({frameworksQuery.data?.length ?? 0})
-        </Button>
-      </Flex>
+      <SegmentedTabs
+        value={section}
+        onChange={handleSelectSection}
+        options={[
+          { id: AdminSection.Users, label: `People (${users.length})` },
+          ...(accessRequests.length > 0
+            ? [{ id: AdminSection.AccessRequests, label: `Access requests (${pendingAccessRequestCount})` }]
+            : []),
+          { id: AdminSection.Cycles, label: `Appraisal cycles (${cycles.length})` },
+          { id: AdminSection.Governance, label: 'Goal plans' },
+          { id: AdminSection.Competencies, label: `Competencies (${frameworksQuery.data?.length ?? 0})` },
+        ]}
+      />
+
+      {(section === AdminSection.Users || section === AdminSection.Governance) && (
+        <Input
+          aria-label="Search people"
+          placeholder="Search by name, email or department"
+          value={peopleFilter}
+          onChange={handlePeopleFilterChange}
+          className="max-w-sm"
+        />
+      )}
 
       {/* Section 1: Users & Reporting Tree */}
       {section === AdminSection.Users && (
@@ -1020,19 +1079,16 @@ export function AdminPortalPage() {
             className="border-b border-zinc-200 px-5 py-3.5"
           >
             <Flex direction="col">
-              <h2 className="text-sm font-semibold text-zinc-900">
-                Directory &amp; Multi-Level Manager Hierarchy
-              </h2>
+              <h2 className="text-sm font-semibold text-zinc-900">People and reporting lines</h2>
               <p className="text-xs text-zinc-500">
-                Managers can report to another Manager (e.g., Kavita Rao &rarr; Niraj Singh), enabling
-                multi-level goal visibility.
+                Managers see the goals and reviews of everyone who reports to them, directly or indirectly.
               </p>
             </Flex>
           </Flex>
 
           {/* Mobile Card List */}
           <Flex direction="col" className="divide-y divide-zinc-200 md:hidden">
-            {users.map((u) => (
+            {shownUsers.map((u) => (
               <MobileAdminUserCard key={u.id} user={u} onEdit={handleOpenEditUserModal} />
             ))}
           </Flex>
@@ -1051,7 +1107,7 @@ export function AdminPortalPage() {
                 </TableRow>
               </TableHeader>
               <TableBody className="divide-y divide-zinc-200">
-                {users.map((u) => (
+                {shownUsers.map((u) => (
                   <DesktopAdminUserRow key={u.id} user={u} onEdit={handleOpenEditUserModal} />
                 ))}
               </TableBody>
@@ -1072,9 +1128,7 @@ export function AdminPortalPage() {
           >
             <Flex direction="col">
               <h2 className="text-sm font-semibold text-zinc-900">Access Requests Queue</h2>
-              <p className="text-xs text-zinc-500">
-                Review authenticated Cloudflare Access users requesting workspace onboarding.
-              </p>
+              <p className="text-xs text-zinc-500">People who signed in but have no employee record yet.</p>
             </Flex>
           </Flex>
 
@@ -1166,7 +1220,11 @@ export function AdminPortalPage() {
                 key={c.id}
                 cycle={c}
                 isActivating={activateMutation.isPending}
-                onActivate={handleActivateAppraisalCycle}
+                onActivate={handleActivateRequest}
+                onEdit={handleOpenEditCycleModal}
+                onDelete={handleDeleteCycleRequest}
+                onClose={handleCloseRequest}
+                onReopen={handleReopenRequest}
               />
             ))}
           </Flex>
@@ -1178,13 +1236,13 @@ export function AdminPortalPage() {
         <Card direction="col">
           <Flex className="border-b border-zinc-200 px-5 py-3.5">
             <h2 className="text-sm font-semibold text-zinc-900">
-              Goal Plan Governance ({activeCycle?.name ?? 'Cycle'})
+              Goal plans ({activeCycle?.name ?? 'Cycle'})
             </h2>
           </Flex>
 
           <Flex direction="col" className="divide-y divide-zinc-200 md:hidden">
-            {governanceRows.map((row) => {
-              const canUnlock = isGoalUnlockable(row.status);
+            {shownGovernanceRows.map((row) => {
+              const canUnlock = !cycleClosed && isGoalUnlockable(row.status);
               return (
                 <Flex key={row.employeeId} className="gap-2 p-4" direction="col">
                   <Flex direction="row" align="start" justify="between" gap="2">
@@ -1218,12 +1276,12 @@ export function AdminPortalPage() {
                   <TableHead className="px-5 py-3">Reports To</TableHead>
                   <TableHead className="px-5 py-3">Status</TableHead>
                   <TableHead className="px-5 py-3">Weightage</TableHead>
-                  <TableHead className="px-5 py-3 text-right">Governance Action</TableHead>
+                  <TableHead className="px-5 py-3 text-right">Action</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className="divide-y divide-zinc-200">
-                {governanceRows.map((row) => {
-                  const canUnlock = isGoalUnlockable(row.status);
+                {shownGovernanceRows.map((row) => {
+                  const canUnlock = !cycleClosed && isGoalUnlockable(row.status);
                   return (
                     <TableRow key={row.employeeId} className="hover:bg-zinc-50/60">
                       <TableCell className="px-5 py-3">
@@ -1271,7 +1329,8 @@ export function AdminPortalPage() {
             <Flex direction="col">
               <h2 className="text-sm font-semibold text-zinc-900">Competency &amp; Behavioral Rubrics</h2>
               <p className="text-xs text-zinc-500">
-                Configure 30%-weighted competency criteria scoped globally or by role/department.
+                Behaviours everyone is rated on, alongside their goals. They count for 30% of the final
+                rating.
               </p>
             </Flex>
             {
@@ -1296,6 +1355,11 @@ export function AdminPortalPage() {
                   <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
                     {fw.items.length} criteria
                   </span>
+                  <FrameworkActions
+                    framework={fw}
+                    onEdit={handleOpenEditFramework}
+                    onDelete={handleDeleteFramework}
+                  />
                 </Flex>
                 <Grid cols="1-md-2" gap="2">
                   {fw.items.map((item) => (
@@ -1318,11 +1382,90 @@ export function AdminPortalPage() {
         </Card>
       )}
 
+      <Modal
+        open={Boolean(activateTarget)}
+        onClose={handleCloseActivateModal}
+        title={`Activate ${activateTarget?.name ?? ''}?`}
+        description="This records who reports to whom for the cycle and cannot be undone."
+      >
+        <Flex direction="row" justify="end" gap="2">
+          <Button type="button" onClick={handleCloseActivateModal} variant="secondary">
+            Cancel
+          </Button>
+          <Button type="button" onClick={handleConfirmActivate} variant="success">
+            Activate
+          </Button>
+        </Flex>
+      </Modal>
+
+      <Modal
+        open={Boolean(deleteTarget)}
+        onClose={handleCloseDeleteModal}
+        title={`${deleteTarget?.kind === 'reopen' ? 'Reopen' : 'Delete'} ${deleteTarget?.name ?? ''}?`}
+        description={
+          deleteTarget?.kind === 'reopen'
+            ? 'Changes become possible again. Give a reason (at least 5 characters); it is recorded.'
+            : 'Give a reason (at least 5 characters). The record is kept for audit but no longer shown.'
+        }
+      >
+        <Flex direction="col" gap="3">
+          <Textarea
+            aria-label={deleteTarget?.kind === 'reopen' ? 'Reason for reopening' : 'Reason for deleting'}
+            rows={3}
+            value={deleteReason}
+            onChange={handleDeleteReasonChange}
+          />
+          <FieldError message={errorMsg ?? undefined} />
+          <Flex direction="row" justify="end" gap="2">
+            <Button type="button" onClick={handleCloseDeleteModal} variant="secondary">
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleConfirmDelete}
+              disabled={deleteReason.trim().length < 5 || deleteMutation.isPending}
+            >
+              {deleteTarget?.kind === 'reopen' ? 'Reopen' : 'Delete'}
+            </Button>
+          </Flex>
+        </Flex>
+      </Modal>
+
+      <Modal
+        open={Boolean(closeTarget)}
+        onClose={handleDismissCloseModal}
+        title={`Close ${closeTarget?.name ?? ''}?`}
+        description="Goals, reviews, feedback, calibration and compensation become read-only. Growth plans continue. An Admin can reopen it."
+      >
+        <Flex direction="col" gap="3">
+          <p className="text-sm">
+            {pendingQuery.data
+              ? `Still unfinished: ${pendingQuery.data.goalPlans} goal plans, ${pendingQuery.data.reviews} reviews, ${pendingQuery.data.feedback} feedback requests, ${pendingQuery.data.compensation} compensation approvals.`
+              : pendingQuery.isError
+                ? 'Could not check for unfinished work.'
+                : 'Checking for unfinished work…'}
+          </p>
+          <FieldError message={errorMsg ?? undefined} />
+          <Flex direction="row" justify="end" gap="2">
+            <Button type="button" onClick={handleDismissCloseModal} variant="secondary">
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleConfirmClose}
+              disabled={pendingQuery.isLoading || closeMutation.isPending}
+            >
+              Close cycle
+            </Button>
+          </Flex>
+        </Flex>
+      </Modal>
+
       {/* Competency Framework Modal */}
       <Modal
         open={fwOpen}
         onClose={handleCloseFrameworkModal}
-        title="Create Competency Framework"
+        title={editFrameworkId ? 'Edit competency framework' : 'Create Competency Framework'}
         description="Define measurable behavioral competencies scored 1–5 alongside cycle KRAs."
       >
         <form onSubmit={fwForm.handleSubmit(handleSaveCompetencyFramework)} className="space-y-3">
@@ -1375,7 +1518,7 @@ export function AdminPortalPage() {
                 </Button>
               )}
             </Flex>
-            <Flex className="max-h-60 gap-2 overflow-y-auto pr-1" direction="col">
+            <Flex className="gap-2" direction="col">
               {fwFields.map((field, idx) => {
                 const itemError = fwForm.formState.errors.items?.[idx];
                 return (
@@ -1432,7 +1575,7 @@ export function AdminPortalPage() {
         open={addUserOpen}
         onClose={handleCloseAddUserModal}
         title="Add User to Organization"
-        description="Creates an employee/manager/admin record and automatically adds them to any Active cycle snapshot."
+        description="The new person is also added to any active appraisal cycle."
       >
         <form onSubmit={addUserForm.handleSubmit(handleCreateOrganizationUser)} className="space-y-3">
           <Grid cols="1-sm-2" gap="3">
@@ -1492,7 +1635,6 @@ export function AdminPortalPage() {
                 id="add-user-role-field"
                 control={addUserForm.control}
                 name="role"
-                onValueChange={handleAddUserRoleChange}
                 data-testid="add-user-role-select"
                 options={[
                   { value: UserRole.Employee, label: 'Employee' },
@@ -1532,7 +1674,7 @@ export function AdminPortalPage() {
 
           <p className="text-[11px] text-zinc-500">
             {watchedAddRole === UserRole.Employee
-              ? 'Required: Every Employee must be assigned to a Manager. Employees cannot view Manager or peer data.'
+              ? 'Required for employees.'
               : 'Optional: A Manager can report to another Manager (superior sees subtree only; peer managers stay isolated).'}
           </p>
 
@@ -1542,7 +1684,7 @@ export function AdminPortalPage() {
             <Button type="button" onClick={handleCloseAddUserModal} variant="secondary">
               Cancel
             </Button>
-            <Button type="submit" disabled={!addUserForm.formState.isValid || createUserMutation.isPending}>
+            <Button type="submit" disabled={createUserMutation.isPending}>
               Create User
             </Button>
           </Flex>
@@ -1580,7 +1722,6 @@ export function AdminPortalPage() {
                 id="edit-user-role-field"
                 control={editUserForm.control}
                 name="role"
-                onValueChange={handleEditUserRoleChange}
                 data-testid="edit-user-role-select"
                 options={[
                   { value: UserRole.Employee, label: 'Employee' },
@@ -1617,14 +1758,19 @@ export function AdminPortalPage() {
 
           <p className="text-[11px] text-zinc-500">
             {watchedEditRole === UserRole.Employee
-              ? 'Required: Every Employee must have a Manager.'
-              : 'Optional: Superior Managers see their reporting chain; peer Managers cannot view each other.'}
+              ? 'Required for employees.'
+              : 'Optional for managers and admins.'}
           </p>
 
           <Label className="flex items-center gap-2">
             <Checkbox {...editUserForm.register('isActive')} />
-            Active in directory &amp; user switcher
+            Active (can sign in)
           </Label>
+          {!watchedIsActive && (
+            <p className="text-xs text-red-700">
+              This person will not be able to sign in, and is left out of new cycles.
+            </p>
+          )}
 
           <FieldError message={errorMsg ?? undefined} />
 
@@ -1632,7 +1778,7 @@ export function AdminPortalPage() {
             <Button type="button" onClick={handleCloseEditUserModal} variant="secondary">
               Cancel
             </Button>
-            <Button type="submit" disabled={!editUserForm.formState.isValid || updateUserMutation.isPending}>
+            <Button type="submit" disabled={updateUserMutation.isPending}>
               Save Changes
             </Button>
           </Flex>
@@ -1643,8 +1789,12 @@ export function AdminPortalPage() {
       <Modal
         open={createCycleOpen}
         onClose={handleCloseCreateCycleModal}
-        title="Create Appraisal Cycle"
-        description="Creates a Draft cycle. Activate it when ready to freeze reporting snapshots."
+        title={editCycleId ? 'Edit appraisal cycle' : 'Create Appraisal Cycle'}
+        description={
+          editCycleId
+            ? 'Change the name, year or goal-setting dates.'
+            : 'Creates a draft. Activating it later records who reports to whom for this cycle.'
+        }
       >
         <form onSubmit={cycleForm.handleSubmit(handleCreateDraftAppraisalCycle)} className="space-y-3">
           <FormField
@@ -1667,7 +1817,7 @@ export function AdminPortalPage() {
               <Input id="cycle-fiscal-year-input" {...cycleForm.register('fiscalYear')} />
             </FormField>
             <FormField
-              label="Start Date"
+              label="Goal setting starts"
               htmlFor="cycle-goal-setting-start-input"
               error={cycleForm.formState.errors.goalSettingStart?.message}
             >
@@ -1678,7 +1828,7 @@ export function AdminPortalPage() {
               />
             </FormField>
             <FormField
-              label="End Date"
+              label="Goal setting ends"
               htmlFor="cycle-goal-setting-end-input"
               error={cycleForm.formState.errors.goalSettingEnd?.message}
             >
@@ -1689,13 +1839,16 @@ export function AdminPortalPage() {
               />
             </FormField>
           </Grid>
+          {!cycleName?.trim() && (
+            <p className="text-xs text-muted-foreground">Enter a cycle name to continue.</p>
+          )}
           <FieldError message={errorMsg ?? undefined} />
           <Flex direction="row" justify="end" gap="2" className="pt-2">
             <Button type="button" onClick={handleCloseCreateCycleModal} variant="secondary">
               Cancel
             </Button>
             <Button type="submit" disabled={!cycleForm.formState.isValid || createCycleMutation.isPending}>
-              Create Draft Cycle
+              {editCycleId ? 'Save cycle' : 'Create Draft Cycle'}
             </Button>
           </Flex>
         </form>
@@ -1705,8 +1858,8 @@ export function AdminPortalPage() {
       <Modal
         open={Boolean(unlockTarget)}
         onClose={handleCloseUnlockGoalsModal}
-        title={`Unlock Goals for ${unlockTarget?.fullName ?? ''}`}
-        description="Unlocking an Approved/Locked plan requires an audit reason (minimum 5 characters)."
+        title={`Reopen goals for ${unlockTarget?.fullName ?? ''}`}
+        description="The plan goes back to the employee to edit and submit again. Give a reason (at least 5 characters); it is recorded."
       >
         <form onSubmit={unlockForm.handleSubmit(handleUnlockEmployeeGoalPlan)} className="space-y-3">
           <Flex direction="col">
@@ -1723,7 +1876,7 @@ export function AdminPortalPage() {
               Cancel
             </Button>
             <Button type="submit" disabled={!unlockForm.formState.isValid || unlockMutation.isPending}>
-              Confirm Unlock &amp; Log Audit
+              Reopen goals
             </Button>
           </Flex>
         </form>
@@ -1756,7 +1909,6 @@ export function AdminPortalPage() {
                 id="approve-access-assigned-role-field"
                 control={approveAccessForm.control}
                 name="assignedRole"
-                onValueChange={handleApproveAccessRoleChange}
                 data-testid="approve-access-assigned-role-select"
                 options={[
                   { value: UserRole.Employee, label: 'Employee' },

@@ -1,3 +1,4 @@
+import { useCycleClosed } from '@/context/useCycleClosed';
 import { PageShell } from '@/components/ui/Shell';
 import { Label, Textarea } from '@/components/ui/Form';
 import React, { useMemo, useState } from 'react';
@@ -312,10 +313,12 @@ export function SelfReviewPage() {
     onError: (error) =>
       setSaveError(`Not submitted. ${getErrorMessage(error, 'Unable to submit self-review.')}`),
   });
+  const cycleClosed = useCycleClosed();
   const isSubmitted =
     reviewQuery.data?.status !== AppraisalReviewStatus.NotStarted &&
     reviewQuery.data?.status !== AppraisalReviewStatus.SelfDraft &&
     Boolean(reviewQuery.data);
+  const readOnly = cycleClosed || isSubmitted;
 
   const weightedScore = useMemo(() => {
     const kraAvg = computeWeightedKraAverage(
@@ -333,7 +336,7 @@ export function SelfReviewPage() {
   );
 
   const handleUpdateKraDraft = (id: string, patch: Partial<KraDraft>) => {
-    if (isSubmitted) return;
+    if (readOnly) return;
     setKraEdits((prev) => ({
       ...prev,
       [draftContextKey]: (prev[draftContextKey] ?? serverKras).map((k) =>
@@ -343,7 +346,7 @@ export function SelfReviewPage() {
   };
 
   const handleUpdateCompDraft = (id: string, rating: number) => {
-    if (isSubmitted) return;
+    if (readOnly) return;
     setCompEdits((prev) => ({
       ...prev,
       [draftContextKey]: (prev[draftContextKey] ?? serverComps).map((c) =>
@@ -482,7 +485,7 @@ export function SelfReviewPage() {
               </Flex>
             </Flex>
 
-            {!isSubmitted && (
+            {!readOnly && (
               <Button
                 variant="secondary"
                 disabled={saveMutation.isPending || kras.some((kra) => !kra.summary.trim())}
@@ -493,19 +496,21 @@ export function SelfReviewPage() {
                 <span>{saveMutation.isPending ? 'Saving…' : 'Save Draft'}</span>
               </Button>
             )}
-            <Button
-              disabled={isSubmitted || submitMutation.isPending}
-              onClick={handleOpenSubmitSelfModal}
-              className="w-full sm:w-auto"
-            >
-              {isSubmitted ? <CheckCircle2 className="h-4 w-4" /> : <Send className="h-4 w-4" />}
-              <span>{isSubmitted ? 'Self-Review Submitted' : 'Submit Self-Review'}</span>
-            </Button>
+            {(isSubmitted || !cycleClosed) && (
+              <Button
+                disabled={isSubmitted || submitMutation.isPending}
+                onClick={handleOpenSubmitSelfModal}
+                className="w-full sm:w-auto"
+              >
+                {isSubmitted ? <CheckCircle2 className="h-4 w-4" /> : <Send className="h-4 w-4" />}
+                <span>{isSubmitted ? 'Self-Review Submitted' : 'Submit Self-Review'}</span>
+              </Button>
+            )}
           </Flex>
         </CardContent>
       </Card>
 
-      {!isSubmitted && kras.some((kra) => !kra.summary.trim()) && (
+      {!readOnly && kras.some((kra) => !kra.summary.trim()) && (
         <p className="text-xs text-muted-foreground">
           Add an achievement summary for every KRA to save or submit.
         </p>
@@ -524,7 +529,7 @@ export function SelfReviewPage() {
             <KraSelfRatingCard
               key={kra.id}
               kra={kra}
-              isSubmitted={isSubmitted}
+              isSubmitted={readOnly}
               onUpdateKra={handleUpdateKraDraft}
             />
           ))}
@@ -547,7 +552,7 @@ export function SelfReviewPage() {
                 <CompetencySelfCard
                   key={comp.id}
                   comp={comp}
-                  isSubmitted={isSubmitted}
+                  isSubmitted={readOnly}
                   onUpdateComp={handleUpdateCompDraft}
                 />
               ))}

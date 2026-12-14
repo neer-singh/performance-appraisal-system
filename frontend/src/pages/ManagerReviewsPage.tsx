@@ -1,3 +1,4 @@
+import { useCycleClosed } from '@/context/useCycleClosed';
 import { PageShell } from '@/components/ui/Shell';
 import { Label, Textarea } from '@/components/ui/Form';
 import { Select } from '@/components/ui/Select';
@@ -87,7 +88,8 @@ function ManagerKraRatingCard({
           <Label className="flex flex-col gap-1.5">
             Your {reviewLevel} rating
             <Select
-              value={String(score)}
+              value={score ? String(score) : ''}
+              placeholder="Select rating"
               onValueChange={handleManagerKraScoreChange}
               aria-label={`${reviewLevel} rating for ${kra.title}`}
               disabled={!ready}
@@ -139,7 +141,8 @@ function ManagerCompetencyRatingCard({
           )}
         </Flex>
         <Select
-          value={String(score)}
+          value={score ? String(score) : ''}
+          placeholder="Select rating"
           onValueChange={handleManagerCompScoreChange}
           aria-label={`${reviewLevel} competency rating for ${item.name}`}
           disabled={!ready}
@@ -154,6 +157,7 @@ function ManagerCompetencyRatingCard({
 
 function LiveManagerReviewsPage() {
   const { activeCycle, currentUser, selectedUserId } = useAuth();
+  const cycleClosed = useCycleClosed();
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
   const teamQuery = useQuery({
@@ -246,14 +250,14 @@ function LiveManagerReviewsPage() {
       const request = {
         kraRatings: goalsQuery.data.kras.map((kra) => ({
           kraId: kra.id ?? '',
-          score: kraScores[kra.id ?? ''] ?? 3,
+          score: kraScores[kra.id ?? ''] ?? 0,
           comment: null,
         })),
         competencyRatings: frameworksQuery.data
           .flatMap((framework) => framework.items)
           .map((item) => ({
             competencyItemId: item.id,
-            score: competencyScores[item.id] ?? 3,
+            score: competencyScores[item.id] ?? 0,
             comment: null,
           })),
         strengths,
@@ -314,10 +318,11 @@ function LiveManagerReviewsPage() {
     return <AlertBanner>No employees are assigned to your review scope.</AlertBanner>;
   }
 
-  const ready =
+  const awaitingThisReview =
     reviewLevel === ReviewLevel.L1
       ? reviewQuery.data?.status === AppraisalReviewStatus.SelfSubmitted
       : reviewQuery.data?.status === AppraisalReviewStatus.L1Submitted;
+  const ready = !cycleClosed && awaitingThisReview;
   const canSubmit =
     (currentUser?.role === UserRole.Manager || currentUser?.role === UserRole.Admin) &&
     ready &&
@@ -325,7 +330,7 @@ function LiveManagerReviewsPage() {
     frameworksQuery.data;
   const reviewStatus = reviewQuery.data?.status;
   const statusBanner = (() => {
-    if (ready) return null;
+    if (ready || cycleClosed) return null;
     if (reviewStatus === AppraisalReviewStatus.L1Submitted && reviewLevel === ReviewLevel.L1) {
       return {
         tone: 'success' as const,
@@ -363,8 +368,11 @@ function LiveManagerReviewsPage() {
       : 0;
   const kraPct = reviewQuery.data?.kraWeightPercent ?? 70;
   const compPct = reviewQuery.data?.competencyWeightPercent ?? 30;
+  const allRated =
+    (goalsQuery.data?.kras ?? []).every((kra) => kraScores[kra.id ?? '']) &&
+    allCompItems.every((item) => competencyScores[item.id]);
   const livePreviewScore =
-    ready && goalsQuery.data?.kras.length && allCompItems.length
+    ready && allRated && goalsQuery.data?.kras.length && allCompItems.length
       ? computeCompositeScore(liveKraAvg, liveCompAvg, kraPct, compPct)
       : null;
 
@@ -429,11 +437,11 @@ function LiveManagerReviewsPage() {
 
           {goalsQuery.data.kras.map((kra) => (
             <ManagerKraRatingCard
-              key={kra.id}
+              key={`${selectedEmployeeId}:${reviewLevel}:${kra.id}`}
               kra={kra}
               review={reviewQuery.data}
               reviewLevel={reviewLevel}
-              score={kraScores[kra.id ?? ''] ?? 3}
+              score={kraScores[kra.id ?? ''] ?? 0}
               ready={Boolean(ready)}
               onSelectScore={handleSelectManagerKraScore}
             />
@@ -441,11 +449,11 @@ function LiveManagerReviewsPage() {
 
           {allCompItems.map((item) => (
             <ManagerCompetencyRatingCard
-              key={item.id}
+              key={`${selectedEmployeeId}:${reviewLevel}:${item.id}`}
               item={item}
               review={reviewQuery.data}
               reviewLevel={reviewLevel}
-              score={competencyScores[item.id] ?? 3}
+              score={competencyScores[item.id] ?? 0}
               ready={Boolean(ready)}
               onSelectScore={handleSelectManagerCompScore}
             />
@@ -513,18 +521,24 @@ function LiveManagerReviewsPage() {
                   {actionError}
                 </AlertBanner>
               )}
-              <Flex justify="end">
-                <Button
-                  disabled={
-                    !canSubmit ||
-                    submitMutation.isPending ||
-                    (reviewLevel === ReviewLevel.L2 && !privateNote.trim())
-                  }
-                  onClick={handleSubmitManagerReview}
-                >
-                  {submitMutation.isPending ? 'Submitting…' : `Submit ${reviewLevel} Review`}
-                </Button>
-              </Flex>
+              {ready && !allRated && (
+                <p className="text-xs text-muted-foreground">Rate every KRA and competency to submit.</p>
+              )}
+              {!cycleClosed && (
+                <Flex justify="end">
+                  <Button
+                    disabled={
+                      !canSubmit ||
+                      !allRated ||
+                      submitMutation.isPending ||
+                      (reviewLevel === ReviewLevel.L2 && !privateNote.trim())
+                    }
+                    onClick={handleSubmitManagerReview}
+                  >
+                    {submitMutation.isPending ? 'Submitting…' : `Submit ${reviewLevel} Review`}
+                  </Button>
+                </Flex>
+              )}
             </CardContent>
           </Card>
         </>

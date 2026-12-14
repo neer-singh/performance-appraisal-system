@@ -116,6 +116,66 @@ public sealed class AppraisalReviewService(
         return Ok(ToDto(framework));
     }
 
+    /// <summary>Replaces (request given) or retires a framework that no review has used yet.</summary>
+    public async Task<ServiceResult<CompetencyFrameworkDto>> ChangeFrameworkAsync(
+        Guid frameworkId, Guid actorId, IReadOnlyCollection<string> roles,
+        SaveCompetencyFrameworkRequest? replacement, string? reason, CancellationToken ct)
+    {
+        if (!IsAdmin(roles))
+        {
+            return Forbidden<CompetencyFrameworkDto>("Only HR/Admin can manage competency frameworks.");
+        }
+
+        string why = reason?.Trim() ?? string.Empty;
+        if (replacement is null && why.Length is < 5 or > 500)
+        {
+            return Bad<CompetencyFrameworkDto>("Give a reason of 5 to 500 characters.");
+        }
+
+        CompetencyFramework? current = await db.CompetencyFrameworks.Include(x => x.Items)
+            .FirstOrDefaultAsync(x => x.Id == frameworkId && x.IsActive, ct);
+        if (current is null)
+        {
+            return NotFound<CompetencyFrameworkDto>("Framework not found.");
+        }
+
+        List<Guid> itemIds = current.Items.Select(x => x.Id).ToList();
+        if (await db.CompetencyRatings.AnyAsync(x => itemIds.Contains(x.CompetencyItemId), ct))
+        {
+            return new ServiceResult<CompetencyFrameworkDto>(false, StatusCodes.Status409Conflict,
+                Error: "Reviews already use this framework, so it cannot be changed or deleted.");
+        }
+
+        CompetencyFrameworkDto result = ToDto(current);
+        if (replacement is not null)
+        {
+            ServiceResult<CompetencyFrameworkDto> saved = await SaveFrameworkAsync(actorId, roles, replacement, ct);
+            if (!saved.Success)
+            {
+                return saved;
+            }
+
+            result = saved.Data!;
+        }
+
+        current.IsActive = false;
+        db.AuditLogs.Add(new AuditLog
+        {
+            Id = Guid.NewGuid(),
+            ActorId = actorId,
+            ActorRole = AppRoles.Admin,
+            Action = replacement is null ? "CompetencyFrameworkDeleted" : "CompetencyFrameworkReplaced",
+            EntityType = nameof(CompetencyFramework),
+            EntityId = current.Id,
+            CycleId = Guid.Empty,
+            EmployeeId = Guid.Empty,
+            Reason = why.Length > 0 ? why : null,
+            BeforeJson = JsonSerializer.Serialize(new { current.Name, ItemCount = current.Items.Count })
+        });
+        await db.SaveChangesAsync(ct);
+        return Ok(result);
+    }
+
     public async Task<ServiceResult<AppraisalReviewDto>> GetReviewAsync(
         Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> roles, CancellationToken ct)
     {

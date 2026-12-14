@@ -21,6 +21,44 @@ public class AppraisalReviewServiceLifecycleTests
     private static readonly Guid DepartmentId = Guid.NewGuid();
 
     [Fact]
+    public async Task FrameworkCanBeReplacedOrDeletedByAdminUntilAReviewUsesIt()
+    {
+        using AppraisalDbContext db = CreateDb();
+        AppraisalReviewService service = CreateService(db, new ReviewOrgClient());
+        Guid admin = Guid.NewGuid();
+        var request = new SaveCompetencyFrameworkRequest("Core", null, null, true,
+            [.. Enumerable.Range(1, 4).Select(i => new CompetencyItemInput($"Skill {i}", "", "1: Low; 5: High", i))]);
+
+        async Task<Guid> Create() => (await service.SaveFrameworkAsync(admin, [AppRoles.Admin], request, default)).Data!.Id;
+        async Task<int> Change(Guid id, SaveCompetencyFrameworkRequest? replacement, string? reason, string role = AppRoles.Admin) =>
+            (await service.ChangeFrameworkAsync(id, admin, [role], replacement, reason, default)).StatusCode;
+
+        Guid first = await Create();
+        (await Change(first, null, "Not needed", AppRoles.Manager)).Should().Be(403);
+        (await Change(first, null, "no")).Should().Be(400);
+        (await Change(first, null, null)).Should().Be(400);
+        (await Change(Guid.NewGuid(), null, "Not needed")).Should().Be(404);
+        (await Change(first, request with { Name = "" }, null)).Should().Be(400);
+        db.CompetencyFrameworks.Single(x => x.Id == first).IsActive.Should().BeTrue();
+
+        (await Change(first, request with { Name = "Core v2" }, null)).Should().Be(200);
+        db.CompetencyFrameworks.Single(x => x.Id == first).IsActive.Should().BeFalse();
+        Guid second = db.CompetencyFrameworks.Single(x => x.IsActive).Id;
+        (await Change(second, null, "Not needed")).Should().Be(200);
+        (await Change(second, null, "Not needed")).Should().Be(404);
+        db.AuditLogs.Select(x => x.Action).Should()
+            .Contain(["CompetencyFrameworkReplaced", "CompetencyFrameworkDeleted"]);
+
+        Guid used = await Create();
+        Guid itemId = db.CompetencyFrameworks.Include(x => x.Items).Single(x => x.Id == used).Items.First().Id;
+        db.CompetencyRatings.Add(new CompetencyRating { Id = Guid.NewGuid(), CompetencyItemId = itemId });
+        await db.SaveChangesAsync();
+        (await Change(used, null, "Not needed")).Should().Be(409);
+        (await Change(used, request, null)).Should().Be(409);
+        db.CompetencyFrameworks.Single(x => x.Id == used).IsActive.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task SelfAndSequentialManagerReviewsRemainRedactedUntilHrCalibration()
     {
         using AppraisalDbContext db = CreateDb();

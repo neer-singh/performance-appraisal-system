@@ -1,3 +1,4 @@
+import { useCycleClosed } from '@/context/useCycleClosed';
 import { PageShell } from '@/components/ui/Shell';
 import { Input, Label } from '@/components/ui/Form';
 import { Select } from '@/components/ui/Select';
@@ -96,6 +97,7 @@ function LiveCalibrationRosterRow({
   onOpenAudit: (target: { employeeId: string; name: string }) => void;
   onFinalizeReview: (employeeId: string) => void;
 }) {
+  const cycleClosed = useCycleClosed();
   const handleSelectPerformanceLevel = (value: string) => {
     onPerformanceChange(person.id, Number(value));
   };
@@ -138,7 +140,7 @@ function LiveCalibrationRosterRow({
         value={String(performance)}
         onValueChange={handleSelectPerformanceLevel}
         aria-label={`Performance for ${person.name}`}
-        disabled={!sessionId || isAdjustmentPending}
+        disabled={cycleClosed || !sessionId || isAdjustmentPending}
         data-testid="performance-level-select"
         size="sm"
         className="w-auto"
@@ -152,7 +154,7 @@ function LiveCalibrationRosterRow({
         value={String(potential)}
         onValueChange={handleSelectPotentialLevel}
         aria-label={`Potential for ${person.name}`}
-        disabled={!sessionId || isAdjustmentPending}
+        disabled={cycleClosed || !sessionId || isAdjustmentPending}
         data-testid="potential-level-select"
         size="sm"
         className="w-auto"
@@ -165,25 +167,28 @@ function LiveCalibrationRosterRow({
       <Input
         aria-label={`Calibration reason for ${person.name}`}
         value={reason}
+        disabled={cycleClosed}
         onChange={handleOverrideReasonChange}
         placeholder="Reason for override *"
         size="sm"
       />
       <Flex align="center" wrap="wrap" gap="2">
-        <Button
-          size="sm"
-          disabled={!sessionId || !reason.trim() || isAdjustmentPending}
-          onClick={handleSaveCalibrationRow}
-        >
-          Save
-        </Button>
+        {!cycleClosed && (
+          <Button
+            size="sm"
+            disabled={!sessionId || !reason.trim() || isAdjustmentPending}
+            onClick={handleSaveCalibrationRow}
+          >
+            Save
+          </Button>
+        )}
         {sessionId && (
           <Button size="sm" variant="secondary" onClick={handleOpenCalibrationAudit}>
             <History className="h-3.5 w-3.5" />
             <span>Audit</span>
           </Button>
         )}
-        {isAdmin && review?.status === AppraisalReviewStatus.L2Submitted && (
+        {!cycleClosed && isAdmin && review?.status === AppraisalReviewStatus.L2Submitted && (
           <Button size="sm" disabled={isFinalizePending} onClick={handleFinalizeEmployeeReview}>
             Finalize Review
           </Button>
@@ -195,6 +200,7 @@ function LiveCalibrationRosterRow({
 
 function LiveCalibrationPage() {
   const { currentUser, activeCycle, selectedUserId } = useAuth();
+  const cycleClosed = useCycleClosed();
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
   const canAccessCalibration = isManagerOrAdmin(currentUser?.role);
@@ -408,7 +414,7 @@ function LiveCalibrationPage() {
         title="Calibration & 9-Box"
         subtitle="Cycle-scoped adjustments are audited with required reasons."
         actions={
-          currentUser?.role === UserRole.Admin ? (
+          !cycleClosed && currentUser?.role === UserRole.Admin ? (
             <Button disabled={createSessionMutation.isPending} onClick={handleOpenCreateSessionModal}>
               <Plus className="h-4 w-4" />
               <span>New Calibration Session</span>
