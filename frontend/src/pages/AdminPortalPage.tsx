@@ -910,8 +910,8 @@ export function AdminPortalPage() {
         <Flex direction="row" align="center" gap="2.5">
           <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
           <span>
-            <strong>Auth Mode:</strong> Hardcoded {users.length}-User Switcher (No SSO / No Password). Gateway
-            uses a single{' '}
+            <strong>Sign-in:</strong> {users.length} seeded users. Local development uses the persona
+            switcher; the shared demo uses username and password. Gateway uses a single{' '}
             <code className="rounded bg-zinc-100 px-1 py-0.5 text-[11px] text-zinc-800">
               IUserIdentityResolver
             </code>{' '}

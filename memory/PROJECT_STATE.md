@@ -6,17 +6,19 @@
 
 ---
 
-## 1. Hardcoded 5 Users & Hierarchy (`OrgService` + `AppraisalService`)
+## 1. Seeded Users & Hierarchy (`OrgService` + `AppraisalService`)
 
-3-role RBAC (`Admin`, `Manager`, `Employee`) where Kavita (`Manager`) reports to Niraj (`Manager`):
+Superseded by the 7-user roster in `services/OrgService/Data/OrgSeedData.cs` (ADR-018); emails are `username@andortech.com`, ids `22222222-2222-2222-2222-2222222222xx`:
 
-| Role | Name | Code | Email | Reports To (L1) | Skip-Level (L2) | GUID |
-|---|---|---|---|---|---|---|
-| `Admin` | Prangya Mishra | `EMP-001` | `prangya@andortech.com` | Top Level (`null`) | `null` | `22222222-2222-2222-2222-222222222201` |
-| `Manager` (Eng) | Niraj Singh | `EMP-002` | `niraj@andortech.com` | Top Level (`null`) | `null` | `22222222-2222-2222-2222-222222222202` |
-| `Manager` (Eng, **under Niraj**) | Kavita Rao (`Approved`) | `EMP-003` | `kavita@andortech.com` | Niraj (`...202`) | `null` | `22222222-2222-2222-2222-222222222203` |
-| `Employee` (Eng) | Aarav Mehta (`Draft 80%` in seed; local Docker DB now `Submitted` after 2026-12-14 smoke test) | `EMP-004` | `aarav@andortech.com` | Kavita (`...203`) | Niraj (`...202`) | `22222222-2222-2222-2222-222222222204` |
-| `Employee` (Eng) | Priya Nair (`Submitted`) | `EMP-005` | `priya@andortech.com` | Kavita (`...203`) | Niraj (`...202`) | `22222222-2222-2222-2222-222222222205` |
+| Role | Name | L1 | L2 | Id suffix |
+|---|---|---|---|---|
+| `Admin` | Prangya Priyadarshini | — | — | 201 |
+| `Manager` | Shrikanth Rao | Prangya | — | 202 |
+| `Manager` | Swopna Rani | Shrikanth | Prangya | 203 |
+| `Employee` | Rakesh Mandal | Swopna | Shrikanth | 204 |
+| `Employee` | Reshma Shaikh | Karunesh | Prangya | 205 |
+| `Admin` | Niraj | — | — | 206 |
+| `Manager` | Karunesh Mishra | Prangya | — | 207 |
 
 - **Active Cycle (`FY 2026-27 Annual Appraisal`):** `33333333-3333-3333-3333-333333333301`
 - **Pluggable Auth Seam:** `gateway/ApiGateway/Security/PluggableIdentityHandler.cs` (`IUserIdentityResolver` -> `HeaderUserIdentityResolver`), so SSO / Magic Link / Passkeys can be swapped in cleanly later. `gateway/ApiGateway/appsettings.Development.json` explicitly scopes `/api/org/users-switcher` (`org-users-route`) to `Anonymous` in `Development` only so first-time browsers bootstrap the live 5-user switcher without falling back to UI Preview Mode, while `Production` (`appsettings.json`) keeps `"AuthenticatedUser"`.

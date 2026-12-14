@@ -16,7 +16,7 @@ The live Stitch project was not edited (no Stitch access from the repo tooling);
 | Area | In the app | In Stitch |
 | --- | --- | --- |
 | Navigation | Labels `OKRs & Goals`, `Self-Review`, `People & Cycles`, `People Analytics`, grouped under `Goals & Alignment` / `Reviews & Talent` | `My Goals`, `Self-Appraisal`, `Team & Admin`, `HR Analytics`, ungrouped |
-| Header | Cycle selector, role badge, notification bell (live SignalR), user switcher | Cycle badge, role badge, switcher |
+| Header | Cycle selector, role badge, notification bell (live SignalR), user switcher | Cycle badge, role badge, user name + Sign out (switcher local-dev only); AndorTech logo; Sign In screen `d5a2b171…` |
 | 03 People & Cycles | Tabs: Users & Hierarchy, **Access Requests**, Cycles, Goal Governance & Unlock, Competency Frameworks; stat cards; department and L2 columns | Single page with cycles and directory |
 | 07 Calibration | Labelled 9-box (Low/Moderate/High potential × performance), roster with reasons, session-required banner | Named boxes (Star, Core, …), Lock Calibration button |
 | New screens | **Request Access** (Pending users), **Access Requests** admin tab, Notification Center drawer, Activity & Feedback drawer | Not designed |

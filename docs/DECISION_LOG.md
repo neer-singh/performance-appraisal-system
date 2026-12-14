@@ -40,7 +40,7 @@ Every decision below is documented with its rationale, trade-offs, and **reversi
 - **Trade-off:** Employees must allocate exact 100% before submitting for L1 approval.
 - **Reversibility:** Cycle policy can add `allow_custom_weightage_sum` or auto-normalize weights if HR chooses later.
 
-### ADR-007: Dev-Only Persona Switcher Behind Strict Environment Guard
+### ADR-007: Dev-Only Persona Switcher Behind Strict Environment Guard (Demo superseded by ADR-018)
 - **Decision:** Provide `DevAuth:Enabled` + `X-Dev-User-Id` header ONLY when `ASPNETCORE_ENVIRONMENT=Development` and explicitly enabled, alongside full Keycloak OIDC JWT validation.
 - **Rationale:** Enables zero-friction local QA across Employee, L1, L2, and HR personas without compromising production OIDC security.
 - **Trade-off:** Must remain strictly disabled in staging/production (enforced in code: throws on startup if `DevAuth:Enabled` in Production).
@@ -52,7 +52,7 @@ Every decision below is documented with its rationale, trade-offs, and **reversi
 - **Trade-off:** Requires one 5-minute App Registration in `entra.microsoft.com`.
 - **Reversibility:** Preserved as a plug-in option via `IUserIdentityResolver` (see ADR-009).
 
-### ADR-009: 3-Role Model (`Admin`, `Manager`, `Employee`) + Hardcoded 5-User Pluggable Auth Seam
+### ADR-009: 3-Role Model (`Admin`, `Manager`, `Employee`) + Hardcoded 5-User Pluggable Auth Seam (User roster and demo sign-in superseded by ADR-018)
 - **Decision:**
   1. Simplify system roles from 4 (`Employee`, `L1Manager`, `L2Manager`, `HR`) down to **3 roles (`Admin`, `Manager`, `Employee`)**, where multi-level hierarchy happens naturally via `l1_manager_id` (a `Manager` can report under another `Manager`).
   2. Remove SSO/Keycloak/Entra/passwords from the active build and run a **hardcoded 5-user dataset** (`Prangya Mishra [Admin]`, `Niraj Singh [Manager]`, `Kavita Rao [Manager under Niraj]`, `Aarav Mehta [Employee]`, `Priya Nair [Employee]`) plus a full **Admin Portal** for managing users, roles, and reporting chains.
@@ -118,3 +118,8 @@ Every decision below is documented with its rationale, trade-offs, and **reversi
 - **Rationale:** Zero-cost SSO (email OTP or any IdP Cloudflare supports) with roles still owned by our database.
 - **Reversibility:** Identity resolution is isolated in the gateway's authentication scheme; Entra ID OIDC can replace it later without downstream service changes.
 
+### ADR-018: Username + Password Sign-In for the Shared v1 Demo
+- **Context:** The demo exposed a persona switcher, so anyone with the link could act as any user. Stakeholders asked for real sign-in and sign-out with the agreed AndorTech org chart.
+- **Decision:** The demo runs `AuthMode=JwtToken` with `Auth:SharedPassword`. `POST /api/auth/login` maps the username to `username@andortech.com` (`Auth:LoginEmailDomain`), compares the password in constant time, returns a generic 401 on failure, and issues a short-lived access token (kept in memory) plus an HttpOnly refresh cookie. The frontend (`PAS_IDENTITY_MODE=password`) shows a sign-in page, restores sessions via `/api/auth/refresh`, retries once on 401, and offers Sign out (`/api/auth/logout`). The switcher endpoint requires authentication in this mode. Seeded roster: Niraj and Prangya Priyadarshini (Admin); Shrikanth Rao and Karunesh Mishra (Manager, L1 = Prangya); Swopna Rani (Manager, L1 = Shrikanth, L2 = Prangya); Rakesh Mandal (Employee, L1 = Swopna, L2 = Shrikanth); Reshma Shaikh (Employee, L1 = Karunesh, L2 = Prangya).
+- **Rationale:** Per-user identity for the demo without an IdP; the password lives only in git-ignored `infra/.env`.
+- **Open:** One shared password is acceptable for the demo only. Before real rollout, use per-user hashed passwords or Cloudflare Access (ADR-017).

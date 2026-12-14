@@ -21,7 +21,7 @@
 ### Phase 1: Foundation + Feature 1 (Goal Setting — KRA/KPI)
 1. **API Gateway (`gateway/ApiGateway`)**:
    - YARP reverse proxy routing `/api/org/*`, `/api/appraisals/*`, `/api/analytics/*`
-   - `AuthMode`: `CloudflareAccess` in production (Access JWT signature/issuer/audience/lifetime validated, email mapped to one active employee; ADR-017), `HardcodedSwitcher` persona switcher in Development only (ADR-009)
+   - `AuthMode`: `CloudflareAccess` in production (Access JWT signature/issuer/audience/lifetime validated, email mapped to one active employee; ADR-017), `JwtToken` username + password sign-in for the shared demo (ADR-018), `HardcodedSwitcher` persona switcher in Development only (ADR-009)
    - Injects `X-User-Id`, `X-User-Roles`, `X-Internal-Gateway-Secret` downstream; strips client-spoofed identity headers
    - Fixed-window rate limiting, CORS policy, structured correlation IDs
 2. **OrgService (`services/OrgService`, `org_db`)**:
@@ -41,7 +41,7 @@
    - Internal-only `/internal/analytics/goals-summary` protected by `X-Internal-Gateway-Secret` + role check (`HR` or `Manager`)
    - Queries `org_db` & `appraisal_db` via `psycopg` + `Polars` to compute completion funnel, weightage readiness, and department progress
 6. **Frontend (`frontend/`)**:
-   - Corporate SaaS shell (Left role-aware sidebar, Top bar with active cycle pill + Dev User Switcher)
+   - Corporate SaaS shell (Left role-aware sidebar, Top bar with active cycle pill, signed-in user + Sign out; Dev User Switcher in local development only; AndorTech logo in sidebar and sign-in page)
    - My Goals (Employee): sticky 100% weightage bar, KRA cards + inline KPI rows, guided empty state, Zod validation, Submit confirmation modal, Activity & Feedback drawer
    - Team Goals (L1/L2 Manager): summary KPI cards, TanStack Table of direct reports, drill-down review with `Approve All` / `Request Changes` (mandatory comment)
    - HR Operations & Analytics: Cycle create/activate UI, Unlock Employee Goals modal (mandatory reason), Apache ECharts funnel & department chart

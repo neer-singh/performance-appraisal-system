@@ -85,8 +85,8 @@
 
 | Component | Local URL / Host:Port | Dev Credentials / Header | Notes |
 |---|---|---|---|
-| Frontend (Vite / Nginx) | `http://localhost:5173` | 5-User Switcher (`Admin` / `Manager` / `Employee`, no password/SSO) | Calls API Gateway only via `/api`; includes Admin Portal |
-| API Gateway (YARP `.NET 10`) | `http://localhost:5000` | `X-Dev-User-Id` via pluggable `IUserIdentityResolver` | Single ingress for Frontend |
+| Frontend (Vite / Nginx) | `http://localhost:5173` | Local: persona switcher. Demo: username + password sign-in page (7 seeded users, shared password in `infra/.env`) | Calls API Gateway only via `/api`; includes Admin Portal |
+| API Gateway (YARP `.NET 10`) | `http://localhost:5000` | Local: `X-Dev-User-Id`. Demo: Bearer token from `POST /api/auth/login` (`AuthMode=JwtToken`) | Single ingress for Frontend |
 | OrgService (`.NET 10`) | `http://localhost:5001` (internal) | `X-Internal-Gateway-Secret: dev-gateway-secret-change-in-prod` | Direct browser calls rejected without secret |
 | AppraisalService (`.NET 10`) | `http://localhost:5002` (internal) | `X-Internal-Gateway-Secret: dev-gateway-secret-change-in-prod` | Direct browser calls rejected without secret |
 | AnalyticsService (`Python FastAPI`) | `http://analytics-service:8000` (internal) | `X-Internal-Gateway-Secret: dev-gateway-secret-change-in-prod` | Internal-only; never exposed directly |

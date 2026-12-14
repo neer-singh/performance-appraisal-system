@@ -31,7 +31,7 @@
    docker compose -f infra/docker-compose.yml up --build
    ```
 3. Open:
-   - **Web App:** `http://localhost:5173` (use the top-right **Dev QA** persona switcher to test Employee, L1 Manager, L2 Director, and HR workflows)
+   - **Web App:** `http://localhost:5173` (local development uses the **Dev QA** persona switcher; the shared demo uses username + password sign-in, see below)
    - **Mailpit Email UI:** `http://localhost:8025`
    - **RabbitMQ Management:** `http://localhost:15672` (`guest` / `guest`)
 
@@ -68,7 +68,7 @@ npm run build
 
 ## Free public demo (no domain, no cost)
 
-Shares the local stack on a random `https://*.trycloudflare.com` URL through a Cloudflare Quick Tunnel, behind an nginx password gate. Demo seed data and the user switcher only; the URL changes on every tunnel restart and works only while this machine and Docker are running.
+Shares the local stack on a random `https://*.trycloudflare.com` URL through a Cloudflare Quick Tunnel, behind an nginx password gate. Demo seed data with username + password sign-in (`AuthMode=JwtToken`, ADR-018); the URL changes on every tunnel restart and works only while this machine and Docker are running.
 
 1. Create the git-ignored password gate (once):
    ```bash
@@ -83,3 +83,5 @@ Shares the local stack on a random `https://*.trycloudflare.com` URL through a C
 4. Stop sharing: `docker compose -f infra/docker-compose.yml -f infra/docker-compose.demo.yml stop quick-tunnel`
 
 For a protected production deployment with Cloudflare Access, see the public Compose profile above.
+
+**Shared demo (`infra/docker-compose.demo.yml`):** sign in with a username (`niraj`, `prangya`, `shrikanth`, `swopna`, `rakesh`, `karunesh`, `reshma`) and the shared demo password from `infra/.env` (`DEMO_LOGIN_PASSWORD`, never committed). Use **Sign out** in the header to switch users.

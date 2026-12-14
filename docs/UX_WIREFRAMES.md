@@ -55,7 +55,7 @@ flowchart TD
 +------------------------------------------------------------------------------+
 | Employee           | Dept        | Weightage | Status           | Action     |
 |--------------------+-------------+-----------+------------------+------------|
-| Aarav Mehta        | Engineering | 100.00%   | [Submitted]      | [Review >] |
+| Rakesh Mandal      | Engineering | 100.00%   | [Submitted]      | [Review >] |
 | Priya Nair         | Engineering | 100.00%   | [Approved]       | [View >]   |
 | Rohan Kulkarni     | Engineering | 75.00%    | [Draft]          | [View >]   |
 +------------------------------------------------------------------------------+
@@ -72,7 +72,7 @@ Drill-down Review Drawer / Page:
 | [+ Create Cycle]                                                             |
 | Active Cycle: FY 2026-27  | Goal Window: Apr 1 - Apr 30 | [Snapshot: 10 emp] |
 | Governance Queue:                                                            |
-| - Aarav Mehta [Approved]  -> [Unlock Goals] (Modal requires audit reason)    |
+| - Rakesh Mandal [Approved]  -> [Unlock Goals] (Modal requires audit reason)    |
 +------------------------------------------------------------------------------+
 | Goal Analytics Dashboard (Powered by Python AnalyticsService)                |
 | [Completion: 62.5%] [Submitted/Approved: 5/8] [Avg KRAs: 3.4] [100% Valid]   |
