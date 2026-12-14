@@ -37,7 +37,7 @@ Superseded by the 7-user roster in `services/OrgService/Data/OrgSeedData.cs` (AD
 ---
 
 ## 2a. Current Architecture Facts (added 2026-12-14)
-- **Auth:** `AuthMode=CloudflareAccess` in production (ADR-017): gateway validates `Cf-Access-Jwt-Assertion`/`CF_Authorization`, maps verified email to one active employee; unknown users get the access-request flow. Development uses `HardcodedSwitcher` + `X-Dev-User-Id`.
+- **Auth:** v1 production uses `AuthMode=JwtToken` — username + one shared password (ADR-018, D1). `AuthMode=CloudflareAccess` (ADR-017) is built, not deployed (optional outer gate): gateway validates `Cf-Access-Jwt-Assertion`/`CF_Authorization`, maps verified email to one active employee; unknown users get the access-request flow. Development uses `HardcodedSwitcher` + `X-Dev-User-Id`.
 - **Open decision:** the gateway/Org session-token layer (`/api/auth/*`: access JWT, rotating refresh cookie, idle/absolute timeout, logout/revocation) is implemented and tested but **not used by the frontend**; user must choose to wire it in (adds logout + idle timeout) or remove it.
 - **Events:** AppraisalService uses the MassTransit EF Core bus outbox (Postgres); publish happens before `SaveChanges`. Tests use the in-memory bus/DB, which cannot catch Postgres translation issues: avoid `string.Equals(..., StringComparison)` in EF queries (use `ToLower()` against normalised values).
 - **UI (ADR-016):** all UI from `frontend/src/components/ui` (shadcn pattern; Radix Select/Dialog/Tabs); colours only from CSS-variable tokens in `src/index.css` (`themeColor()` for charts); Button variants instead of className restyling; `Card`/`Section`/`PageShell`; `@apply` utilities `text-eyebrow`/`text-caption`/`text-metric`.
