@@ -5,11 +5,11 @@ flowchart TB
   end
   subgraph Free["Free public demo · runs while the host PC is on"]
     direction LR
-    qt[Cloudflare Quick Tunnel<br/>random trycloudflare.com URL] --> gate[nginx password gate] --> stack1[Compose stack<br/>demo seed data]
+    qt[Cloudflare Quick Tunnel<br/>random trycloudflare.com URL] --> gate[nginx password gate] --> stack1[Compose stack · demo seed data<br/>Sign in: username + shared password]
   end
   subgraph Prod["Production · pending a domain"]
     direction LR
-    ci[GitHub Actions<br/>tests · 85% coverage · scans] -->|main only| stack2[Public Compose profile<br/>Production · loopback ports]
-    t[Cloudflare Tunnel<br/>own hostname] --> acc[Cloudflare Access<br/>email allow policy] --> stack2
+    ci[GitHub Actions<br/>tests · 85% coverage · scans] -->|main only| stack2[Public Compose profile · loopback ports<br/>v1 sign-in: username + shared password<br/>v2: Microsoft Entra]
+    t[Cloudflare Tunnel<br/>own hostname] --> acc[Cloudflare Access · optional outer gate<br/>built, not deployed] --> stack2
   end
   Local ~~~ Free ~~~ Prod
