@@ -125,7 +125,7 @@ function KraSelfRatingCard({
             {kra.title} — {kra.weightage}%
           </CardTitle>
         </Flex>
-        <Badge tone={BadgeTone.Crimson}>{kra.rating}/5</Badge>
+        <Badge tone={BadgeTone.Crimson}>{kra.rating || '—'}/5</Badge>
       </CardHeader>
       <CardContent className="gap-4">
         <Flex direction="col">
@@ -206,7 +206,7 @@ function CompetencySelfCard({
     <Flex direction="col" className="rounded-xl border border-border bg-muted/50 p-3">
       <Flex direction="row" align="center" justify="between" gap="2">
         <span className="text-xs font-semibold text-foreground">{comp.name}</span>
-        <Badge tone={comp.rating >= 5 ? BadgeTone.Crimson : BadgeTone.Slate}>{comp.rating}/5</Badge>
+        <Badge tone={comp.rating >= 5 ? BadgeTone.Crimson : BadgeTone.Slate}>{comp.rating || '—'}/5</Badge>
       </Flex>
       <Grid className="mt-2 grid grid-cols-5 gap-1.5">
         {SCORE_SCALE.map((val) => (
@@ -258,7 +258,7 @@ export function SelfReviewPage() {
         code: `KRA ${String(index + 1).padStart(2, '0')}`,
         title: kra.title,
         weightage: kra.weightage,
-        rating: saved?.score ?? 3,
+        rating: saved?.score ?? 0,
         summary: saved?.achievementSummary ?? '',
         evidence: saved?.evidenceLinks ? saved.evidenceLinks.split('\n').filter(Boolean) : [],
       };
@@ -277,13 +277,15 @@ export function SelfReviewPage() {
       .map((item) => ({
         id: item.id,
         name: item.name,
-        rating: selfCompetencies.get(item.id) ?? 3,
+        rating: selfCompetencies.get(item.id) ?? 0,
       }));
   }, [frameworksQuery.data, reviewQuery.data]);
 
   const draftContextKey = `${cycleId}:${currentUser?.id ?? ''}:${reviewQuery.dataUpdatedAt}`;
   const kras = kraEdits[draftContextKey] ?? serverKras;
   const comps = compEdits[draftContextKey] ?? serverComps;
+
+  const allRated = [...kras, ...comps].every((item) => item.rating > 0);
 
   const saveMutation = useMutation({
     mutationFn: () =>
@@ -488,7 +490,7 @@ export function SelfReviewPage() {
             {!readOnly && (
               <Button
                 variant="secondary"
-                disabled={saveMutation.isPending || kras.some((kra) => !kra.summary.trim())}
+                disabled={saveMutation.isPending || !allRated || kras.some((kra) => !kra.summary.trim())}
                 onClick={handleSaveSelfReviewDraft}
                 className="w-full sm:w-auto"
               >
@@ -498,7 +500,7 @@ export function SelfReviewPage() {
             )}
             {(isSubmitted || !cycleClosed) && (
               <Button
-                disabled={isSubmitted || submitMutation.isPending}
+                disabled={isSubmitted || !allRated || submitMutation.isPending}
                 onClick={handleOpenSubmitSelfModal}
                 className="w-full sm:w-auto"
               >
@@ -510,9 +512,9 @@ export function SelfReviewPage() {
         </CardContent>
       </Card>
 
-      {!readOnly && kras.some((kra) => !kra.summary.trim()) && (
+      {!readOnly && (!allRated || kras.some((kra) => !kra.summary.trim())) && (
         <p className="text-xs text-muted-foreground">
-          Add an achievement summary for every KRA to save or submit.
+          Rate every KRA and competency, and add an achievement summary for every KRA, to save or submit.
         </p>
       )}
 

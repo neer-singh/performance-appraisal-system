@@ -37,6 +37,8 @@ flowchart LR
 - **`departments`**: `id (uuid PK)`, `name`, `code`, `created_at`
 - **`employees`**: `id (uuid PK)`, `employee_code (unique)`, `full_name`, `email (unique)`, `designation`, `department_id (FK)`, `l1_manager_id (nullable FK)`, `l2_manager_id (nullable FK)`, `role` (`Employee`, `L1Manager`, `L2Manager`, `HR`), `is_active`, `joined_at`
 - **`appraisal_cycles`**: `id (uuid PK)`, `name`, `fiscal_year`, `status` (`Draft`, `Active`, `Closed`), `goal_setting_start`, `goal_setting_end`, `min_kras`, `max_kras`, `created_by`, `activated_at`
+- **`cycle_events`**: `id (uuid PK)`, `cycle_id`, `action` (`Closed`, `Reopened`), `actor_id`, `reason`, `at_utc`
+- **Closing a cycle** (Admin): goals, reviews, 360° feedback, calibration and compensation become read-only for everyone (API returns 409); PIPs continue. Reopening needs a reason and is recorded.
 - **`cycle_employee_snapshots`**: `id (uuid PK)`, `cycle_id (FK)`, `employee_id (FK)`, `department_id`, `department_name`, `l1_manager_id`, `l2_manager_id`, `designation`, `snapshot_at` — **Protects active evaluations from mid-cycle org re-orgs.**
 
 ### `appraisal_db` (`AppraisalService`)
