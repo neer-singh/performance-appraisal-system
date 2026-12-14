@@ -409,9 +409,7 @@ export function SelfReviewPage() {
 
   if (goalsQuery.isError || reviewQuery.isError || frameworksQuery.isError) {
     return (
-      <AlertBanner tone="error">
-        Unable to load your self-review. Verify the appraisal service and approved goal plan are available.
-      </AlertBanner>
+      <AlertBanner tone="error">Unable to load your self-review. Please try again in a moment.</AlertBanner>
     );
   }
 

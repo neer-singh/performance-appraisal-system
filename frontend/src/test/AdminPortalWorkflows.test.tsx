@@ -419,7 +419,7 @@ describe('admin portal workflows', () => {
     await user.click(screen.getByRole('tab', { name: /Appraisal cycles/i }));
 
     await user.click(screen.getByRole('button', { name: 'Close cycle' }));
-    expect(await screen.findByText(/2 goal plans, 1 reviews/)).toBeInTheDocument();
+    expect(await screen.findByText(/goal plans: 2, reviews: 1/)).toBeInTheDocument();
     await user.click(screen.getAllByRole('button', { name: 'Close cycle' }).at(-1)!);
     expect(await screen.findByText(/Close refused/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));

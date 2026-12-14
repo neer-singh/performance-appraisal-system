@@ -738,7 +738,7 @@ export function MyGoalsPage() {
   if (goalsQuery.isError || !resolvedPlan) {
     return (
       <AlertBanner tone="error">
-        Unable to load your goal plan right now. Please verify the API Gateway is running.
+        Unable to load your goal plan right now. Please try again in a moment.
       </AlertBanner>
     );
   }

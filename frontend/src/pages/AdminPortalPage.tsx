@@ -1389,7 +1389,7 @@ export function AdminPortalPage() {
         <Flex direction="col" gap="3">
           <p className="text-sm">
             {pendingQuery.data
-              ? `Still unfinished: ${pendingQuery.data.goalPlans} goal plans, ${pendingQuery.data.reviews} reviews, ${pendingQuery.data.feedback} feedback requests, ${pendingQuery.data.compensation} compensation approvals.`
+              ? `Still unfinished — goal plans: ${pendingQuery.data.goalPlans}, reviews: ${pendingQuery.data.reviews}, feedback requests: ${pendingQuery.data.feedback}, compensation approvals: ${pendingQuery.data.compensation}.`
               : pendingQuery.isError
                 ? 'Could not check for unfinished work.'
                 : 'Checking for unfinished work…'}

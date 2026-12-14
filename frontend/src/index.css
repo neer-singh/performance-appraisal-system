@@ -140,3 +140,11 @@ textarea:focus-visible {
     min-width: 40px;
   }
 }
+
+/* A name or title with no spaces must wrap, not push the row off screen. */
+@layer utilities {
+  .pp-app-main :is(.pp-name, .pp-meta, .pp-muted-xs, .pp-strong, .pp-calibration-row > *, td) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}

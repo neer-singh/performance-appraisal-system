@@ -26,7 +26,7 @@ public static class GoalStateMachine
 
         if (kras.Count < minKras)
         {
-            errors.Add($"At least {minKras} KRA is required before submission.");
+            errors.Add($"Add at least {minKras} KRA(s) before submitting.");
         }
 
         if (kras.Count > maxKras)
