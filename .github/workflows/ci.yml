@@ -157,6 +157,8 @@ jobs:
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
           RABBITMQ_USER: ${{ secrets.RABBITMQ_USER }}
           RABBITMQ_PASS: ${{ secrets.RABBITMQ_PASS }}
+          LOGIN_SHARED_PASSWORD: ${{ secrets.LOGIN_SHARED_PASSWORD }}
+          AUTH_JWT_SIGNING_KEY: ${{ secrets.AUTH_JWT_SIGNING_KEY }}
           CLOUDFLARE_ISSUER: ${{ secrets.CLOUDFLARE_ISSUER }}
           CLOUDFLARE_AUDIENCE: ${{ secrets.CLOUDFLARE_AUDIENCE }}
           CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
@@ -171,6 +173,8 @@ jobs:
               POSTGRES_PASSWORD = $env:POSTGRES_PASSWORD
               RABBITMQ_USER = $env:RABBITMQ_USER
               RABBITMQ_PASS = $env:RABBITMQ_PASS
+              LOGIN_SHARED_PASSWORD = $env:LOGIN_SHARED_PASSWORD
+              AUTH_JWT_SIGNING_KEY = $env:AUTH_JWT_SIGNING_KEY
               CLOUDFLARE_ISSUER = $env:CLOUDFLARE_ISSUER
               CLOUDFLARE_AUDIENCE = $env:CLOUDFLARE_AUDIENCE
               CLOUDFLARE_TUNNEL_TOKEN = $env:CLOUDFLARE_TUNNEL_TOKEN
@@ -185,6 +189,9 @@ jobs:
             }
             if ($env:INTERNAL_GATEWAY_SECRET.Length -lt 32) {
               throw "INTERNAL_GATEWAY_SECRET must contain at least 32 characters."
+            }
+            if ($env:AUTH_JWT_SIGNING_KEY.Length -lt 32) {
+              throw "AUTH_JWT_SIGNING_KEY must contain at least 32 characters."
             }
             if ($env:POSTGRES_PASSWORD.Length -lt 24 -or $env:RABBITMQ_PASS.Length -lt 24) {
               throw "Database and RabbitMQ passwords must contain at least 24 characters."
@@ -205,7 +212,9 @@ jobs:
             }
             @"
           ASPNETCORE_ENVIRONMENT=Production
-          AUTH_MODE=CloudflareAccess
+          AUTH_MODE=JwtToken
+          LOGIN_SHARED_PASSWORD=$env:LOGIN_SHARED_PASSWORD
+          AUTH_JWT_SIGNING_KEY=$env:AUTH_JWT_SIGNING_KEY
           COMPOSE_PROJECT_NAME=pas-public-demo
           CONTAINER_PREFIX=pas-public-demo
           HOST_BIND_ADDRESS=127.0.0.1

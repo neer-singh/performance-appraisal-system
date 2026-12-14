@@ -80,7 +80,7 @@ else
         !string.Equals(authMode, EntraIdSettings.Mode, StringComparison.OrdinalIgnoreCase) &&
         !string.Equals(authMode, "JwtToken", StringComparison.OrdinalIgnoreCase))
     {
-        throw new InvalidOperationException("CloudflareAccess or EntraId authentication is required outside Development.");
+        throw new InvalidOperationException("JwtToken, CloudflareAccess or EntraId authentication is required outside Development.");
     }
 
     JwtSessionTokenService.ValidateStrongSecret(internalSecret, "InternalGateway:Secret");

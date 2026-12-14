@@ -2,7 +2,7 @@ services:
   frontend:
     build:
       args:
-        PAS_IDENTITY_MODE: cloudflare
+        PAS_IDENTITY_MODE: password
 
   org-service:
     environment:
@@ -24,4 +24,10 @@ services:
   api-gateway:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      AuthMode: CloudflareAccess
+      # v1 sign-in (ADR-018): username + one shared password. Cloudflare Access may still sit in front as an
+      # optional outer gate at the Cloudflare edge; the app itself signs people in.
+      AuthMode: JwtToken
+      Auth__SharedPassword: ${LOGIN_SHARED_PASSWORD:?Set LOGIN_SHARED_PASSWORD in .env.public}
+      Auth__JwtSigningKey: ${AUTH_JWT_SIGNING_KEY:?Set AUTH_JWT_SIGNING_KEY in .env.public}
+      Auth__LoginEmailDomain: andortech.com
+      ReverseProxy__Routes__org-users-route__AuthorizationPolicy: AuthenticatedUser

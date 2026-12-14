@@ -3,7 +3,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
-# cloudflare (default, safe for public builds) or development (local user switcher)
+# password (v1 username + shared password sign-in), cloudflare (default, Cloudflare Access) or development (local user switcher)
 ARG PAS_IDENTITY_MODE=cloudflare
 ENV PAS_IDENTITY_MODE=$PAS_IDENTITY_MODE
 RUN npm run build
