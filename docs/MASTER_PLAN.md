@@ -21,7 +21,7 @@
 ### Phase 1: Foundation + Feature 1 (Goal Setting — KRA/KPI)
 1. **API Gateway (`gateway/ApiGateway`)**:
    - YARP reverse proxy routing `/api/org/*`, `/api/appraisals/*`, `/api/analytics/*`
-   - `AuthMode`: `CloudflareAccess` in production (Access JWT signature/issuer/audience/lifetime validated, email mapped to one active employee; ADR-017), `JwtToken` username + password sign-in for the shared demo (ADR-018), `HardcodedSwitcher` persona switcher in Development only (ADR-009)
+   - `AuthMode`: `CloudflareAccess` in production (Access JWT signature/issuer/audience/lifetime validated, email mapped to one active employee; ADR-017), `JwtToken` username + one shared password for all v1 users (ADR-018), `HardcodedSwitcher` persona switcher in Development only (ADR-009)
    - Injects `X-User-Id`, `X-User-Roles`, `X-Internal-Gateway-Secret` downstream; strips client-spoofed identity headers
    - Fixed-window rate limiting, CORS policy, structured correlation IDs
 2. **OrgService (`services/OrgService`, `org_db`)**:

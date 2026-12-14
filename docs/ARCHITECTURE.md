@@ -52,7 +52,7 @@ flowchart LR
 
 ### Authentication & Pluggable Identity Seam
 - **Single Pluggable Seam (`IUserIdentityResolver`):** `ApiGateway` isolates identity lookup inside `gateway/ApiGateway/Security/PluggableIdentityHandler.cs`. All downstream services (`OrgService`, `AppraisalService`, `AnalyticsService`) remain completely auth-mechanism-agnostic and only trust Gateway-forwarded headers (`X-User-Id`, `X-User-Roles`, `X-Internal-Gateway-Secret`).
-- **Current v1 Modes:** Local development uses the persona switcher (`HardcodedSwitcher`, `X-Dev-User-Id`). The shared demo uses username + password sign-in (`AuthMode=JwtToken`, ADR-018): `POST /api/auth/login` maps `username` to `username@andortech.com`, checks the shared password in constant time, and issues an in-memory access token plus an HttpOnly refresh cookie; `/api/auth/refresh` and `/api/auth/logout` complete the session. Production target remains Cloudflare Access (ADR-017).
+- **Current v1 Modes:** Local development uses the persona switcher (`HardcodedSwitcher`, `X-Dev-User-Id`). v1 signs everyone in with a username and one shared password (`AuthMode=JwtToken`, ADR-018, decided 2026-12-14): `POST /api/auth/login` maps `username` to `username@andortech.com`, checks the shared password in constant time, and issues an in-memory access token plus an HttpOnly refresh cookie; `/api/auth/refresh` and `/api/auth/logout` complete the session. Cloudflare Access (ADR-017) is built but not deployed.
 - **Future Swap (Zero Service Rewrites):** Replace `HeaderUserIdentityResolver` with Passwordless Email OTP/Magic-Link, WebAuthn Passkeys, or Microsoft Entra ID OIDC JWT validation when ready.
 
 ### Authorization (3 Roles + Recursive Hierarchy ABAC)
