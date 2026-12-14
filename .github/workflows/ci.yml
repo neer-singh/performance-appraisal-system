@@ -2,10 +2,15 @@ name: CI & DevSecOps Pipeline
 
 on:
   push:
-    branches: [main, feat/*]
+    branches: [main, develop, feat/*]
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy the selected branch to production after all checks pass
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -134,8 +139,8 @@ jobs:
 
   deploy-public:
     if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+      (github.event_name == 'push' && github.ref == 'refs/heads/develop') ||
+      (github.event_name == 'workflow_dispatch' && inputs.deploy)
     needs:
       - dotnet-build-test
       - python-analytics-test
