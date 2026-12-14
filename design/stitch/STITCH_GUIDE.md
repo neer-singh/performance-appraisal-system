@@ -14,6 +14,7 @@ This guide tracks the **10/10 audited, responsive 20-screen AndorTech-branded UI
 ### Desktop (`1440px`) Verified `9.5–10/10` Screens
 | Module (SaaS Name) | Feature Scope | Screen Preview PNG | Stitch Screen ID | Audit Score |
 |---|---|---|---|---|
+| **Sign In** | Username + password sign-in (ADR-018) | [00-desktop-sign-in.png](screens/00-desktop-sign-in.png) | `d5a2b1714a6141d1af6797894a6507f1` | new |
 | **OKRs & Goals** | Feature 1A · Employee Goals (KRA/KPI) | [01-desktop-okrs-goals.png](screens/01-desktop-okrs-goals.png) | `3355ee50d17b4c92b885bc34d71f8f5d` | `9.6 / 10` |
 | **Team Alignment** | Feature 1B · Manager Direct & Org Tree Review | [02-desktop-team-alignment.png](screens/02-desktop-team-alignment.png) | `30e0cae8a6a9497f9c8541465275038f` | `9.9 / 10` |
 | **People & Cycles** | Feature 1C · Admin Cycles, Roles & Hierarchy | [03-desktop-people-cycles.png](screens/03-desktop-people-cycles.png) | `df71f7c70d1745e88d0752218a576472` | `10.0 / 10` |
@@ -24,6 +25,8 @@ This guide tracks the **10/10 audited, responsive 20-screen AndorTech-branded UI
 | **Compensation & Promos** | Feature 7 · Increments & Promotions | [08-desktop-compensation-promos.png](screens/08-desktop-compensation-promos.png) | `fd61728abb034b7193ca2cf2ae3360dc` | `9.5 / 10` |
 | **Growth Plans (PIP)** | Feature 8 · 5-Stage PIP & Coaching Log | [09-desktop-growth-plans-pip.png](screens/09-desktop-growth-plans-pip.png) | `8a154e347c0a4820a51299e981a65b34` | `9.8 / 10` |
 | **People Analytics** | Feature 9 · Executive HR & Org Pulse | [10-desktop-people-analytics.png](screens/10-desktop-people-analytics.png) | `a43d2f7c38e7400c8a25110f566ecc8f` | `9.7 / 10` |
+| **Feedback to Give** | Manager-raised feedback | [11-desktop-feedback.png](screens/11-desktop-feedback.png) | `c61387fa…` | new |
+| **Development Plan (IDP)** | Individual development plan | [12-desktop-idp.png](screens/12-desktop-idp.png) | `6843f910…` | new |
 
 ### Mobile (`390px`) Verified `9.5–10/10` Screens
 | Module (SaaS Name) | Feature Scope | Screen Preview PNG | Stitch Screen ID | Audit Score |
@@ -51,3 +54,5 @@ This guide tracks the **10/10 audited, responsive 20-screen AndorTech-branded UI
 1. Open **https://stitch.google.com/projects/18380257087496049862** in Chrome.
 2. Select any verified Screen ID above → **Export → Copy to Figma** → **Paste (`Ctrl+V`)** onto your Figma canvas.
 3. Drop [andortech-logo.png](file:///C:/Users/pc/.copilot/repos/performance-appraisal-system/design/figma/assets/andortech-logo.png) (`1716x146`) onto brand containers if swapping raster assets manually.
+
+All desktop mockups show the AndorTech logo and a **Sign out** button in the header (2026-12-14). Desktop PNGs 00, 01, 05, 11 and 12 are exported from the current Stitch HTML; the others predate the logo change.
