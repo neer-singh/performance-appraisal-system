@@ -13,39 +13,26 @@ export function BrandTriangleMark({ className = 'h-4 w-4' }: { className?: strin
   );
 }
 
+/** The official AndorTech wordmark (public/andortech-logo.png, 1716x146, transparent). */
+export function AndorTechLogo({ className = 'h-5 w-auto' }: { className?: string }) {
+  return <img src="/andortech-logo.png" alt="AndorTech" className={className} draggable={false} />;
+}
+
 export function DesktopBrandPill() {
   return (
-    <Flex
-      direction="row"
-      className="flex w-full items-center gap-2.5 rounded-xl bg-white px-3.5 py-2.5 shadow-sm"
-    >
-      <BrandTriangleMark className="h-5 w-5 shrink-0" />
-      <Flex direction="col" className="min-w-0">
-        <Flex className="font-display text-sm font-bold tracking-tight text-primary leading-none">
-          AndorTech
-        </Flex>
-        <Flex className="mt-1 font-mono text-[9px] font-semibold tracking-[0.16em] text-muted-foreground uppercase leading-none">
-          PEOPLEPULSE
-        </Flex>
-      </Flex>
+    <Flex direction="col" className="w-full gap-1.5 rounded-xl bg-white px-3.5 py-3 shadow-sm">
+      <AndorTechLogo className="h-[18px] w-auto self-start" />
+      <span className="font-mono text-[9px] font-semibold tracking-[0.16em] text-muted-foreground uppercase leading-none">
+        PEOPLEPULSE
+      </span>
     </Flex>
   );
 }
 
 export function MobileBrandLockup() {
   return (
-    <Flex direction="row" className="flex min-w-0 items-center gap-2">
-      <Flex className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white">
-        <BrandTriangleMark className="h-4 w-4" />
-      </Flex>
-      <Flex direction="col" className="flex min-w-0 flex-col leading-tight">
-        <span className="font-display text-[13px] font-bold tracking-tight text-white leading-none">
-          AndorTech
-        </span>
-        <span className="mt-0.5 font-mono text-[8.5px] font-medium tracking-[0.14em] text-zinc-400 uppercase leading-none">
-          PEOPLEPULSE
-        </span>
-      </Flex>
+    <Flex direction="row" className="min-w-0 shrink items-center rounded-md bg-white px-2 py-1.5">
+      <AndorTechLogo className="h-3.5 w-auto max-w-full" />
     </Flex>
   );
 }

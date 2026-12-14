@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { AlertBanner } from '@/components/ui/Feedback';
 import { FormField, Input } from '@/components/ui/Form';
 import { Flex } from '@/components/ui/Layout';
-import { DesktopBrandPill } from '@/components/ui/BrandLockup';
+import { AndorTechLogo } from '@/components/ui/BrandLockup';
 import { SESSION_EXPIRED_EVENT } from '@/lib/api';
 import {
   LoginError,
@@ -113,44 +113,74 @@ export function LoginPage({
   };
 
   return (
-    <Flex className="min-h-screen items-center justify-center bg-sidebar-deep p-4">
-      <Flex direction="col" gap="5" className="w-full max-w-sm rounded-2xl bg-white p-7 shadow-xl">
-        <DesktopBrandPill />
-        <Flex direction="col" gap="1">
-          <h1 className="font-display text-xl font-semibold tracking-tight text-foreground">Sign in</h1>
-          <p className="text-sm text-muted-foreground">Use your AndorTech username, for example rakesh.</p>
+    <Flex direction="row" className="min-h-screen bg-background">
+      <Flex
+        direction="col"
+        justify="between"
+        className="hidden w-[46%] bg-sidebar-deep p-12 text-white lg:flex"
+        aria-hidden="true"
+      >
+        <span className="font-mono text-[11px] font-semibold tracking-[0.2em] text-zinc-400 uppercase">
+          PeoplePulse
+        </span>
+        <Flex direction="col" gap="4">
+          <h2 className="font-display text-3xl font-semibold leading-tight tracking-tight">
+            Goals, reviews and growth
+            <br />
+            in one place.
+          </h2>
+          <p className="max-w-sm text-sm leading-relaxed text-zinc-400">
+            Set goals with your manager, track progress through the year and complete your appraisal on time.
+          </p>
         </Flex>
-        {notice && !error && <AlertBanner tone="info">{notice}</AlertBanner>}
-        {error && <AlertBanner tone="error">{error}</AlertBanner>}
-        <form onSubmit={handleFormSubmit} noValidate>
-          <Flex direction="col" gap="4">
-            <FormField label="Username" htmlFor="login-username">
-              <Input
-                id="login-username"
-                name="username"
-                autoComplete="username"
-                autoCapitalize="none"
-                spellCheck={false}
-                value={username}
-                onChange={handleUsernameChange}
-                autoFocus
-              />
-            </FormField>
-            <FormField label="Password" htmlFor="login-password">
-              <Input
-                id="login-password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={handlePasswordChange}
-              />
-            </FormField>
-            <Button type="submit" size="lg" disabled={submitting} className="w-full">
-              {submitting ? 'Signing in…' : 'Sign in'}
-            </Button>
+        <span className="text-xs text-zinc-500">© AndorTech · Performance Appraisal</span>
+      </Flex>
+
+      <Flex direction="col" align="center" justify="center" className="flex-1 p-6">
+        <Flex direction="col" gap="6" className="w-full max-w-sm">
+          <Flex direction="col" gap="2">
+            <AndorTechLogo className="h-7 w-auto self-start" />
+            <span className="font-mono text-[10px] font-semibold tracking-[0.2em] text-muted-foreground uppercase">
+              PeoplePulse
+            </span>
           </Flex>
-        </form>
+          <Flex direction="col" gap="1">
+            <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Sign in</h1>
+            <p className="text-sm text-muted-foreground">Use your AndorTech username, for example rakesh.</p>
+          </Flex>
+          {notice && !error && <AlertBanner tone="info">{notice}</AlertBanner>}
+          {error && <AlertBanner tone="error">{error}</AlertBanner>}
+          <form onSubmit={handleFormSubmit} noValidate>
+            <Flex direction="col" gap="4">
+              <FormField label="Username" htmlFor="login-username">
+                <Input
+                  id="login-username"
+                  name="username"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={username}
+                  onChange={handleUsernameChange}
+                  autoFocus
+                />
+              </FormField>
+              <FormField label="Password" htmlFor="login-password">
+                <Input
+                  id="login-password"
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={handlePasswordChange}
+                />
+              </FormField>
+              <Button type="submit" size="lg" disabled={submitting} className="w-full">
+                {submitting ? 'Signing in…' : 'Sign in'}
+              </Button>
+            </Flex>
+          </form>
+          <p className="text-xs text-muted-foreground">Forgot your password? Contact your administrator.</p>
+        </Flex>
       </Flex>
     </Flex>
   );

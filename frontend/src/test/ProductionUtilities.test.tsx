@@ -23,8 +23,8 @@ describe('shared UI states', () => {
     );
 
     expect(container.querySelector('svg.custom-mark')).toBeInTheDocument();
-    expect(screen.getAllByText('AndorTech')).toHaveLength(2);
-    expect(screen.getAllByText('PEOPLEPULSE')).toHaveLength(2);
+    expect(screen.getAllByAltText('AndorTech')).toHaveLength(2);
+    expect(screen.getAllByText('PEOPLEPULSE')).toHaveLength(1);
   });
 
   it('renders optional field errors and skeleton class overrides', () => {
