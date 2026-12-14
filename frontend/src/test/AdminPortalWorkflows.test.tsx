@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
 import { AdminPortalPage } from '@/pages/AdminPortalPage';
-import { PREVIEW_CYCLES, PREVIEW_DEPARTMENTS, PREVIEW_USERS } from '@/lib/previewData';
+import { getPreviewTeamRows, PREVIEW_CYCLES, PREVIEW_DEPARTMENTS, PREVIEW_USERS } from '@/test/fixtures';
 import { AccessRequestStatus, CycleStatus, UserRole } from '@/types/enums';
 import { chooseOption } from '@/test/selectHelpers';
 
@@ -59,14 +59,13 @@ describe('admin portal workflows', () => {
     jest.mocked(mockedApi.getAdminAccessRequests).mockResolvedValue([] as never);
     jest.mocked(mockedApi.reviewAccessRequest).mockResolvedValue({} as never);
     jest.mocked(mockedApi.getDepartments).mockResolvedValue(PREVIEW_DEPARTMENTS as never);
-    jest.mocked(mockedApi.getTeamGoals).mockResolvedValue([] as never);
+    jest.mocked(mockedApi.getTeamGoals).mockResolvedValue(getPreviewTeamRows('emp-prangya') as never);
     jest.mocked(mockedApi.getCompetencyFrameworks).mockResolvedValue([] as never);
     jest.mocked(mockedApi.saveCompetencyFramework).mockResolvedValue({} as never);
     mockedUseAuth.mockReturnValue({
       cycles: [...PREVIEW_CYCLES, draftCycle],
       activeCycle: PREVIEW_CYCLES[0],
       selectedUserId: 'emp-prangya',
-      isPreviewMode: true,
     } as never);
   });
 
@@ -77,10 +76,9 @@ describe('admin portal workflows', () => {
 
     const role = screen.getAllByRole('combobox')[0];
     await chooseOption(user, role, 'Manager');
-    const manager = screen.getAllByRole('combobox')[2];
-    await chooseOption(user, manager, 'None (Top Level)');
+    await user.click(screen.getByRole('button', { name: /^Remove / }));
     await chooseOption(user, role, 'Employee');
-    expect(manager).toHaveTextContent('Niraj');
+    expect(screen.getByRole('button', { name: /^Remove .*Niraj/ })).toBeInTheDocument();
 
     await user.clear(screen.getByPlaceholderText('EMP-006'));
     await user.type(screen.getByPlaceholderText('EMP-006'), 'EMP-006');
@@ -107,7 +105,7 @@ describe('admin portal workflows', () => {
   it('updates directory records and validates audit reasons for governance unlocks', async () => {
     const user = userEvent.setup();
     renderAdmin();
-    await user.click(screen.getAllByRole('button', { name: /Edit Role \/ Manager/i })[2]);
+    await user.click((await screen.findAllByRole('button', { name: /Edit Role \/ Manager/i }))[2]);
     const userName = screen.getAllByRole('textbox')[0];
     await user.clear(userName);
     await user.type(userName, 'Kavita Rao Updated');
@@ -120,7 +118,7 @@ describe('admin portal workflows', () => {
     });
 
     await user.click(screen.getByRole('button', { name: /Goal Governance & Unlock/i }));
-    await user.click(screen.getAllByRole('button', { name: 'Unlock' })[0]);
+    await user.click((await screen.findAllByRole('button', { name: 'Unlock' }))[0]);
     const reason = screen.getByPlaceholderText(/Role transition/i);
     await user.type(reason, 'No');
     expect(screen.getByRole('button', { name: /Confirm Unlock & Log Audit/i })).toBeDisabled();
@@ -177,7 +175,6 @@ describe('admin portal workflows', () => {
       cycles: [...PREVIEW_CYCLES, draftCycle],
       activeCycle: PREVIEW_CYCLES[0],
       selectedUserId: 'emp-prangya',
-      isPreviewMode: false,
     } as never);
 
     renderAdmin();
@@ -219,7 +216,6 @@ describe('admin portal workflows', () => {
       cycles: [...PREVIEW_CYCLES, draftCycle],
       activeCycle: PREVIEW_CYCLES[0],
       selectedUserId: 'emp-prangya',
-      isPreviewMode: false,
     } as never);
     jest.mocked(mockedApi.getAdminAccessRequests).mockResolvedValue([
       {
@@ -272,5 +268,44 @@ describe('admin portal workflows', () => {
         }),
       ),
     );
+  });
+
+  it('shows the server reason when saving a user, cycle or framework fails', async () => {
+    const user = userEvent.setup();
+    jest.mocked(mockedApi.createUser).mockRejectedValue(new Error('Email address is already in use.'));
+    jest.mocked(mockedApi.updateUser).mockRejectedValue(new Error('Update refused'));
+    jest.mocked(mockedApi.createCycle).mockRejectedValue(new Error('Cycle refused'));
+    jest.mocked(mockedApi.saveCompetencyFramework).mockRejectedValue(new Error('Framework refused'));
+    renderAdmin();
+
+    await user.click(screen.getByRole('button', { name: 'Add User' }));
+    await user.type(screen.getByPlaceholderText('e.g., Rohan Verma'), 'Rohan Verma');
+    await user.type(screen.getByPlaceholderText('rohan@andortech.com'), 'rohan@example.test');
+    await user.type(screen.getByPlaceholderText('QA Engineer'), 'QA Engineer');
+    await user.click(screen.getByRole('button', { name: 'Create User' }));
+    expect(await screen.findByText(/already in use/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await user.click((await screen.findAllByRole('button', { name: /Edit Role \/ Manager/i }))[2]);
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(await screen.findByText(/Update refused/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await user.click(screen.getByRole('button', { name: 'Create Appraisal Cycle' }));
+    await user.type(screen.getByPlaceholderText(/FY 2026-27 Mid-Year Review/i), 'Quarterly Review');
+    await user.click(screen.getByRole('button', { name: 'Create Draft Cycle' }));
+    expect((await screen.findAllByText(/Cycle refused/)).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await user.click(screen.getByRole('button', { name: /Competency Frameworks/i }));
+    expect(await screen.findByRole('button', { name: /Add Competency Framework/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Add Competency Framework/i }));
+    expect(screen.getByText('To save, name criterion 1, 2, 3, 4.')).toBeInTheDocument();
+    await user.type(screen.getByPlaceholderText(/Engineering Leadership Rubric/i), 'Core');
+    for (let index = 1; index <= 4; index += 1) {
+      await user.type(screen.getByPlaceholderText(`Criterion ${index} name *`), `Skill ${index}`);
+    }
+    await user.click(screen.getByRole('button', { name: 'Save Framework' }));
+    expect((await screen.findAllByText(/Framework refused/)).length).toBeGreaterThan(0);
   });
 });

@@ -1,4 +1,3 @@
-import { isDevelopmentIdentityMode } from '@/lib/identityMode';
 import { getAccessToken, refreshSession } from '@/lib/session';
 import axios, { AxiosError, type AxiosRequestConfig } from 'axios';
 import type {
@@ -11,6 +10,9 @@ import type {
   CompetencyFrameworkDto,
   CompensationRecommendationDto,
   DepartmentDto,
+  DirectoryEntry,
+  FeedbackResultDto,
+  FeedbackTaskDto,
   EmployeeProfile,
   GoalPlanDto,
   GoalsAnalyticsSummary,
@@ -19,10 +21,6 @@ import type {
   MyAccessStatusDto,
   NotificationInboxResponse,
   PeopleAnalyticsSummary,
-  PeerFeedbackAggregateDto,
-  PeerFeedbackInvitationDto,
-  PeerNominationDto,
-  PeerNominationStatusDto,
   PipCheckInDto,
   PipMilestoneDto,
   PipPlanDto,
@@ -31,17 +29,6 @@ import type {
   TeamGoalRowDto,
   UserRole,
 } from '@/types/api';
-
-let activeUserId: string | null = null;
-
-/** Development-only persona identity. Production identity is enforced by Cloudflare Access at the gateway. */
-export function setApiDevUserId(userId: string | null) {
-  activeUserId = userId;
-}
-
-export function getApiDevUserId(): string | null {
-  return activeUserId;
-}
 
 export class ApiError extends Error {
   status: number;
@@ -75,8 +62,6 @@ httpClient.interceptors.request.use((config) => {
   const token = getAccessToken();
   if (token) {
     config.headers.set('Authorization', `Bearer ${token}`);
-  } else if (isDevelopmentIdentityMode() && activeUserId) {
-    config.headers.set('X-Dev-User-Id', activeUserId);
   }
   return config;
 });
@@ -125,8 +110,11 @@ const post = <T>(url: string, data?: unknown) => request<T>(url, { method: 'POST
 const put = <T>(url: string, data?: unknown) => request<T>(url, { method: 'PUT', data });
 
 export const api = {
-  getUsersSwitcher: () => get<EmployeeProfile[]>('/api/org/users-switcher'),
   getMe: () => get<EmployeeProfile>('/api/org/me'),
+  getDirectory: (q: string, reportsOnly = false, managersOnly = false) =>
+    get<DirectoryEntry[]>(
+      `/api/org/directory?q=${encodeURIComponent(q)}&reportsOnly=${reportsOnly}${managersOnly ? '&managersOnly=true' : ''}`,
+    ),
   getDepartments: () => get<DepartmentDto[]>('/api/org/departments'),
   getCycles: () => get<AppraisalCycle[]>('/api/org/cycles'),
   createCycle: (payload: {
@@ -231,28 +219,20 @@ export const api = {
     ),
   calibrateReview: (cycleId: string, employeeId: string) =>
     post<AppraisalReviewDto>(`/api/appraisals/cycles/${cycleId}/reviews/employee/${employeeId}/calibrate`),
-  nominatePeers: (cycleId: string, reviewerIds: string[]) =>
-    post<Array<{ id: string; reviewerId: string; status: string }>>(
-      `/api/appraisals/cycles/${cycleId}/feedback/me/nominations`,
-      { reviewerIds },
-    ),
-  getMyPeerNominations: (cycleId: string) =>
-    get<PeerNominationStatusDto[]>(`/api/appraisals/cycles/${cycleId}/feedback/me/nominations`),
-  getPeerNominationsForEmployee: (cycleId: string, employeeId: string) =>
-    get<PeerNominationDto[]>(`/api/appraisals/cycles/${cycleId}/feedback/employee/${employeeId}/nominations`),
-  decidePeerNomination: (cycleId: string, nominationId: string, approve: boolean) =>
-    post<PeerNominationDto>(
-      `/api/appraisals/cycles/${cycleId}/feedback/nominations/${nominationId}/${approve ? 'approve' : 'reject'}`,
-    ),
-  submitPeerFeedback: (cycleId: string, nominationId: string, payload: { score: number; quote: string }) =>
-    post<{ id: string; reviewerId: string; status: string }>(
-      `/api/appraisals/cycles/${cycleId}/feedback/nominations/${nominationId}/response`,
+  getMyFeedbackTasks: (cycleId: string) =>
+    get<FeedbackTaskDto[]>(`/api/appraisals/cycles/${cycleId}/feedback/me/requests`),
+  getFeedbackResults: (cycleId: string, employeeId: string) =>
+    get<FeedbackResultDto[]>(`/api/appraisals/cycles/${cycleId}/feedback/employee/${employeeId}/requests`),
+  requestFeedback: (cycleId: string, employeeId: string, payload: { providerIds: string[]; note: string }) =>
+    post<FeedbackResultDto[]>(
+      `/api/appraisals/cycles/${cycleId}/feedback/employee/${employeeId}/requests`,
       payload,
     ),
-  getMyPeerFeedbackAggregate: (cycleId: string) =>
-    get<PeerFeedbackAggregateDto>(`/api/appraisals/cycles/${cycleId}/feedback/me/aggregate`),
-  getMyPeerFeedbackInvitations: (cycleId: string) =>
-    get<PeerFeedbackInvitationDto[]>(`/api/appraisals/cycles/${cycleId}/feedback/me/invitations`),
+  submitFeedback: (cycleId: string, requestId: string, payload: { score: number; comment: string }) =>
+    post<FeedbackTaskDto>(
+      `/api/appraisals/cycles/${cycleId}/feedback/requests/${requestId}/response`,
+      payload,
+    ),
   createCalibrationSession: (cycleId: string, name: string) =>
     post<string>(`/api/appraisals/cycles/${cycleId}/calibration/sessions`, { name }),
   getCalibrationSessions: (cycleId: string) =>

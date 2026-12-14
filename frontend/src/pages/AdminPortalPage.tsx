@@ -15,24 +15,29 @@ import {
   LockOpen,
   PlayCircle,
   Plus,
-  ShieldCheck,
   UserCheck,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
-import { useFieldArray, useForm, useWatch } from 'react-hook-form';
+import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { isGoalUnlockable, ROLE_BADGE_CLASSES } from '@/lib/appraisalUtils';
-import { getPreviewTeamRows, PREVIEW_DEPARTMENTS, PREVIEW_USERS } from '@/lib/previewData';
 import { formatPercent, getErrorMessage } from '@/lib/utils';
 import { AccessRequestStatus, CycleStatus, UserRole } from '@/types/enums';
 import { AlertBanner, Badge, FieldError, Flex, Grid, Modal, StatusPill } from '@/components/ui';
-import type { AccessRequestDto, AppraisalCycle, EmployeeProfile, TeamGoalRowDto } from '@/types/api';
+import type {
+  AccessRequestDto,
+  AppraisalCycle,
+  EmployeeProfile,
+  TeamGoalRowDto,
+  DirectoryEntry,
+} from '@/types/api';
 import { BadgeTone } from '@/types/enums';
 import { Button } from '@/components/ui/Button';
+import { PersonSearch } from '@/components/ui/PersonSearch';
 
 enum AdminSection {
   Users = 'users',
@@ -350,6 +355,40 @@ function UnlockPlanButton({
   );
 }
 
+function ManagerSearch({
+  id,
+  label,
+  value,
+  people,
+  onChange,
+  error,
+  excludeId,
+}: {
+  id: string;
+  label: React.ReactNode;
+  value: string;
+  people: EmployeeProfile[];
+  onChange: (next: string) => void;
+  error?: string;
+  excludeId?: string;
+}) {
+  const current = people.find((person) => person.id === value);
+  const handleSelectManager = (next: DirectoryEntry[]) => onChange(next[0]?.id ?? '');
+  return (
+    <Flex direction="col" gap="1">
+      <PersonSearch
+        id={id}
+        label={label}
+        selected={current ? [current] : []}
+        onChange={handleSelectManager}
+        excludeIds={excludeId ? [excludeId] : []}
+        managersOnly
+      />
+      <FieldError message={error} />
+    </Flex>
+  );
+}
+
 function RemoveCriterionButton({ index, onRemove }: { index: number; onRemove: (idx: number) => void }) {
   const handleRemoveCriterionRow = () => {
     onRemove(index);
@@ -363,7 +402,7 @@ function RemoveCriterionButton({ index, onRemove }: { index: number; onRemove: (
 }
 
 export function AdminPortalPage() {
-  const { cycles, activeCycle, isPreviewMode, selectedUserId } = useAuth();
+  const { cycles, activeCycle, selectedUserId } = useAuth();
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
 
@@ -440,6 +479,8 @@ export function AdminPortalPage() {
     },
   });
 
+  const watchedFwItems = useWatch({ control: fwForm.control, name: 'items' });
+  const unnamedCriteria = (watchedFwItems ?? []).flatMap((item, idx) => (item.name?.trim() ? [] : [idx + 1]));
   const watchedAddRole = useWatch({ control: addUserForm.control, name: 'role' });
   const watchedEditRole = useWatch({ control: editUserForm.control, name: 'role' });
 
@@ -469,31 +510,27 @@ export function AdminPortalPage() {
   const adminUsersQuery = useQuery({
     queryKey: ['admin-users'],
     queryFn: api.getAdminUsers,
-    enabled: !isPreviewMode,
   });
 
   const accessRequestsQuery = useQuery({
     queryKey: ['admin-access-requests'],
     queryFn: api.getAdminAccessRequests,
-    enabled: !isPreviewMode,
   });
 
   const departmentsQuery = useQuery({
     queryKey: ['departments'],
     queryFn: api.getDepartments,
-    enabled: !isPreviewMode,
   });
 
   const teamQuery = useQuery({
     queryKey: ['team-goals', cycleId, selectedUserId],
     queryFn: () => api.getTeamGoals(cycleId),
-    enabled: Boolean(cycleId) && !isPreviewMode,
+    enabled: Boolean(cycleId),
   });
 
   const frameworksQuery = useQuery({
     queryKey: ['competency-frameworks-admin', selectedUserId],
     queryFn: () => api.getCompetencyFrameworks(),
-    enabled: !isPreviewMode,
   });
 
   const saveFrameworkMutation = useMutation({
@@ -520,18 +557,8 @@ export function AdminPortalPage() {
     onError: (err) => setErrorMsg(getErrorMessage(err, 'Failed to save competency framework')),
   });
 
-  const users = useMemo(
-    () => (isPreviewMode ? PREVIEW_USERS : (adminUsersQuery.data ?? [])),
-    [adminUsersQuery.data, isPreviewMode],
-  );
-  const departments = useMemo(
-    () => (isPreviewMode ? PREVIEW_DEPARTMENTS : (departmentsQuery.data ?? [])),
-    [departmentsQuery.data, isPreviewMode],
-  );
-  const previewTeamRows = useMemo(
-    () => (isPreviewMode ? getPreviewTeamRows('emp-prangya') : []),
-    [isPreviewMode],
-  );
+  const users = useMemo(() => adminUsersQuery.data ?? [], [adminUsersQuery.data]);
+  const departments = useMemo(() => departmentsQuery.data ?? [], [departmentsQuery.data]);
 
   const managerCandidates = useMemo(
     () =>
@@ -602,7 +629,7 @@ export function AdminPortalPage() {
       addUserForm.reset();
       setErrorMsg(null);
       queryClient.invalidateQueries({ queryKey: ['admin-users'] });
-      queryClient.invalidateQueries({ queryKey: ['users-switcher'] });
+      queryClient.invalidateQueries({ queryKey: ['directory'] });
       queryClient.invalidateQueries({ queryKey: ['team-goals', cycleId] });
       queryClient.invalidateQueries({ queryKey: ['cycles'] });
     },
@@ -623,7 +650,7 @@ export function AdminPortalPage() {
       setEditTarget(null);
       setErrorMsg(null);
       queryClient.invalidateQueries({ queryKey: ['admin-users'] });
-      queryClient.invalidateQueries({ queryKey: ['users-switcher'] });
+      queryClient.invalidateQueries({ queryKey: ['directory'] });
       queryClient.invalidateQueries({ queryKey: ['team-goals', cycleId] });
       queryClient.invalidateQueries({ queryKey: ['me'] });
     },
@@ -647,7 +674,7 @@ export function AdminPortalPage() {
       setErrorMsg(null);
       await queryClient.invalidateQueries({ queryKey: ['admin-access-requests'] });
       await queryClient.invalidateQueries({ queryKey: ['admin-users'] });
-      await queryClient.invalidateQueries({ queryKey: ['users-switcher'] });
+      await queryClient.invalidateQueries({ queryKey: ['directory'] });
       await queryClient.invalidateQueries({ queryKey: ['team-goals', cycleId] });
       await queryClient.invalidateQueries({ queryKey: ['cycles'] });
     },
@@ -678,7 +705,7 @@ export function AdminPortalPage() {
       users.find((u) => u.isActive !== false && u.role === UserRole.Manager) ??
       users.find((u) => u.role === UserRole.Admin);
     addUserForm.reset({
-      employeeCode: `EMP-00${users.length + 1}`,
+      employeeCode: `EMP-${String(users.length + 1).padStart(3, '0')}`,
       fullName: '',
       email: '',
       designation: '',
@@ -761,7 +788,7 @@ export function AdminPortalPage() {
     setApproveTarget(request);
     approveAccessForm.reset({
       assignedRole: request.requestedRole,
-      employeeCode: `EMP-00${users.length + 1}`,
+      employeeCode: `EMP-${String(users.length + 1).padStart(3, '0')}`,
       designation: 'Software Engineer',
       departmentId: departments[0]?.id ?? '',
       l1ManagerId: request.requestedRole === UserRole.Employee ? (defaultMgr?.id ?? '') : '',
@@ -871,8 +898,8 @@ export function AdminPortalPage() {
     [users],
   );
 
-  const governanceRows = isPreviewMode ? previewTeamRows : (teamQuery.data ?? []);
-  const accessRequests = isPreviewMode ? [] : (accessRequestsQuery.data ?? []);
+  const governanceRows = teamQuery.data ?? [];
+  const accessRequests = accessRequestsQuery.data ?? [];
   const pendingAccessRequestCount = accessRequests.filter(
     (r) => r.status === AccessRequestStatus.Pending,
   ).length;
@@ -897,31 +924,6 @@ export function AdminPortalPage() {
           </Button>
         </Flex>
       </Flex>
-
-      {/* Pluggable Auth Seam Banner */}
-      <Card
-        direction="row"
-        align="center"
-        justify="between"
-        wrap="wrap"
-        gap="3"
-        className="px-4 py-3 text-xs text-zinc-600"
-      >
-        <Flex direction="row" align="center" gap="2.5">
-          <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
-          <span>
-            <strong>Sign-in:</strong> {users.length} seeded users. Local development uses the persona
-            switcher; the shared demo uses username and password. Gateway uses a single{' '}
-            <code className="rounded bg-zinc-100 px-1 py-0.5 text-[11px] text-zinc-800">
-              IUserIdentityResolver
-            </code>{' '}
-            seam so Microsoft Entra SSO or Email Magic-Link can be plugged in later without touching services.
-          </span>
-        </Flex>
-        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
-          3 Roles: Admin &bull; Manager &bull; Employee
-        </span>
-      </Card>
 
       {/* Summary KPI Cards */}
       <Grid cols="2-lg-4" gap="4">
@@ -1272,11 +1274,11 @@ export function AdminPortalPage() {
                 Configure 30%-weighted competency criteria scoped globally or by role/department.
               </p>
             </Flex>
-            {!isPreviewMode && (
+            {
               <Button type="button" onClick={handleOpenFrameworkModal} size="sm">
                 <Plus className="h-3.5 w-3.5" /> Add Competency Framework
               </Button>
-            )}
+            }
           </Flex>
           <Flex direction="col" className="divide-y divide-zinc-200">
             {(frameworksQuery.data ?? []).map((fw) => (
@@ -1404,6 +1406,11 @@ export function AdminPortalPage() {
               })}
             </Flex>
           </Flex>
+          {unnamedCriteria.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              To save, name criterion {unnamedCriteria.join(', ')}.
+            </p>
+          )}
           {errorMsg && (
             <AlertBanner tone="error" className="p-2 text-xs">
               {errorMsg}
@@ -1507,24 +1514,20 @@ export function AdminPortalPage() {
                 options={[...departments.map((d) => ({ value: d.id, label: d.name }))]}
               />
             </FormField>
-            <FormField
-              label={<>Reports To (Manager){watchedAddRole === UserRole.Employee ? ' *' : ''}</>}
-              htmlFor="add-user-l1-manager-id-field"
-              error={addUserForm.formState.errors.l1ManagerId?.message}
-            >
-              <FormSelect
-                id="add-user-l1-manager-id-field"
-                control={addUserForm.control}
-                name="l1ManagerId"
-                data-testid="add-user-l1-manager-id-select"
-                options={[
-                  watchedAddRole !== UserRole.Employee
-                    ? { value: '', label: 'None (Top Level)' }
-                    : { value: '', label: 'Select a manager...', disabled: true },
-                  ...managerCandidates.map((m) => ({ value: m.id, label: `${m.fullName} (${m.role})` })),
-                ]}
-              />
-            </FormField>
+            <Controller
+              control={addUserForm.control}
+              name="l1ManagerId"
+              render={({ field, fieldState }) => (
+                <ManagerSearch
+                  id="add-user-l1-manager-id-field"
+                  label={<>Reports To (Manager){watchedAddRole === UserRole.Employee ? ' *' : ''}</>}
+                  value={field.value}
+                  people={users}
+                  onChange={field.onChange}
+                  error={fieldState.error?.message}
+                />
+              )}
+            />
           </Grid>
 
           <p className="text-[11px] text-zinc-500">
@@ -1595,24 +1598,21 @@ export function AdminPortalPage() {
                 options={[...departments.map((d) => ({ value: d.id, label: d.name }))]}
               />
             </FormField>
-            <FormField
-              label={<>Reports To (L1 Manager){watchedEditRole === UserRole.Employee ? ' *' : ''}</>}
-              htmlFor="edit-user-l1-manager-id-field"
-              error={editUserForm.formState.errors.l1ManagerId?.message}
-            >
-              <FormSelect
-                id="edit-user-l1-manager-id-field"
-                control={editUserForm.control}
-                name="l1ManagerId"
-                data-testid="edit-user-l1-manager-id-select"
-                options={[
-                  watchedEditRole !== UserRole.Employee
-                    ? { value: '', label: 'None (Top Level)' }
-                    : { value: '', label: 'Select a manager...', disabled: true },
-                  ...managerCandidates.map((m) => ({ value: m.id, label: `${m.fullName} (${m.role})` })),
-                ]}
-              />
-            </FormField>
+            <Controller
+              control={editUserForm.control}
+              name="l1ManagerId"
+              render={({ field, fieldState }) => (
+                <ManagerSearch
+                  id="edit-user-l1-manager-id-field"
+                  label={<>Reports To (L1 Manager){watchedEditRole === UserRole.Employee ? ' *' : ''}</>}
+                  value={field.value}
+                  people={users}
+                  onChange={field.onChange}
+                  error={fieldState.error?.message}
+                  excludeId={editTarget?.id}
+                />
+              )}
+            />
           </Grid>
 
           <p className="text-[11px] text-zinc-500">
@@ -1790,29 +1790,25 @@ export function AdminPortalPage() {
             </FormField>
           </Grid>
 
-          <FormField
-            label={
-              <>
-                Reports To (L1 Manager){' '}
-                {watchedApproveRole === UserRole.Employee ? ' *' : ' (Optional for Top-Level)'}
-              </>
-            }
-            htmlFor="approve-access-l1-manager-id-field"
-            error={approveAccessForm.formState.errors.l1ManagerId?.message}
-          >
-            <FormSelect
-              id="approve-access-l1-manager-id-field"
-              control={approveAccessForm.control}
-              name="l1ManagerId"
-              data-testid="approve-access-l1-manager-id-select"
-              options={[
-                ...(watchedApproveRole !== UserRole.Employee
-                  ? [{ value: '', label: 'Top Level (No Manager)' }]
-                  : []),
-                ...managerCandidates.map((m) => ({ value: m.id, label: `${m.fullName} (${m.role})` })),
-              ]}
-            />
-          </FormField>
+          <Controller
+            control={approveAccessForm.control}
+            name="l1ManagerId"
+            render={({ field, fieldState }) => (
+              <ManagerSearch
+                id="approve-access-l1-manager-id-field"
+                label={
+                  <>
+                    Reports To (L1 Manager){' '}
+                    {watchedApproveRole === UserRole.Employee ? ' *' : ' (Optional for Top-Level)'}
+                  </>
+                }
+                value={field.value}
+                people={users}
+                onChange={field.onChange}
+                error={fieldState.error?.message}
+              />
+            )}
+          />
 
           <FormField label="Decision Note (Optional)" htmlFor="approve-access-decision-note-input">
             <Input

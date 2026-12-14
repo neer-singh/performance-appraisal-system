@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -15,6 +15,10 @@ jest.mock('@/lib/api', () => ({
   },
 }));
 
+// App gates on the gateway session first; these tests cover routing once signed in.
+jest.mock('@/components/auth/PasswordLoginGate', () => ({
+  PasswordLoginGate: ({ children }: { children: React.ReactNode }) => children,
+}));
 jest.mock('@/context/AuthContext', () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,
   useAuth: jest.fn(),
@@ -50,17 +54,18 @@ jest.mock('@/pages/AnalyticsPage', () => ({
 }));
 
 describe('application navigation', () => {
+  beforeEach(() => {
+    window.location.hash = '';
+  });
+
   it('shows the sign-in identity error instead of private content', () => {
     jest.mocked(useAuth).mockReturnValue({
-      devUsers: [],
       selectedUserId: null,
       currentUser: null,
       cycles: [],
       activeCycle: null,
       isLoading: false,
-      isPreviewMode: false,
       authError: true,
-      switchDevUser: jest.fn(),
       selectCycleId: jest.fn(),
     } as never);
 
@@ -85,13 +90,11 @@ describe('application navigation', () => {
     });
 
     jest.mocked(useAuth).mockReturnValue({
-      devUsers: [],
       selectedUserId: null,
       currentUser: null,
       cycles: [],
       activeCycle: null,
       isLoading: false,
-      isPreviewMode: false,
       authError: false,
       pendingAccess: {
         hasAccess: false,
@@ -101,7 +104,6 @@ describe('application navigation', () => {
         requests: [],
       },
       refreshAccessStatus,
-      switchDevUser: jest.fn(),
       selectCycleId: jest.fn(),
     } as never);
 
@@ -131,13 +133,8 @@ describe('application navigation', () => {
 
   it('routes each authorized navigation tab to its matching lazy page', async () => {
     const user = userEvent.setup();
-    const switchDevUser = jest.fn();
     const selectCycleId = jest.fn();
     jest.mocked(useAuth).mockReturnValue({
-      devUsers: [
-        { id: 'admin-1', fullName: 'Admin User', role: UserRole.Admin },
-        { id: 'employee-1', fullName: 'Employee User', role: UserRole.Employee },
-      ] as never,
       selectedUserId: 'admin-1',
       currentUser: {
         id: 'admin-1',
@@ -152,11 +149,9 @@ describe('application navigation', () => {
       ] as never,
       activeCycle: { id: 'cycle-1', fiscalYear: 'FY 2025-26', status: 'Active' } as never,
       isLoading: false,
-      isPreviewMode: true,
       authError: false,
       pendingAccess: null,
       refreshAccessStatus: jest.fn(),
-      switchDevUser,
       selectCycleId,
     });
 
@@ -192,8 +187,27 @@ describe('application navigation', () => {
     expect(screen.queryByRole('dialog', { name: 'Navigation menu' })).not.toBeInTheDocument();
 
     await chooseOption(user, screen.getByLabelText('Active appraisal cycle'), 'FY 2026-27 (Draft)');
-    await chooseOption(user, screen.getByLabelText('Active user switcher'), /^Employee User/);
     expect(selectCycleId).toHaveBeenCalledWith('cycle-2');
-    expect(switchDevUser).toHaveBeenCalledWith('employee-1');
   }, 15000);
+});
+
+describe('tab persistence', () => {
+  it('opens the tab named in the URL hash', async () => {
+    window.location.hash = 'self-review';
+    jest.mocked(useAuth).mockReturnValue({
+      selectedUserId: 'employee-1',
+      currentUser: { id: 'employee-1', fullName: 'Employee User', role: UserRole.Employee } as never,
+      cycles: [],
+      activeCycle: null,
+      isLoading: false,
+      authError: false,
+      pendingAccess: null,
+      refreshAccessStatus: jest.fn(),
+      selectCycleId: jest.fn(),
+    });
+
+    render(<App />);
+    expect(await screen.findByText('self-review')).toBeInTheDocument();
+    window.location.hash = '';
+  });
 });

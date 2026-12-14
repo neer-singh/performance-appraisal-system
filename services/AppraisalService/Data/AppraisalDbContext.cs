@@ -20,8 +20,7 @@ public class AppraisalDbContext(DbContextOptions<AppraisalDbContext> options) : 
     public DbSet<ManagerKraRating> ManagerKraRatings => Set<ManagerKraRating>();
     public DbSet<CompetencyRating> CompetencyRatings => Set<CompetencyRating>();
     public DbSet<L2PrivateNote> L2PrivateNotes => Set<L2PrivateNote>();
-    public DbSet<PeerNomination> PeerNominations => Set<PeerNomination>();
-    public DbSet<PeerFeedbackResponse> PeerFeedbackResponses => Set<PeerFeedbackResponse>();
+    public DbSet<FeedbackRequest> FeedbackRequests => Set<FeedbackRequest>();
     public DbSet<CalibrationSession> CalibrationSessions => Set<CalibrationSession>();
     public DbSet<CalibrationAdjustment> CalibrationAdjustments => Set<CalibrationAdjustment>();
     public DbSet<CalibrationAuditEntry> CalibrationAuditEntries => Set<CalibrationAuditEntry>();
@@ -43,6 +42,7 @@ public class AppraisalDbContext(DbContextOptions<AppraisalDbContext> options) : 
             e.ToTable("goal_plans");
             e.HasKey(x => x.Id);
             e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property<uint>("xmin").HasColumnName("xmin").HasColumnType("xid").ValueGeneratedOnAddOrUpdate().IsConcurrencyToken(); // Postgres row version: concurrent saves get 409.
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
             e.HasIndex(x => new { x.CycleId, x.EmployeeId }).IsUnique();
             e.HasMany(x => x.Kras).WithOne(k => k.GoalPlan).HasForeignKey(k => k.GoalPlanId).OnDelete(DeleteBehavior.Cascade);
@@ -99,6 +99,7 @@ public class AppraisalDbContext(DbContextOptions<AppraisalDbContext> options) : 
         {
             e.ToTable("appraisal_reviews");
             e.HasKey(x => x.Id);
+            e.Property<uint>("xmin").HasColumnName("xmin").HasColumnType("xid").ValueGeneratedOnAddOrUpdate().IsConcurrencyToken(); // Postgres row version: concurrent saves get 409.
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
             e.Property(x => x.KraCompositeScore).HasPrecision(5, 2);
@@ -178,24 +179,16 @@ public class AppraisalDbContext(DbContextOptions<AppraisalDbContext> options) : 
             e.Property(x => x.Note).HasMaxLength(4000).IsRequired();
         });
 
-        modelBuilder.Entity<PeerNomination>(e =>
+        modelBuilder.Entity<FeedbackRequest>(e =>
         {
-            e.ToTable("peer_nominations");
+            e.ToTable("feedback_requests");
             e.HasKey(x => x.Id);
             e.Property(x => x.Id).ValueGeneratedNever();
-            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
-            e.Property(x => x.Version).IsConcurrencyToken();
-            e.HasIndex(x => new { x.CycleId, x.EmployeeId, x.ReviewerId }).IsUnique();
-            e.HasMany<PeerFeedbackResponse>().WithOne(x => x.PeerNomination)
-                .HasForeignKey(x => x.PeerNominationId).OnDelete(DeleteBehavior.Cascade);
-        });
-        modelBuilder.Entity<PeerFeedbackResponse>(e =>
-        {
-            e.ToTable("peer_feedback_responses");
-            e.HasKey(x => x.Id);
-            e.Property(x => x.Id).ValueGeneratedNever();
-            e.Property(x => x.Quote).HasMaxLength(2000).IsRequired();
-            e.HasIndex(x => x.PeerNominationId).IsUnique();
+            e.Property(x => x.Note).HasMaxLength(1000);
+            e.Property(x => x.Comment).HasMaxLength(2000);
+            e.Property(x => x.SubmittedAtUtc).IsConcurrencyToken(); // one submission per request
+            e.HasIndex(x => new { x.CycleId, x.EmployeeId, x.ProviderId }).IsUnique();
+            e.HasIndex(x => new { x.CycleId, x.ProviderId });
         });
         modelBuilder.Entity<CalibrationSession>(e =>
         {

@@ -170,7 +170,7 @@
 | Concern | Industry Standard (Workday / Darwinbox / Culture Amp / Lattice) | Our Baseline Rule (Proposed Default — Reversible) |
 |---|---|---|
 | **Mid-Cycle Manager Change** | Snapshot active reporting line at cycle launch/milestone; route handover notes cleanly | `cycle_employee_snapshots` captures `l1_manager_id`, `l2_manager_id`, `department_id` per cycle; HR can reassign mid-cycle with audit trail |
-| **360° Anonymity** | Minimum 3–5 respondents before revealing peer/upward ratings or comments | Hard backend threshold `min_respondents = 3`; API refuses to serialize unmasked respondent IDs or `<3` pools |
+| **360° Anonymity** | Minimum 3–5 respondents before revealing peer/upward ratings or comments | Not used: v1 follows ADR-019 (manager-raised, named, hidden from employee) |
 | **L2 Skip-Level Notes** | Private to L2/HR by default; separated from employee-facing review summary | Separate `l2_private_notes` column/table with strict ABAC filter; never returned on employee endpoints |
 | **Salary / Increment Data** | Isolated from general Talent/Performance UI; field-level encryption + audit log on view | Store only `increment_percentage` in appraisal tables; raw compensation masked unless explicit `CompAdmin` scope |
 | **Auditability** | Immutable audit log for all state changes, unlocks, and rating overrides | Append-only `audit_logs` table (no UPDATE/DELETE) recording `actor_id`, `role`, `action`, `entity_id`, `before_json`, `after_json`, `reason`, `timestamp` |

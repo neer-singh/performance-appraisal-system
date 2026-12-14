@@ -47,58 +47,6 @@ public class Phase3AndPipLifecycleTests
         using AppraisalDbContext db = CreateDb();
         Phase3Service service = CreatePhase3(db);
 
-        // Nominate 3 peers, list, decide, and submit responses
-        ServiceResult<List<PeerNominationDto>> nominated = await service.NominateAsync(
-            Cycle, Employee, Employee, [AppRoles.Employee],
-            new NominatePeersRequest([Peer1, Peer2, Peer3]), default);
-        nominated.Success.Should().BeTrue();
-        nominated.Data.Should().HaveCount(3);
-
-        // Duplicate nomination blocked
-        (await service.NominateAsync(Cycle, Employee, Employee, [AppRoles.Employee],
-            new NominatePeersRequest([Peer1]), default)).StatusCode.Should().Be(409);
-
-        // Self/manager nomination blocked
-        (await service.NominateAsync(Cycle, Employee, Employee, [AppRoles.Employee],
-            new NominatePeersRequest([Employee]), default)).StatusCode.Should().Be(400);
-
-        ServiceResult<List<PeerNominationStatusDto>> myNoms = await service.GetMyNominationsAsync(
-            Cycle, Employee, Employee, [AppRoles.Employee], default);
-        myNoms.Data.Should().HaveCount(3);
-
-        ServiceResult<List<PeerNominationDto>> forApproval = await service.GetNominationsForApprovalAsync(
-            Cycle, Employee, L1, [AppRoles.Manager], default);
-        forApproval.Data.Should().HaveCount(3);
-
-        foreach (PeerNominationDto nom in nominated.Data!)
-        {
-            ServiceResult<PeerNominationDto> approved = await service.DecideNominationAsync(
-                Cycle, nom.Id, L1, [AppRoles.Manager], true, default);
-            approved.Success.Should().BeTrue();
-        }
-
-        // Duplicate decision returns 409
-        (await service.DecideNominationAsync(Cycle, nominated.Data[0].Id, L1, [AppRoles.Manager], false, default))
-            .StatusCode.Should().Be(409);
-
-        ServiceResult<List<PeerFeedbackInvitationDto>> invs = await service.GetMyPeerInvitationsAsync(
-            Cycle, Peer1, [AppRoles.Employee], default);
-        invs.Data.Should().ContainSingle(x => x.HasSubmitted == false);
-
-        foreach ((PeerNominationDto nom, Guid reviewerId) in nominated.Data.Zip([Peer1, Peer2, Peer3]))
-        {
-            ServiceResult<PeerNominationDto> submitted = await service.SubmitPeerFeedbackAsync(
-                Cycle, nom.Id, reviewerId, [AppRoles.Employee],
-                new SubmitPeerFeedbackRequest(5, "Consistently delivers strong outcomes"), default);
-            submitted.Success.Should().BeTrue();
-        }
-
-        // Duplicate response returns 409; invalid score returns 400
-        (await service.SubmitPeerFeedbackAsync(Cycle, nominated.Data[0].Id, Peer1, [AppRoles.Employee],
-            new SubmitPeerFeedbackRequest(5, "Duplicate"), default)).StatusCode.Should().Be(409);
-        (await service.SubmitPeerFeedbackAsync(Cycle, nominated.Data[0].Id, Peer1, [AppRoles.Employee],
-            new SubmitPeerFeedbackRequest(9, "Invalid"), default)).StatusCode.Should().Be(400);
-
         // Calibration session + listing + audit
         ServiceResult<Guid> session = await service.CreateCalibrationSessionAsync(
             Cycle, Admin, [AppRoles.Admin], new CreateCalibrationSessionRequest("Org Calibration"), default);

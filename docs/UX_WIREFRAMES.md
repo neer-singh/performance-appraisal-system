@@ -88,7 +88,7 @@ Drill-down Review Drawer / Page:
 ## 3. Wireframe Blueprints for Phases 2–4 (Features 2–9)
 - **Feature 2 (Self-Appraisal):** Two-column accordion per KRA: left column shows locked KRA/KPI targets; right column has Achievement Summary textarea, Evidence links, and 1–5 Self-Rating selector.
 - **Feature 3 (L1/L2 Reviews):** Three-column comparison matrix (`Employee Self` | `L1 Rating & Notes` | `L2 Review & Private Note toggle`).
-- **Feature 4 (360° Feedback):** Peer nomination chips + status tracker (`2/4 Submitted`); reviewee results view displays **"Locked until 3 responses received"** badge if `< 3`.
+- **Feature 4 (360° Feedback):** Manager/Admin: type-to-search "About whom" and "Ask these people", note, results list. Everyone: "Feedback asked of you" with rating and comment. The employee sees no results.
 - **Feature 5 (Competencies):** Expandable behavioral anchor tooltips per 1–5 pill (`1: Developing`, `3: Consistently Meets`, `5: Role Model`).
 - **Feature 6 (Calibration):** Interactive 9-Box grid + ECharts Bell Curve overlay (`Actual vs Target %`) + inline rating override modal with mandatory justification.
 - **Feature 7 (Increment & Promotion):** Merit guideline badge (`Suggested: 8%–12%`) + Increment % numeric input + Promotion toggle + Budget pool progress bar (`Used 10.2% / 11.0%`). **Zero raw CTC fields displayed.**

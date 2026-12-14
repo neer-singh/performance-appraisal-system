@@ -135,7 +135,7 @@ export function getPreviewGoalPlan(cycleId: string, employeeId: string): GoalPla
           {
             id: 'kpi-1',
             metricName: 'p99 Gateway Latency',
-            targetValue: '< 185',
+            targetValue: '185',
             unit: 'ms',
             measurementMethod: 'Datadog APM telemetry',
             sortOrder: 1,
@@ -177,7 +177,7 @@ export function getPreviewGoalPlan(cycleId: string, employeeId: string): GoalPla
           {
             id: 'kpi-4',
             metricName: 'PR Review SLA',
-            targetValue: '< 24',
+            targetValue: '24',
             unit: 'hours',
             measurementMethod: 'GitHub Insights',
             sortOrder: 1,

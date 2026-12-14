@@ -18,11 +18,30 @@ const inputVariants = cva(controlBase, {
 });
 
 export interface InputProps
-  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'size'>, VariantProps<typeof inputVariants> {}
+  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'size'>, VariantProps<typeof inputVariants> {
+  /** Unit shown inside the right edge of the field (e.g. "%"); not part of the value. */
+  suffix?: React.ReactNode;
+}
 
-export const Input = React.forwardRef<HTMLInputElement, InputProps>(({ className, size, ...props }, ref) => (
-  <input ref={ref} className={cn(inputVariants({ size }), className)} {...props} />
-));
+export const Input = React.forwardRef<HTMLInputElement, InputProps>(
+  ({ className, size, suffix, ...props }, ref) => {
+    const input = (
+      <input ref={ref} className={cn(inputVariants({ size }), suffix && 'pr-8', className)} {...props} />
+    );
+    if (!suffix) return input;
+    return (
+      <span className="relative flex w-full items-center">
+        {input}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute right-3 text-xs font-medium text-muted-foreground"
+        >
+          {suffix}
+        </span>
+      </span>
+    );
+  },
+);
 Input.displayName = 'Input';
 
 export const Textarea = React.forwardRef<

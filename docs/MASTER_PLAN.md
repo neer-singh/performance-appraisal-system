@@ -56,7 +56,7 @@
 
 ### Phase 3: 360° Feedback, Rating Calibration & Increment/Promotion
 - **Tasks:**
-  - Persisted peer nominations, L1 approval, reviewer response inbox, and a hard aggregate threshold of three responses; raw free-text responses are never exposed in reviewee aggregates.
+  - 360° feedback requests raised by the L1/L2 manager or Admin; the provider answers with a 1–5 rating and comment; the employee never sees it (ADR-019).
   - Calibration sessions, audited performance/potential adjustments, and a live 9-Box workspace.
   - Compensation recommendations store percentages and promotion flags only (no raw CTC); workflow is L1 recommendation, assigned L2 decision, then Admin decision.
 

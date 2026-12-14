@@ -60,11 +60,6 @@ export enum CompensationStatus {
   Approved = 'Approved',
 }
 
-export enum FeedbackNominationStatus {
-  Pending = 'Pending',
-  Submitted = 'Submitted',
-}
-
 export enum NavTab {
   OkrsGoals = 'okrs-goals',
   TeamAlignment = 'team-alignment',
@@ -85,11 +80,6 @@ export enum BadgeTone {
   Cobalt = 'cobalt',
   Amber = 'amber',
   Blue = 'blue',
-}
-
-export enum FeedbackActionMode {
-  Respond = 'respond',
-  Nominate = 'nominate',
 }
 
 export enum CalibrationViewTab {

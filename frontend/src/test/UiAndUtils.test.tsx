@@ -13,7 +13,7 @@ import {
   isManagerOrAdmin,
   resolveTabForRole,
 } from '@/lib/appraisalUtils';
-import { getPreviewGoalPlan, getPreviewTeamRows } from '@/lib/previewData';
+import { getPreviewGoalPlan, getPreviewTeamRows } from '@/test/fixtures';
 import { formatPercent, formatScore, getErrorMessage, roundTo } from '@/lib/utils';
 import { GoalStatus, NavTab, ReviewLevel, UserRole } from '@/types/enums';
 

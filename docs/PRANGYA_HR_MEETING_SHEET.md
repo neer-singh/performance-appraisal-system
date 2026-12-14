@@ -43,7 +43,7 @@
 | 3 | **Goal Lifecycle** | `Draft -> Submitted -> ChangesRequested -> Approved -> Locked` (Admin unlock requires audit reason) | Auto-lock on deadline without L1 approval | Confirm unlock governance |
 | 4 | **Review Routing** | **Employee -> L1 -> L2 Skip-Level** (auto-skips L2 if `L2ManagerId == null`) | Optional L2 sign-off only for extreme ratings | Confirm L2 routing |
 | 5 | **L2 Note Privacy** | `L2PrivateNotes` hidden from employees by default | Release summary after calibration lock | Confirm L2 note privacy |
-| 6 | **360° Anonymity** | Peer feedback anonymous; **min 3 approved responses** required | Attributed peer feedback or min 4–5 | Confirm `min = 3` threshold |
+| 6 | **360° Feedback** | Answered by the manager (ADR-019): manager-raised, named, hidden from employee | — | — |
 | 7 | **Rating Scale & Split** | **1–5 scale**; **70% KRA + 30% Competency** (configurable via `AppraisalScoring`) | 60/40 or department-specific split | Confirm `70/30` split |
 | 8 | **Calibration Curve** | **Guideline Bell Curve (non-forced)** + 9-Box + logged audit overrides | Strict forced distribution quota | Confirm non-forced curve |
 | 9 | **Compensation Privacy** | Stores **Increment `%` (`<= 11%` cap) & Promotion** only — zero raw CTC PII; `L1 -> L2 -> Admin` | Add encrypted CTC bands for Finance/Admin later | Confirm `%`-only rule |

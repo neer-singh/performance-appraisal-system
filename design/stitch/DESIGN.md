@@ -2,7 +2,7 @@
 
 ## Core Architecture: Commercial HR SaaS Built Fast on `shadcn/ui`
 - **Popular React Library Foundation (`shadcn/ui` + Tailwind CSS + Lucide Icons + TanStack Table + Apache ECharts):** Every view uses standard, composable **`shadcn/ui`** primitives (`Card`, `Badge`, `Button`, `Tabs`, `Table`, `Sheet`, `Select`, `Progress`, `Input`, `Textarea`) with minimal custom CSS overrides — enabling fast React delivery while preserving our signature Obsidian-Rail + Bento visual identity.
-- **NO Glassmorphism / NO Blurry Frost / NO Generic Pink M3 Tints:** Architectural contrast between a sleek **Obsidian Charcoal navigation rail (`#18181B`)**, crisp **Platinum Stone canvas (`#F4F5F7`)**, and clean **`shadcn/ui` white Bento cards (`#FFFFFF`, `1px solid #E4E4E7`, `16px` radius)**.
+- **NO Glassmorphism / NO Blurry Frost / NO Generic Pink M3 Tints:** Architectural contrast between a sleek **Obsidian Charcoal navigation rail (`#18181B`)**, crisp **Platinum Stone canvas (`#F4F5F7`)**, and clean **`shadcn/ui` white Bento cards (`#FFFFFF`, `1px solid #E4E4E7`, `16px` radius, `rounded-2xl`, matches the app)**.
 - **Commercial SaaS Navigation & Module Naming:**
   - `OKRs & Goals` | `Team Alignment` | `People & Cycles` | `Self-Review` | `Manager Reviews` | `360° Feedback` | `Calibration & 9-Box` | `Compensation & Promos` | `Growth Plans (PIP)` | `People Analytics`
 - **Official AndorTech Brand Logo (`andortech-logo.svg`):** Crisp white rounded pill in Desktop sidebar (`#18181B` header + `26x26px` white icon box on Mobile) featuring the overlapping crimson `#E9292D` + charcoal `#242021` right triangle + bold crimson `AndorTech` + `PEOPLEPULSE`.
@@ -26,6 +26,6 @@
 - **Headings:** `Plus Jakarta Sans` (`24px` SemiBold, `-0.03em` tracking)
 - **Body / Controls:** `Inter` (`14px` regular, `13px` medium)
 - **Numbers / Metrics / Weightages:** `JetBrains Mono` (`tabular-nums`)
-- **Anti-Clipping & Single-Line Guard:** Every header badge (`Role: Admin`, `FY 2026-27 (Active)`, `Switch User: ...`) MUST fit cleanly on ONE line without wrapping or truncation. All KPI input/table text MUST have enough column width so zero words cut off mid-word. Every action button uses ONE clean icon (never double `+ +`).
-- **Desktop (`1440px`):** `248px` Obsidian left sidebar, `64px` crisp white top bar, 4-col Bento KPI grid, spacious workspace cards, `540px` drawer.
+- **Anti-Clipping & Single-Line Guard:** Every header badge (`Role: Admin`, `FY 2026-27 (Active)`) MUST fit cleanly on ONE line without wrapping or truncation. All KPI input/table text MUST have enough column width so zero words cut off mid-word. Every action button uses ONE clean icon (never double `+ +`).
+- **Desktop (`1440px`):** `256px` Obsidian left sidebar (`w-64`, matches the app and `docs/DESIGN_SYSTEM.md`), `64px` crisp white top bar, 4-col Bento KPI grid, spacious workspace cards, `576px` drawer (`max-w-xl`). Full breakpoints and container rules: `docs/DESIGN_SYSTEM.md` > Responsive.
 - **Mobile (`390px`):** Sleek Obsidian top bar (`#18181B`) with white AndorTech mark pill + hamburger button, scrollable segmented pill nav, `2x2` Bento KPI cards, stacked card rows, sticky bottom action footer.

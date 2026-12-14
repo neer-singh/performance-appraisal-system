@@ -266,9 +266,10 @@ public sealed class GoalAppService(
         ReviewGoalPlanRequest request,
         CancellationToken ct = default)
     {
+        bool isAdminRole = reviewerRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase);
         bool isManagerRole = reviewerRoles.Contains(AppRoles.Manager, StringComparer.OrdinalIgnoreCase);
 
-        if (!isManagerRole)
+        if (!isManagerRole && !isAdminRole)
         {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden,
                 Error: "Only Managers can review goal plans.");
@@ -280,7 +281,9 @@ public sealed class GoalAppService(
                 Error: "Self-approval is not permitted.");
         }
 
-        CanManageDto canManage = await orgClient.CanManageAsync(reviewerId, targetEmployeeId, cycleId, ct);
+        CanManageDto canManage = isAdminRole
+            ? new CanManageDto(true, "Admin")
+            : await orgClient.CanManageAsync(reviewerId, targetEmployeeId, cycleId, ct);
         if (!canManage.CanManage)
         {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden,
@@ -427,6 +430,11 @@ public sealed class GoalAppService(
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden, Error: "Only Admins can unlock goals.");
         }
 
+        if (targetEmployeeId == hrActorId)
+        {
+            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden, Error: "You cannot unlock your own goals.");
+        }
+
         GoalPlan? plan = await LoadGoalPlanAsync(cycleId, targetEmployeeId, ct);
         if (plan is null)
         {
@@ -567,6 +575,8 @@ public sealed class GoalAppService(
 
         List<AuditEventDto> logs = await db.AuditLogs
             .Where(l => l.CycleId == cycleId && l.EmployeeId == targetEmployeeId)
+            // The employee never sees 360° feedback activity about themselves (the old peer rows included).
+            .Where(l => targetEmployeeId != actorId || !(l.Action.StartsWith("Feedback") || l.Action.StartsWith("Peer")))
             .OrderByDescending(l => l.CreatedAtUtc)
             .Select(l => new AuditEventDto(l.Id, l.ActorId, l.ActorRole, l.Action, l.Reason, l.CreatedAtUtc))
             .ToListAsync(ct);

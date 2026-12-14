@@ -28,7 +28,7 @@ Every decision below is documented with its rationale, trade-offs, and **reversi
 - **Trade-off:** Total monetary budget calculation requires multiplying `%` inside an isolated Payroll/Comp module later.
 - **Reversibility:** A separate `CompensationService` with OpenBao field encryption can be added in Phase 3/4 without changing existing appraisal schemas.
 
-### ADR-005: Hard Minimum Threshold (`>= 3`) for 360° Anonymity
+### ADR-005: Hard Minimum Threshold (`>= 3`) for 360° Anonymity — superseded by ADR-019
 - **Decision:** Enforce a backend minimum of 3 submitted responses per anonymous rater pool before exposing peer/upward ratings or comments to the employee.
 - **Rationale:** Prevents de-anonymization in small teams and matches Lattice/Culture Amp/Leapsome safety norms.
 - **Trade-off:** Employees with `< 3` peer responses won't see disaggregated peer feedback until thresholds are met.
@@ -123,3 +123,8 @@ Every decision below is documented with its rationale, trade-offs, and **reversi
 - **Decision:** v1 runs `AuthMode=JwtToken` with `Auth:SharedPassword` for all users. `POST /api/auth/login` maps the username to `username@andortech.com` (`Auth:LoginEmailDomain`), compares the password in constant time, returns a generic 401 on failure, and issues a short-lived access token (kept in memory) plus an HttpOnly refresh cookie. The frontend (`PAS_IDENTITY_MODE=password`) shows a sign-in page, restores sessions via `/api/auth/refresh`, retries once on 401, and offers Sign out (`/api/auth/logout`). The switcher endpoint requires authentication in this mode. Seeded roster: Niraj and Prangya Priyadarshini (Admin); Shrikanth Rao and Karunesh Mishra (Manager, L1 = Prangya); Swopna Rani (Manager, L1 = Shrikanth, L2 = Prangya); Rakesh Mandal (Employee, L1 = Swopna, L2 = Shrikanth); Reshma Shaikh (Employee, L1 = Karunesh, L2 = Prangya).
 - **Rationale:** Per-user identity for the demo without an IdP; the password lives only in git-ignored `infra/.env`.
 - **Decided (2026-12-14, D1):** v1 keeps one shared password for all users. Per-user passwords are not planned for v1. The password must stay out of the repo and docs and be shared privately; rotating it means changing `DEMO_LOGIN_PASSWORD` and restarting the gateway.
+
+### ADR-019: Manager-Raised, Named 360° Feedback (Supersedes ADR-005)
+- **Decision:** Only the employee's L1/L2 manager or Admin requests feedback. Answers are named and visible only to them; the employee sees nothing. Self-nomination, L1 approval and the anonymous aggregate are removed, with their tables and data.
+- **Rationale:** The manager's v1 appraisal rules.
+- **Also:** Admin may act on anyone's record except their own.

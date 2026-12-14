@@ -126,15 +126,20 @@ public class AppraisalPhase2To4IntegrationTests(AppraisalApiFactory factory) : I
         (await client.SendAsync(WithActor(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/reviews/employee/{empId}/calibrate", hrId, AppRoles.Admin)))
             .StatusCode.Should().Be(HttpStatusCode.OK);
 
-        // 360 Feedback endpoints
-        (await client.SendAsync(WithActor(HttpMethod.Get, $"/api/appraisals/cycles/{cycleId}/feedback/me/nominations", empId, AppRoles.Employee)))
+        // 360 Feedback endpoints: the manager asks, the provider answers, the employee sees no results.
+        string feedback = $"/api/appraisals/cycles/{cycleId}/feedback";
+        HttpRequestMessage ask = WithActor(HttpMethod.Post, $"{feedback}/employee/{empId}/requests", l1Id, AppRoles.Manager);
+        ask.Content = JsonContent.Create(new CreateFeedbackRequest([FakeOrgClient.RedactedEmpId], "Delivery"));
+        HttpResponseMessage asked = await client.SendAsync(ask);
+        asked.StatusCode.Should().Be(HttpStatusCode.OK, await asked.Content.ReadAsStringAsync());
+        Guid requestId = (await asked.Content.ReadFromJsonAsync<List<FeedbackResultDto>>())![0].Id;
+        (await client.SendAsync(WithActor(HttpMethod.Get, $"{feedback}/me/requests", FakeOrgClient.RedactedEmpId, AppRoles.Employee)))
             .StatusCode.Should().Be(HttpStatusCode.OK);
-        (await client.SendAsync(WithActor(HttpMethod.Get, $"/api/appraisals/cycles/{cycleId}/feedback/me/invitations", empId, AppRoles.Employee)))
-            .StatusCode.Should().Be(HttpStatusCode.OK);
-        (await client.SendAsync(WithActor(HttpMethod.Get, $"/api/appraisals/cycles/{cycleId}/feedback/me/aggregate", empId, AppRoles.Employee)))
-            .StatusCode.Should().Be(HttpStatusCode.OK);
-        (await client.SendAsync(WithActor(HttpMethod.Get, $"/api/appraisals/cycles/{cycleId}/feedback/employee/{empId}/nominations", l1Id, AppRoles.Manager)))
-            .StatusCode.Should().Be(HttpStatusCode.OK);
+        HttpRequestMessage answer = WithActor(HttpMethod.Post, $"{feedback}/requests/{requestId}/response", FakeOrgClient.RedactedEmpId, AppRoles.Employee);
+        answer.Content = JsonContent.Create(new SubmitFeedbackRequest(4, "Reliable"));
+        (await client.SendAsync(answer)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.SendAsync(WithActor(HttpMethod.Get, $"{feedback}/employee/{empId}/requests", empId, AppRoles.Employee)))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
         // Calibration session + listing + adjustment + audit
         HttpRequestMessage createSess = WithActor(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/calibration/sessions", hrId, AppRoles.Admin);
@@ -156,7 +161,9 @@ public class AppraisalPhase2To4IntegrationTests(AppraisalApiFactory factory) : I
         // Compensation endpoints
         HttpRequestMessage recComp = WithActor(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/compensation/employee/{empId}", l1Id, AppRoles.Manager);
         recComp.Content = JsonContent.Create(new CompensationRecommendationRequest(8m, false, "Strong cycle"));
-        (await client.SendAsync(recComp)).StatusCode.Should().Be(HttpStatusCode.OK);
+        HttpResponseMessage recResp = await client.SendAsync(recComp);
+        recResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        Guid recommendationId = (await recResp.Content.ReadFromJsonAsync<CompensationRecommendationDto>())!.Id;
         (await client.SendAsync(WithActor(HttpMethod.Get, $"/api/appraisals/cycles/{cycleId}/compensation", hrId, AppRoles.Admin)))
             .StatusCode.Should().Be(HttpStatusCode.OK);
 
@@ -178,5 +185,20 @@ public class AppraisalPhase2To4IntegrationTests(AppraisalApiFactory factory) : I
         HttpRequestMessage checkIn = WithActor(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/pip/{pip.Id}/checkins", l1Id, AppRoles.Manager);
         checkIn.Content = JsonContent.Create(new CreatePipCheckInRequest(null, "Check-in 1"));
         (await client.SendAsync(checkIn)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Admin is superuser everywhere except on their own record.
+        async Task RefusesOnOwnRecord(HttpMethod method, string path, object? body = null)
+        {
+            HttpRequestMessage req = WithActor(method, $"/api/appraisals/cycles/{cycleId}/{path}", empId, AppRoles.Admin);
+            req.Content = body is null ? null : JsonContent.Create(body, body.GetType());
+            (await client.SendAsync(req)).StatusCode.Should().Be(HttpStatusCode.Forbidden, path);
+        }
+
+        await RefusesOnOwnRecord(HttpMethod.Post, $"goals/employee/{empId}/unlock", new UnlockGoalPlanRequest("Own goals"));
+        await RefusesOnOwnRecord(HttpMethod.Put, $"calibration/sessions/{sessionId}/employees/{empId}", new CalibrationAdjustmentRequest(3, 3, "Own"));
+        await RefusesOnOwnRecord(HttpMethod.Post, $"compensation/employee/{empId}", new CompensationRecommendationRequest(5m, false, "Own"));
+        await RefusesOnOwnRecord(HttpMethod.Post, $"compensation/{recommendationId}/admin-approval", new CompensationDecisionRequest("Approve", "Own"));
+        await RefusesOnOwnRecord(HttpMethod.Post, $"pip/employee/{empId}", new CreatePipRequest("Goal", "Criteria", "D30", "D60", "D90"));
+        await RefusesOnOwnRecord(HttpMethod.Get, $"feedback/employee/{empId}/requests");
     }
 }

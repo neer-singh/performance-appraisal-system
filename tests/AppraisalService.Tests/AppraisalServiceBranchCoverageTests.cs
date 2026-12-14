@@ -244,19 +244,6 @@ public class AppraisalServiceBranchCoverageTests
         var phase3 = new Phase3Service(db, org, cfg, new NoopBus());
         var pip = new PipService(db, org, new NoopBus());
 
-        // Phase3 peer nomination, calibration, and compensation error guards
-        (await phase3.NominateAsync(ActiveCycle, EmpId, L1Id, [AppRoles.Employee], new NominatePeersRequest([Peer1Id]), default))
-            .StatusCode.Should().Be(403);
-        (await phase3.NominateAsync(Guid.NewGuid(), EmpId, EmpId, [AppRoles.Employee], new NominatePeersRequest([Peer1Id]), default))
-            .StatusCode.Should().Be(404);
-        (await phase3.NominateAsync(ActiveCycle, EmpId, EmpId, [AppRoles.Employee], new NominatePeersRequest([]), default))
-            .StatusCode.Should().Be(400);
-        (await phase3.NominateAsync(ActiveCycle, EmpId, EmpId, [AppRoles.Employee], new NominatePeersRequest([L1Id]), default))
-            .StatusCode.Should().Be(400);
-        (await phase3.NominateAsync(ActiveCycle, EmpId, EmpId, [AppRoles.Employee], new NominatePeersRequest([AdminId]), default))
-            .StatusCode.Should().Be(400);
-        (await phase3.DecideNominationAsync(ActiveCycle, Guid.NewGuid(), L1Id, [AppRoles.Manager], true, default))
-            .StatusCode.Should().Be(404);
 
         (await phase3.AdjustCalibrationAsync(ActiveCycle, Guid.NewGuid(), EmpId, AdminId, [AppRoles.Admin], "c1",
             new CalibrationAdjustmentRequest(5, 2, "Bad score"), default)).StatusCode.Should().Be(400);
@@ -398,11 +385,15 @@ public class AppraisalServiceBranchCoverageTests
         (await goals.GetTimelineAsync(ActiveCycle, EmpId, L1Id, [AppRoles.Manager], default)).Success.Should().BeTrue();
         (await goals.GetTimelineAsync(ActiveCycle, EmpId, AdminId, [AppRoles.Admin], default)).Success.Should().BeTrue();
 
-        // Phase3 extra guards: CreateCalibrationSessionAsync, DecideNominationAsync, DecideCompensationAsync
-        IConfigurationRoot cfg = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Compensation:MaxIncrementPercent"] = "11"
-        }).Build();
+        // The employee never sees feedback activity about themselves; their manager does.
+        db.AuditLogs.Add(new AuditLog { Id = Guid.NewGuid(), CycleId = ActiveCycle, EmployeeId = EmpId, ActorId = Peer1Id, Action = "FeedbackSubmitted" });
+        await db.SaveChangesAsync();
+        (await goals.GetTimelineAsync(ActiveCycle, EmpId, EmpId, [AppRoles.Employee], default)).Data!
+            .Should().NotContain(x => x.Action == "FeedbackSubmitted");
+
+        await db.SaveChangesAsync();
+
+        IConfiguration cfg = new ConfigurationBuilder().Build();
         var phase3 = new Phase3Service(db, org, cfg, new NoopBus());
         (await phase3.CreateCalibrationSessionAsync(ActiveCycle, L1Id, [AppRoles.Manager],
             new CreateCalibrationSessionRequest("X"), default)).StatusCode.Should().Be(403);
@@ -411,13 +402,6 @@ public class AppraisalServiceBranchCoverageTests
         (await phase3.CreateCalibrationSessionAsync(ActiveCycle, AdminId, [AppRoles.Admin],
             new CreateCalibrationSessionRequest(""), default)).StatusCode.Should().Be(400);
 
-        ServiceResult<List<PeerNominationDto>> nom = await phase3.NominateAsync(
-            ActiveCycle, EmpId, EmpId, [AppRoles.Employee], new NominatePeersRequest([Peer1Id]), default);
-        Guid nomId = nom.Data![0].Id;
-        (await phase3.DecideNominationAsync(ActiveCycle, nomId, EmpId, [AppRoles.Employee], true, default)).StatusCode.Should().Be(403);
-        (await phase3.DecideNominationAsync(ActiveCycle, nomId, EmpId, [AppRoles.Manager], true, default)).StatusCode.Should().Be(403);
-        (await phase3.DecideNominationAsync(ActiveCycle, nomId, Peer1Id, [AppRoles.Manager], true, default)).StatusCode.Should().Be(403);
-        (await phase3.DecideNominationAsync(ActiveCycle, nomId, L1Id, [AppRoles.Manager], false, default)).Success.Should().BeTrue();
 
         db.AppraisalReviews.Add(new AppraisalReview
         {
@@ -573,23 +557,7 @@ public class AppraisalServiceBranchCoverageTests
         }).Build();
         var phase3 = new Phase3Service(db, org, cfg, new NoopBus());
 
-        (await phase3.NominateAsync(ActiveCycle, EmpId, EmpId, [AppRoles.Employee],
-            new NominatePeersRequest(null!), default)).StatusCode.Should().Be(400);
-        (await phase3.NominateAsync(ActiveCycle, EmpId, EmpId, [AppRoles.Employee],
-            new NominatePeersRequest([L2Id]), default)).StatusCode.Should().Be(400);
-        (await phase3.NominateAsync(ActiveCycle, EmpId, EmpId, [AppRoles.Employee],
-            new NominatePeersRequest([Guid.NewGuid()]), default)).StatusCode.Should().Be(400);
 
-        (await phase3.SubmitPeerFeedbackAsync(ActiveCycle, Guid.NewGuid(), Peer1Id, [AppRoles.Employee],
-            new SubmitPeerFeedbackRequest(4, "Hi"), default)).StatusCode.Should().Be(404);
-        ServiceResult<List<PeerNominationDto>> pendingNom = await phase3.NominateAsync(
-            ActiveCycle, EmpId, EmpId, [AppRoles.Employee], new NominatePeersRequest([Peer1Id]), default);
-        (await phase3.SubmitPeerFeedbackAsync(ActiveCycle, pendingNom.Data![0].Id, AdminId, [AppRoles.Admin],
-            new SubmitPeerFeedbackRequest(4, "Not participant"), default)).StatusCode.Should().Be(403);
-        (await phase3.SubmitPeerFeedbackAsync(ActiveCycle, pendingNom.Data[0].Id, OtherEmpId, [AppRoles.Employee],
-            new SubmitPeerFeedbackRequest(4, "Wrong reviewer"), default)).StatusCode.Should().Be(404);
-        (await phase3.SubmitPeerFeedbackAsync(ActiveCycle, pendingNom.Data[0].Id, Peer1Id, [AppRoles.Employee],
-            new SubmitPeerFeedbackRequest(4, "Not approved yet"), default)).StatusCode.Should().Be(409);
 
         ServiceResult<Guid> sess = await phase3.CreateCalibrationSessionAsync(
             ActiveCycle, AdminId, [AppRoles.Admin], new CreateCalibrationSessionRequest("Calibrate"), default);

@@ -1,5 +1,5 @@
 import { Flex } from '@/components/ui/Layout';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { PasswordLoginGate } from '@/components/auth/PasswordLoginGate';
@@ -52,14 +52,27 @@ const queryClient = new QueryClient({
   },
 });
 
+function readTabFromHash(): NavTab {
+  const value = window.location.hash.slice(1);
+  return Object.values(NavTab).find((tab) => tab === value) ?? NavTab.OkrsGoals;
+}
+
 function MainRouter() {
   const { currentUser } = useAuth();
-  const [activeTab, setActiveTab] = useState<NavTab>(NavTab.OkrsGoals);
+  // The tab lives in the URL hash so refresh, back/forward and shared links keep the same screen.
+  const [activeTab, setActiveTab] = useState<NavTab>(readTabFromHash);
+
+  useEffect(() => {
+    const handleHashChange = () => setActiveTab(readTabFromHash());
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
 
   const resolvedTab = resolveTabForRole(activeTab, currentUser?.role);
 
   const handleSelectNavigationTab = (tab: NavTab) => {
     setActiveTab(tab);
+    window.location.hash = tab;
   };
 
   return (
@@ -86,7 +99,7 @@ export function App() {
     return (
       <QueryClientProvider client={queryClient}>
         <PasswordLoginGate>
-          <AuthProvider identityMode="cloudflare">
+          <AuthProvider>
             <MainRouter />
           </AuthProvider>
         </PasswordLoginGate>

@@ -6,6 +6,20 @@ export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
+      screens: {
+        '3xl': '1920px',
+        '4xl': '2560px',
+      },
+      fontSize: {
+        // Fluid between 375px and 1440px viewport, then held (see docs/DESIGN_SYSTEM.md).
+        'fluid-label': ['clamp(0.75rem, 0.728rem + 0.094vw, 0.8125rem)', { lineHeight: '1.4' }],
+        'fluid-body': ['clamp(0.875rem, 0.831rem + 0.188vw, 1rem)', { lineHeight: '1.5' }],
+        'fluid-h1': ['clamp(2rem, 1.736rem + 1.127vw, 2.75rem)', { lineHeight: '1.15' }],
+        'fluid-display': ['clamp(2.5rem, 2.148rem + 1.502vw, 3.5rem)', { lineHeight: '1.1' }],
+      },
+      maxWidth: {
+        page: '96rem',
+      },
       fontFamily: {
         sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
         display: ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],

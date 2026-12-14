@@ -70,3 +70,18 @@ Neutral greys use Tailwind `zinc` only (never `slate`). Status/semantic tints (e
 - **Error State:** `role="alert"` inline banner with actionable guidance.
 - **Sticky Weightage Bar:** Amber `< 100%`, Crimson `> 100%`, Emerald `== 100.00%` (Submit button locked until `100.00%`).
 - **Touch & Focus:** `min-h-[38px]` interactive controls on mobile, `Escape` closes drawers/modals, `focus-visible:ring-2 focus-visible:ring-red-600`.
+
+## Responsive (phone to 4K)
+
+Design targets in CSS pixels: phone 375, tablet 768, laptop 1024, desktop 1440, wide 1920, 4K 2560. A 3840px panel is 3840 CSS px only at 100% OS scaling; at 150% it is 2560 and at 200% it is 1920. Test at 100%, 150% and 200%.
+
+| Token | Value | Where |
+|---|---|---|
+| Breakpoints | sm 640, md 768, lg 1024, xl 1280, 2xl 1536, 3xl 1920, 4xl 2560 | `tailwind.config.js` |
+| Page max-width | 96rem (1536px) | `max-w-page` |
+| Page padding | `clamp(1rem, 2.5vw, 3rem)` | `--page-pad` in `index.css` |
+| Fluid label / body / h1 / display | `clamp(0.75rem…0.8125rem)` / `clamp(0.875rem…1rem)` / `clamp(2rem…2.75rem)` / `clamp(2.5rem…3.5rem)` | `text-fluid-*` in `tailwind.config.js` |
+| Touch target (coarse pointer) | 44px minimum | `index.css` `@media (pointer: coarse)` |
+| Sidebar | 256px (`w-64`), shown from `lg` | `AppShell.tsx` |
+
+The 1536px cap, the 1920/2560 breakpoints and the fluid type values are recommendations from `reports/Responsive design values mobile to 4K.md`, not published standards.

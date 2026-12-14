@@ -16,7 +16,7 @@ from v1 pages; the v2 material is parked, not deleted (section 6).
 | Org chart | Admins: Niraj, Prangya Priyadarshini. Prangya → Shrikanth Rao → Swopna Rani → Rakesh Mandal. Prangya → Karunesh Mishra → Reshma Shaikh. |
 | Demo | Cloudflare Quick Tunnel + nginx page gate (pages only; `/api/` uses the sign-in token). |
 | Modules | The 9 modules as built in Phases 1–4 (goals, team alignment, self-review, manager reviews, 360°, calibration, compensation, PIP, analytics). |
-| Still old behaviour (until the stages in 4 ship) | 360°: employee self-nominates peers, L1 approves, employee sees aggregate at ≥ 3. Goals: Draft → Submitted → Approved → Locked, Admin unlock only. Ratings 1–5 numbers without names, preset to 3. |
+| Still old behaviour (until the stages in 4 ship) | Goals: Draft → Submitted → Approved → Locked, Admin unlock only. Ratings 1–5 numbers without names, preset to 3. 360° (stage 2) is built: see ADR-019. |
 
 ## 2. Decisions needed before syncing (blocking)
 

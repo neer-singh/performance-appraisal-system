@@ -95,7 +95,6 @@ describe('NotificationCenter', () => {
     mockApi.markAllNotificationsRead.mockResolvedValue({ marked: 1 });
     mockUseAuth.mockReturnValue({
       selectedUserId: 'employee-1',
-      isPreviewMode: false,
     } as never);
 
     const { unmount } = renderWithQueries();
@@ -130,10 +129,39 @@ describe('NotificationCenter', () => {
     expect(signalr.__connection.stop).toHaveBeenCalled();
   });
 
-  it('does not render a notification center in preview mode', () => {
-    mockUseAuth.mockReturnValue({ selectedUserId: null, isPreviewMode: true } as never);
-    const { container } = renderWithQueries();
-    expect(container).toBeEmptyDOMElement();
+  it('shows an empty inbox when live updates cannot start, then recovers on reconnect', async () => {
+    const user = userEvent.setup();
+    mockApi.getMyNotifications.mockResolvedValue({ items: [], unreadCount: 0 });
+    signalr.__connection.start.mockImplementationOnce(() => Promise.reject(new Error('offline')));
+    signalr.__connection.onreconnected.mockClear();
+    mockUseAuth.mockReturnValue({ selectedUserId: 'employee-1' } as never);
+
+    renderWithQueries();
+    await user.click(await screen.findByRole('button', { name: 'Notifications (0 unread)' }));
+    expect(await screen.findByText(/No notifications yet/)).toBeInTheDocument();
+    const reconnected = signalr.__connection.onreconnected.mock.calls[0][0] as () => void;
+    act(() => reconnected());
+    expect(screen.getByText('Real-time SignalR push active')).toBeInTheDocument();
+  });
+
+  it('does not connect without a signed-in user and leaves read items alone', async () => {
+    mockUseAuth.mockReturnValue({ selectedUserId: '' } as never);
+    renderWithQueries();
+    expect(screen.getByRole('button', { name: 'Notifications (0 unread)' })).toBeInTheDocument();
     expect(signalr.HubConnectionBuilder).not.toHaveBeenCalled();
+  });
+
+  it('does not re-mark a notification that is already read', async () => {
+    const user = userEvent.setup();
+    mockApi.getMyNotifications.mockResolvedValue({
+      items: [{ ...notification, isRead: true }],
+      unreadCount: 0,
+    });
+    mockUseAuth.mockReturnValue({ selectedUserId: 'employee-1' } as never);
+
+    renderWithQueries();
+    await user.click(await screen.findByRole('button', { name: 'Notifications (0 unread)' }));
+    await user.click(await screen.findByRole('button', { name: /Review submitted/i }));
+    expect(mockApi.markNotificationRead).not.toHaveBeenCalled();
   });
 });

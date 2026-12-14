@@ -103,22 +103,19 @@ public static class AppraisalSchemaInitializer
 
     private static readonly string[] Phase3Statements =
     [
+        // Employee self-nomination was replaced by manager-raised requests; its tables and data are removed.
+        "DROP TABLE IF EXISTS peer_feedback_responses",
+        "DROP TABLE IF EXISTS peer_nominations",
         """
-        CREATE TABLE IF NOT EXISTS peer_nominations (
+        CREATE TABLE IF NOT EXISTS feedback_requests (
             "Id" uuid PRIMARY KEY, "CycleId" uuid NOT NULL, "EmployeeId" uuid NOT NULL,
-            "NominatedById" uuid NOT NULL, "ReviewerId" uuid NOT NULL, "Status" character varying(32) NOT NULL,
-            "L1ApproverId" uuid NULL, "CreatedAtUtc" timestamp with time zone NOT NULL,
-            "DecidedAtUtc" timestamp with time zone NULL, "Version" integer NOT NULL DEFAULT 0
+            "ProviderId" uuid NOT NULL, "RequestedById" uuid NOT NULL, "Note" character varying(1000) NULL,
+            "Score" integer NULL, "Comment" character varying(2000) NULL,
+            "CreatedAtUtc" timestamp with time zone NOT NULL, "SubmittedAtUtc" timestamp with time zone NULL
         )
         """,
-        """CREATE UNIQUE INDEX IF NOT EXISTS "IX_peer_nominations_CycleId_EmployeeId_ReviewerId" ON peer_nominations ("CycleId", "EmployeeId", "ReviewerId")""",
-        """
-        CREATE TABLE IF NOT EXISTS peer_feedback_responses (
-            "Id" uuid PRIMARY KEY, "PeerNominationId" uuid NOT NULL REFERENCES peer_nominations ("Id") ON DELETE CASCADE,
-            "Score" integer NOT NULL, "Quote" character varying(2000) NOT NULL, "SubmittedAtUtc" timestamp with time zone NOT NULL
-        )
-        """,
-        """CREATE UNIQUE INDEX IF NOT EXISTS "IX_peer_feedback_responses_PeerNominationId" ON peer_feedback_responses ("PeerNominationId")""",
+        """CREATE UNIQUE INDEX IF NOT EXISTS "IX_feedback_requests_CycleId_EmployeeId_ProviderId" ON feedback_requests ("CycleId", "EmployeeId", "ProviderId")""",
+        """CREATE INDEX IF NOT EXISTS "IX_feedback_requests_CycleId_ProviderId" ON feedback_requests ("CycleId", "ProviderId")""",
         """
         CREATE TABLE IF NOT EXISTS calibration_sessions (
             "Id" uuid PRIMARY KEY, "CycleId" uuid NOT NULL, "Name" character varying(160) NOT NULL,

@@ -252,6 +252,46 @@ app.MapGet("/api/org/me", async (HttpContext ctx, OrgDbContext db, CancellationT
     return Results.Ok(ToDto(emp, lookup));
 });
 
+// Type-to-search people picker for any signed-in user. Omits email and employee code.
+// reportsOnly limits to the caller's direct and skip-level reports (Admin: everyone).
+app.MapGet("/api/org/directory", async (string? q, bool? reportsOnly, bool? managersOnly, HttpContext ctx, OrgDbContext db, CancellationToken ct) =>
+{
+    Guid? actorId = GetActorId(ctx);
+    if (actorId is null)
+    {
+        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    IQueryable<Employee> query = db.Employees.Where(e => e.IsActive);
+    if (reportsOnly == true)
+    {
+        query = query.Where(e => e.Id != actorId);
+        bool isAdmin = await db.Employees.AnyAsync(e => e.Id == actorId && e.Role == AppRoles.Admin, ct);
+        if (!isAdmin)
+        {
+            query = query.Where(e => e.L1ManagerId == actorId || e.L2ManagerId == actorId);
+        }
+    }
+
+    if (managersOnly == true)
+    {
+        query = query.Where(e => e.Role == AppRoles.Manager || e.Role == AppRoles.Admin);
+    }
+
+    string term = q?.Trim().ToLower() ?? string.Empty;
+    if (term.Length > 0)
+    {
+        query = query.Where(e => e.FullName.ToLower().Contains(term));
+    }
+
+    var people = await query
+        .OrderBy(e => e.FullName)
+        .Take(20)
+        .Select(e => new { e.Id, e.FullName, e.Designation, DepartmentName = e.Department!.Name })
+        .ToListAsync(ct);
+    return Results.Ok(people);
+});
+
 app.MapGet("/api/org/departments", async (OrgDbContext db, CancellationToken ct) =>
 {
     List<DepartmentDto> depts = await db.Departments

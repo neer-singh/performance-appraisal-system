@@ -67,6 +67,37 @@
   }
 }
 
+/* Layout and touch tokens (see docs/DESIGN_SYSTEM.md, "Responsive"). */
+:root {
+  --page-pad: clamp(1rem, 2.5vw, 3rem);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (pointer: coarse) {
+  /* !important: component utilities such as min-h-[38px] would otherwise win on specificity. */
+  button,
+  select,
+  [role='tab'],
+  [role='menuitem'],
+  input:not([type='checkbox']):not([type='radio']) {
+    min-height: 44px !important;
+  }
+
+  button[aria-label] {
+    min-width: 44px;
+  }
+}
+
 /* Reusable typography utilities (theme-aware). Prefer these over repeating long class strings. */
 @layer components {
   .text-eyebrow {

@@ -98,8 +98,8 @@ public class EntraIdAuthenticationTests
         await Events(handler).TokenValidated(context);
 
         context.Principal!.FindFirstValue(ClaimTypes.NameIdentifier).Should().Be(employeeId.ToString());
-        context.Principal.IsInRole(AppRoles.Manager).Should().BeTrue();
-        context.Principal.IsInRole(AppRoles.Admin).Should().BeFalse("roles in the Microsoft token are ignored");
+        context.Principal!.IsInRole(AppRoles.Manager).Should().BeTrue();
+        context.Principal!.IsInRole(AppRoles.Admin).Should().BeFalse("roles in the Microsoft token are ignored");
         handler.Requests.Single().RequestUri!.PathAndQuery
             .Should().Be($"/internal/users/by-entra-id?objectId={ObjectId}&email=kavita%40andortech.com");
     }

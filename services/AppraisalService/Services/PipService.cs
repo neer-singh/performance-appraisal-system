@@ -499,7 +499,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
     private async Task<ServiceResult<T>?> CheckManagerOrAdmin<T>(
         Guid employeeId, Guid actorId, Guid cycleId, IReadOnlyCollection<string> roles, CancellationToken ct)
     {
-        if (IsHrAdmin(roles))
+        if (IsHrAdmin(roles) && actorId != employeeId)
         {
             return null;
         }
@@ -526,7 +526,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
     private static bool HasManagerOrAdminRole(IReadOnlyCollection<string> roles) =>
         HasRole(roles, AppRoles.Manager) || IsHrAdmin(roles);
     private static bool IsHrAdmin(IReadOnlyCollection<string> roles) =>
-        HasRole(roles, AppRoles.Admin) || HasRole(roles, "HR");
+        HasRole(roles, AppRoles.Admin);
     private static PipMilestoneDto ToDto(PipMilestone item) =>
         new(item.Id, item.DayNumber, item.DueAtUtc, item.Objective, item.Status.ToString(), item.CompletedAtUtc);
     private static PipCheckInDto ToDto(PipCheckIn item) =>

@@ -18,243 +18,7 @@ public sealed class Phase3Service(
     IConfiguration configuration,
     IPublishEndpoint? publishEndpoint = null)
 {
-    private const int MinimumAnonymousResponses = 3;
     private readonly decimal _incrementCap = configuration.GetValue("Compensation:MaxIncrementPercent", 11m);
-
-    public async Task<ServiceResult<List<PeerNominationDto>>> NominateAsync(
-        Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> roles,
-        NominatePeersRequest request, CancellationToken ct)
-    {
-        if (actorId != employeeId || !IsParticipant(roles))
-        {
-            return Forbidden<List<PeerNominationDto>>("Only the employee can nominate peers.");
-        }
-
-        if (!await ValidCycleAndEmployee(cycleId, employeeId, ct))
-        {
-            return NotFound<List<PeerNominationDto>>("Cycle or employee not found.");
-        }
-
-        List<Guid> ids = request.ReviewerIds ?? [];
-        if (ids.Count is < 1 or > 10 || ids.Any(id => id == employeeId) || ids.Distinct().Count() != ids.Count)
-        {
-            return Bad<List<PeerNominationDto>>("Nominate 1 to 10 distinct peers other than yourself.");
-        }
-
-        OrgUserDto? employee = await org.GetUserAsync(employeeId, ct);
-        foreach (Guid reviewerId in ids)
-        {
-            OrgUserDto? reviewer = await org.GetUserAsync(reviewerId, ct);
-            if (reviewer is null || reviewerId == employee?.L1ManagerId || reviewerId == employee?.L2ManagerId ||
-                reviewer.Role == AppRoles.Admin)
-            {
-                return Bad<List<PeerNominationDto>>("Each nominee must be an active peer other than your managers or Admin.");
-            }
-
-            if (await db.PeerNominations.AnyAsync(x => x.CycleId == cycleId && x.EmployeeId == employeeId &&
-                                                         x.ReviewerId == reviewerId, ct))
-            {
-                return Conflict<List<PeerNominationDto>>("One or more peers have already been nominated.");
-            }
-        }
-        var nominations = ids.Select(id => new PeerNomination
-        {
-            Id = Guid.NewGuid(),
-            CycleId = cycleId,
-            EmployeeId = employeeId,
-            NominatedById = actorId,
-            ReviewerId = id
-        }).ToList();
-        db.PeerNominations.AddRange(nominations);
-        // Publish before saving: with the bus outbox the event commits atomically with this change.
-        await NotificationHelper.SendAsync(
-            publishEndpoint,
-            employee?.L1ManagerEmail,
-            employee?.L1ManagerName,
-            "PeerNominationsSubmitted",
-            $"[360° Feedback] Peer nominations awaiting approval for {employee?.FullName}",
-            "Peer Rater Nominations Submitted",
-            $"{employee?.FullName} nominated {nominations.Count} peer(s) for 360° feedback. Please review and approve inside 360° Feedback.",
-            Guid.NewGuid(),
-            ct);
-
-        try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateException) { return Conflict<List<PeerNominationDto>>("One or more peers were concurrently nominated."); }
-
-        return Ok(nominations.Select(ToDto).ToList());
-    }
-
-    public async Task<ServiceResult<List<PeerNominationDto>>> GetNominationsForApprovalAsync(
-        Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> roles, CancellationToken ct)
-    {
-        ServiceResult<List<PeerNominationDto>>? auth = await CheckL1<List<PeerNominationDto>>(actorId, employeeId, cycleId, roles, ct);
-        if (auth is not null)
-        {
-            return auth;
-        }
-
-        List<PeerNomination> rows = await db.PeerNominations.Where(x => x.CycleId == cycleId && x.EmployeeId == employeeId)
-            .OrderBy(x => x.CreatedAtUtc).ToListAsync(ct);
-        return Ok(rows.Select(ToDto).ToList());
-    }
-
-    public async Task<ServiceResult<List<PeerNominationStatusDto>>> GetMyNominationsAsync(
-        Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> roles, CancellationToken ct)
-    {
-        if (actorId != employeeId || !IsParticipant(roles))
-        {
-            return Forbidden<List<PeerNominationStatusDto>>("Only the signed-in employee may view their nomination statuses.");
-        }
-
-        List<PeerNomination> rows = await db.PeerNominations.Where(x => x.CycleId == cycleId && x.EmployeeId == employeeId)
-            .OrderBy(x => x.CreatedAtUtc).ToListAsync(ct);
-        return Ok(rows.Select(x => new PeerNominationStatusDto(x.Id, x.Status.ToString())).ToList());
-    }
-
-    public async Task<ServiceResult<List<PeerFeedbackInvitationDto>>> GetMyPeerInvitationsAsync(
-        Guid cycleId, Guid actorId, IReadOnlyCollection<string> roles, CancellationToken ct)
-    {
-        if (!IsParticipant(roles))
-        {
-            return Forbidden<List<PeerFeedbackInvitationDto>>("Only employees may view assigned peer-feedback invitations.");
-        }
-
-        if (!await ValidCycleAndEmployee(cycleId, actorId, ct))
-        {
-            return NotFound<List<PeerFeedbackInvitationDto>>("Cycle or employee not found.");
-        }
-
-        var invitations = await db.PeerNominations
-            .Where(x => x.CycleId == cycleId && x.ReviewerId == actorId && x.Status == PeerNominationStatus.Approved)
-            .OrderBy(x => x.CreatedAtUtc)
-            .Select(x => new
-            {
-                x.Id,
-                x.EmployeeId,
-                x.Status,
-                HasSubmitted = db.PeerFeedbackResponses.Any(response => response.PeerNominationId == x.Id)
-            })
-            .ToListAsync(ct);
-        return Ok(invitations.Select(x =>
-            new PeerFeedbackInvitationDto(x.Id, x.EmployeeId, x.Status.ToString(), x.HasSubmitted)).ToList());
-    }
-
-    public async Task<ServiceResult<PeerNominationDto>> DecideNominationAsync(
-        Guid cycleId, Guid nominationId, Guid actorId, IReadOnlyCollection<string> roles,
-        bool approve, CancellationToken ct)
-    {
-        PeerNomination? row = await db.PeerNominations.FirstOrDefaultAsync(x => x.Id == nominationId && x.CycleId == cycleId, ct);
-        if (row is null)
-        {
-            return NotFound<PeerNominationDto>("Nomination not found.");
-        }
-
-        ServiceResult<PeerNominationDto>? auth = await CheckL1<PeerNominationDto>(actorId, row.EmployeeId, cycleId, roles, ct);
-        if (auth is not null)
-        {
-            return auth;
-        }
-
-        if (row.Status != PeerNominationStatus.PendingL1)
-        {
-            return Conflict<PeerNominationDto>("Nomination already decided.");
-        }
-
-        row.Status = approve ? PeerNominationStatus.Approved : PeerNominationStatus.Rejected;
-        row.L1ApproverId = actorId;
-        row.DecidedAtUtc = DateTime.UtcNow;
-        row.Version++;
-        // Publish before saving: with the bus outbox the event commits atomically with this change.
-        if (approve)
-        {
-            OrgUserDto? reviewee = await org.GetUserAsync(row.EmployeeId, ct);
-            OrgUserDto? reviewer = await org.GetUserAsync(row.ReviewerId, ct);
-            await NotificationHelper.SendAsync(
-                publishEndpoint,
-                reviewer?.Email,
-                reviewer?.FullName,
-                "PeerFeedbackInvited",
-                $"[360° Feedback] Confidential feedback requested for {reviewee?.FullName}",
-                "360° Peer Feedback Invitation",
-                $"You have been invited to submit anonymous peer feedback for {reviewee?.FullName}. Scores remain sealed until at least 3 responses arrive.",
-                Guid.NewGuid(),
-                ct);
-        }
-
-        try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateConcurrencyException) { return Conflict<PeerNominationDto>("Nomination was concurrently changed."); }
-
-        return Ok(ToDto(row));
-    }
-
-    public async Task<ServiceResult<PeerNominationDto>> SubmitPeerFeedbackAsync(
-        Guid cycleId, Guid nominationId, Guid actorId, IReadOnlyCollection<string> roles,
-        SubmitPeerFeedbackRequest request, CancellationToken ct)
-    {
-        if (!IsParticipant(roles))
-        {
-            return Forbidden<PeerNominationDto>("Only employees may submit peer feedback.");
-        }
-
-        if (request.Score is < 1 or > 5 || string.IsNullOrWhiteSpace(request.Quote) || request.Quote.Length > 2000)
-        {
-            return Bad<PeerNominationDto>("Score must be 1-5 and quote must be 1-2000 characters.");
-        }
-
-        PeerNomination? row = await db.PeerNominations.FirstOrDefaultAsync(x =>
-            x.Id == nominationId && x.CycleId == cycleId && x.ReviewerId == actorId, ct);
-        if (row is null)
-        {
-            return NotFound<PeerNominationDto>("Approved nomination not found.");
-        }
-
-        if (row.Status != PeerNominationStatus.Approved)
-        {
-            return Conflict<PeerNominationDto>("Feedback is available only for approved nominations.");
-        }
-
-        if (await db.PeerFeedbackResponses.AnyAsync(x => x.PeerNominationId == row.Id, ct))
-        {
-            return Conflict<PeerNominationDto>("Feedback has already been submitted.");
-        }
-
-        db.PeerFeedbackResponses.Add(new PeerFeedbackResponse
-        {
-            Id = Guid.NewGuid(),
-            PeerNominationId = row.Id,
-            Score = request.Score,
-            Quote = request.Quote.Trim()
-        });
-        try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateException) { return Conflict<PeerNominationDto>("Feedback was concurrently submitted."); }
-        return Ok(ToDto(row));
-    }
-
-    public async Task<ServiceResult<PeerFeedbackAggregateDto>> GetPeerAggregateAsync(
-        Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> roles, CancellationToken ct)
-    {
-        if (actorId != employeeId || !IsParticipant(roles))
-        {
-            return Forbidden<PeerFeedbackAggregateDto>("Peer feedback aggregates are visible only to the reviewee.");
-        }
-
-        if (!await ValidCycleAndEmployee(cycleId, employeeId, ct))
-        {
-            return NotFound<PeerFeedbackAggregateDto>("Cycle or employee not found.");
-        }
-
-        List<int> responses = await db.PeerFeedbackResponses
-            .Where(x => x.PeerNomination!.CycleId == cycleId && x.PeerNomination.EmployeeId == employeeId &&
-                        x.PeerNomination.Status == PeerNominationStatus.Approved)
-            .Select(x => x.Score).ToListAsync(ct);
-        if (responses.Count < MinimumAnonymousResponses)
-        {
-            return Ok(new PeerFeedbackAggregateDto(false, null, responses.Count));
-        }
-
-        return Ok(new PeerFeedbackAggregateDto(true, Math.Round((decimal)responses.Average(), 2),
-            responses.Count));
-    }
 
     public async Task<ServiceResult<Guid>> CreateCalibrationSessionAsync(
         Guid cycleId, Guid actorId, IReadOnlyCollection<string> roles, CreateCalibrationSessionRequest request,
@@ -277,6 +41,8 @@ public sealed class Phase3Service(
 
         var session = new CalibrationSession { Id = Guid.NewGuid(), CycleId = cycleId, Name = request.Name.Trim(), CreatedById = actorId };
         db.CalibrationSessions.Add(session);
+        AddAudit(actorId, roles, "CalibrationSessionCreated", nameof(CalibrationSession), session.Id, cycleId, Guid.Empty,
+            null, null, request.Name);
         await db.SaveChangesAsync(ct);
         return Ok(session.Id);
     }
@@ -310,6 +76,11 @@ public sealed class Phase3Service(
             string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 1000)
         {
             return Bad<CalibrationAdjustmentDto>("Performance and potential must each be 1-3; reason is required.");
+        }
+
+        if (actorId == employeeId)
+        {
+            return Forbidden<CalibrationAdjustmentDto>("You cannot calibrate your own rating.");
         }
 
         if (!HasRole(roles, AppRoles.Admin))
@@ -434,7 +205,8 @@ public sealed class Phase3Service(
         }
 
         CanManageDto relationship = await org.CanManageAsync(actorId, employeeId, cycleId, ct);
-        if (!string.Equals(relationship.Relationship, "L1", StringComparison.OrdinalIgnoreCase))
+        if (!HasRole(roles, AppRoles.Admin) &&
+            !string.Equals(relationship.Relationship, "L1", StringComparison.OrdinalIgnoreCase))
         {
             return Forbidden<CompensationRecommendationDto>("The employee's assigned L1 manager must make the recommendation.");
         }
@@ -501,14 +273,20 @@ public sealed class Phase3Service(
             return Bad<CompensationRecommendationDto>("Decision must be Approve or Reject and include a reason.");
         }
 
+        if (actorId == item.EmployeeId)
+        {
+            return Forbidden<CompensationRecommendationDto>("You cannot decide your own compensation.");
+        }
+
         if (stage == "manager")
         {
-            if (!HasRole(roles, AppRoles.Manager))
+            bool adminActor = HasRole(roles, AppRoles.Admin);
+            if (!adminActor && !HasRole(roles, AppRoles.Manager))
             {
                 return Forbidden<CompensationRecommendationDto>("Manager role required.");
             }
 
-            if (actorId == item.RecommendedById)
+            if (!adminActor && actorId == item.RecommendedById)
             {
                 return Forbidden<CompensationRecommendationDto>("A separate manager must approve.");
             }
@@ -520,7 +298,7 @@ public sealed class Phase3Service(
             }
 
             CanManageDto relationship = await org.CanManageAsync(actorId, item.EmployeeId, cycleId, ct);
-            if (!string.Equals(relationship.Relationship, "L2", StringComparison.OrdinalIgnoreCase))
+            if (!adminActor && !string.Equals(relationship.Relationship, "L2", StringComparison.OrdinalIgnoreCase))
             {
                 return Forbidden<CompensationRecommendationDto>("The assigned L2 manager must review the recommendation.");
             }
@@ -674,6 +452,11 @@ public sealed class Phase3Service(
     private async Task<ServiceResult<T>?> CheckManager<T>(Guid actorId, Guid employeeId, Guid cycleId,
         IReadOnlyCollection<string> roles, CancellationToken ct)
     {
+        if (HasRole(roles, AppRoles.Admin))
+        {
+            return actorId == employeeId ? Forbidden<T>("Self-approval is not permitted.") : null;
+        }
+
         if (!HasRole(roles, AppRoles.Manager))
         {
             return Forbidden<T>("Manager role required.");
@@ -687,30 +470,27 @@ public sealed class Phase3Service(
         CanManageDto relation = await org.CanManageAsync(actorId, employeeId, cycleId, ct);
         return relation.CanManage ? null : Forbidden<T>("Employee is outside your reporting hierarchy.");
     }
-    private async Task<ServiceResult<T>?> CheckL1<T>(Guid actorId, Guid employeeId, Guid cycleId,
-        IReadOnlyCollection<string> roles, CancellationToken ct)
-    {
-        if (!HasRole(roles, AppRoles.Manager))
-        {
-            return Forbidden<T>("Manager role required.");
-        }
-
-        if (actorId == employeeId)
-        {
-            return Forbidden<T>("Self-approval is not permitted.");
-        }
-
-        CanManageDto relation = await org.CanManageAsync(actorId, employeeId, cycleId, ct);
-        return relation.CanManage && string.Equals(relation.Relationship, "L1", StringComparison.OrdinalIgnoreCase)
-            ? null
-            : Forbidden<T>("Only the employee's L1 manager may approve peer nominations.");
-    }
-
     private static bool HasRole(IReadOnlyCollection<string> roles, string role) =>
         roles.Contains(role, StringComparer.OrdinalIgnoreCase);
-    private static bool IsParticipant(IReadOnlyCollection<string> roles) =>
-        HasRole(roles, AppRoles.Employee) || HasRole(roles, AppRoles.Manager);
-    private static PeerNominationDto ToDto(PeerNomination x) => new(x.Id, x.ReviewerId, x.Status.ToString());
+    private void AddAudit(Guid actorId, IReadOnlyCollection<string> roles, string action, string entityType,
+        Guid entityId, Guid cycleId, Guid employeeId, string? beforeJson, string? afterJson, string? reason) =>
+        db.AuditLogs.Add(new AuditLog
+        {
+            Id = Guid.NewGuid(),
+            ActorId = actorId,
+            ActorRole = HasRole(roles, AppRoles.Admin) ? AppRoles.Admin : roles.FirstOrDefault() ?? string.Empty,
+            Action = action,
+            EntityType = entityType,
+            EntityId = entityId,
+            CycleId = cycleId,
+            EmployeeId = employeeId,
+            BeforeJson = beforeJson,
+            AfterJson = afterJson,
+            Reason = reason,
+            CorrelationId = Guid.NewGuid().ToString(),
+            CreatedAtUtc = DateTime.UtcNow
+        });
+
     private static CalibrationAdjustmentDto ToDto(CalibrationAdjustment x) =>
         new(x.EmployeeId, x.Performance, x.Potential, x.Reason, x.CreatedAtUtc);
     private static CompensationRecommendationDto ToDto(CompensationRecommendation x) =>

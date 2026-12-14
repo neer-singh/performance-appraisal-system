@@ -60,6 +60,13 @@ export interface DevUserOption {
   l1ManagerName?: string | null;
 }
 
+export interface DirectoryEntry {
+  id: string;
+  fullName: string;
+  designation: string;
+  departmentName: string;
+}
+
 export interface EmployeeProfile {
   id: string;
   employeeCode: string;
@@ -262,30 +269,6 @@ export interface SubmitManagerReviewRequest {
   privateNote?: string | null;
 }
 
-export interface PeerNominationStatusDto {
-  id: string;
-  status: string;
-}
-
-export interface PeerFeedbackAggregateDto {
-  available: boolean;
-  averageScore?: number | null;
-  responseCount: number;
-}
-
-export interface PeerNominationDto {
-  id: string;
-  reviewerId: string;
-  status: string;
-}
-
-export interface PeerFeedbackInvitationDto {
-  id: string;
-  employeeId: string;
-  status: string;
-  hasSubmitted: boolean;
-}
-
 export interface CalibrationAdjustmentDto {
   employeeId: string;
   performance: number;
@@ -404,4 +387,22 @@ export interface InAppNotificationDto {
 export interface NotificationInboxResponse {
   items: InAppNotificationDto[];
   unreadCount: number;
+}
+
+export interface FeedbackResultDto {
+  id: string;
+  providerId: string;
+  providerName: string;
+  requestedByName: string;
+  note?: string | null;
+  score?: number | null;
+  comment?: string | null;
+  submittedAtUtc?: string | null;
+}
+
+export interface FeedbackTaskDto {
+  id: string;
+  employeeName: string;
+  note?: string | null;
+  submittedAtUtc?: string | null;
 }

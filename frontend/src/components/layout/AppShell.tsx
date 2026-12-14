@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Award,
   BarChart3,
@@ -60,7 +60,7 @@ function SidebarNavButton({
     <Button
       type="button"
       onClick={handleSelectNavigationItem}
-      className={`relative flex min-h-[38px] w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition-colors ${
+      className={`relative flex min-h-[38px] w-full items-center justify-start gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition-colors ${
         active
           ? 'bg-sidebar-hover text-white hover:bg-sidebar-hover hover:text-white'
           : 'text-zinc-300 hover:bg-sidebar-hover/60 hover:text-white'
@@ -96,6 +96,7 @@ function MobileQuickTabButton({
     <Button
       type="button"
       onClick={handleSelectQuickTab}
+      data-active-tab={active || undefined}
       className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
         active ? 'bg-sidebar text-white' : 'bg-accent text-muted-foreground'
       }`}
@@ -107,22 +108,16 @@ function MobileQuickTabButton({
 }
 
 export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
-  const {
-    currentUser,
-    devUsers,
-    selectedUserId,
-    switchDevUser,
-    activeCycle,
-    cycles,
-    selectCycleId,
-    isPreviewMode,
-    authError,
-    pendingAccess,
-    refreshAccessStatus,
-  } = useAuth();
+  const { currentUser, activeCycle, cycles, selectCycleId, authError, pendingAccess, refreshAccessStatus } =
+    useAuth();
   const session = useSession();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Keep the selected tab visible in the scrolling phone tab strip.
+  useEffect(() => {
+    document.querySelector('[data-active-tab]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [activeTab]);
   const showRestrictedShell = authError || Boolean(pendingAccess);
 
   const role = currentUser?.role ?? UserRole.Employee;
@@ -220,10 +215,6 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
 
   const handleCycleSelectionChange = (cycleId: string) => {
     selectCycleId(cycleId);
-  };
-
-  const handleUserSwitcherChange = (userId: string) => {
-    switchDevUser(userId);
   };
 
   const handleSignOut = () => {
@@ -412,12 +403,6 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
                 Role: Pending
               </span>
             )}
-
-            {isPreviewMode && (
-              <span className="whitespace-nowrap rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-secondary">
-                UI Preview Mode
-              </span>
-            )}
           </Flex>
 
           <Flex align="center" gap="2">
@@ -439,28 +424,6 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
                 </Button>
               </Flex>
             )}
-            {devUsers.length > 0 && (
-              <Flex
-                direction="row"
-                align="center"
-                gap="2"
-                className="rounded-xl border border-border bg-muted px-3 py-1.5"
-              >
-                <span className="whitespace-nowrap text-[11px] font-semibold text-muted-foreground">
-                  Switch User:
-                </span>
-                <Select
-                  aria-label="Active user switcher"
-                  size="sm"
-                  tone="ghost"
-                  value={selectedUserId ?? ''}
-                  onValueChange={handleUserSwitcherChange}
-                  options={devUsers.map((u) => ({ value: u.id, label: `${u.fullName} (${u.role})` }))}
-                  className="max-w-[180px] sm:max-w-none"
-                  data-testid="user-switcher-select"
-                />
-              </Flex>
-            )}
           </Flex>
         </header>
 
@@ -478,7 +441,7 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
           </Flex>
         )}
 
-        <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6">
+        <main className="mx-auto w-full max-w-page flex-1 px-[var(--page-pad)] py-4 sm:py-6">
           {authError ? (
             <section
               role="alert"

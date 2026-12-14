@@ -195,29 +195,18 @@ public class L2PrivateNote
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 }
 
-public enum PeerNominationStatus { PendingL1 = 0, Approved = 1, Rejected = 2 }
-public class PeerNomination
+public class FeedbackRequest
 {
     public Guid Id { get; set; }
     public Guid CycleId { get; set; }
     public Guid EmployeeId { get; set; }
-    public Guid NominatedById { get; set; }
-    public Guid ReviewerId { get; set; }
-    public PeerNominationStatus Status { get; set; } = PeerNominationStatus.PendingL1;
-    public Guid? L1ApproverId { get; set; }
+    public Guid ProviderId { get; set; }
+    public Guid RequestedById { get; set; }
+    public string? Note { get; set; }
+    public int? Score { get; set; }
+    public string? Comment { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
-    public DateTime? DecidedAtUtc { get; set; }
-    public int Version { get; set; }
-}
-
-public class PeerFeedbackResponse
-{
-    public Guid Id { get; set; }
-    public Guid PeerNominationId { get; set; }
-    public PeerNomination? PeerNomination { get; set; }
-    public int Score { get; set; }
-    public string Quote { get; set; } = string.Empty;
-    public DateTime SubmittedAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime? SubmittedAtUtc { get; set; }
 }
 
 public class CalibrationSession

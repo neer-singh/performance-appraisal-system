@@ -234,7 +234,7 @@ These standards apply to the PeoplePulse repository. Existing Architecture Decis
 - Assume every inbound service request is untrusted.
 - Enforce authorization in the backend, not only in UI or navigation.
 - Prevent IDOR by ownership and reporting-line checks on every object.
-- Keep 360 aggregate thresholds and anonymity boundaries server-enforced.
+- Keep 360 feedback visible only to the employee's L1/L2 managers and Admin; never to the employee (server-enforced).
 - Hide `L2PrivateNote`, uncalibrated reviews, rejected/pending compensation, and confidential PIP data from unauthorized
   actors and notifications.
 - Minimize data; never log passwords, secrets, full 360 comments, PIP notes, or raw personal compensation.
@@ -274,7 +274,7 @@ Before handoff, verify:
 - [ ] Types, lint, formatting, tests, and build relevant to the change pass.
 - [ ] API ownership, role, reporting-line, cycle, and state rules are preserved.
 - [ ] `git diff --check` is clean and the diff contains no secrets or debug output.
-- [ ] Sensitive redaction, 360 anonymity, compensation privacy, and PIP confidentiality are intact.
+- [ ] Sensitive redaction, 360 feedback visibility, compensation privacy, and PIP confidentiality are intact.
 - [ ] Database changes include migrations, constraints, and audit behavior.
 - [ ] Frontend changes use Axios/TanStack/React Hook Form/Zod and accessible handlers.
 - [ ] Frontend imports use `@/` aliases and named/destructured imports consistently; local aliases resolve real conflicts.

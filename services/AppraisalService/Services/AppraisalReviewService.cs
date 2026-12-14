@@ -332,7 +332,8 @@ public sealed class AppraisalReviewService(
         Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> roles, string correlationId,
         ReviewLevel level, SubmitManagerReviewRequest request, CancellationToken ct)
     {
-        if (!roles.Contains(AppRoles.Manager, StringComparer.OrdinalIgnoreCase))
+        bool isAdmin = roles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase);
+        if (!isAdmin && !roles.Contains(AppRoles.Manager, StringComparer.OrdinalIgnoreCase))
         {
             return Forbidden<AppraisalReviewDto>("Manager role required.");
         }
@@ -359,14 +360,18 @@ public sealed class AppraisalReviewService(
             return NotFound<AppraisalReviewDto>("Employee not found.");
         }
 
-        CanManageDto relationship = await orgClient.CanManageAsync(actorId, employeeId, cycleId, ct);
-        if (!relationship.CanManage ||
-            !string.Equals(relationship.Relationship, level.ToString(), StringComparison.OrdinalIgnoreCase))
+        // Admin may review at L1 or L2 for anyone; the review records the Admin as reviewer.
+        if (!isAdmin)
         {
-            return Forbidden<AppraisalReviewDto>($"Only the assigned {level} manager may review this employee.");
+            CanManageDto relationship = await orgClient.CanManageAsync(actorId, employeeId, cycleId, ct);
+            if (!relationship.CanManage ||
+                !string.Equals(relationship.Relationship, level.ToString(), StringComparison.OrdinalIgnoreCase))
+            {
+                return Forbidden<AppraisalReviewDto>($"Only the assigned {level} manager may review this employee.");
+            }
         }
 
-        List<OrgUserDto> reportingTree = await orgClient.GetReportingTreeAsync(actorId, cycleId, includeAllForAdmin: false, ct);
+        List<OrgUserDto> reportingTree = await orgClient.GetReportingTreeAsync(actorId, cycleId, includeAllForAdmin: isAdmin, ct);
         OrgUserDto? cycleEmployee = reportingTree.FirstOrDefault(x => x.Id == employeeId);
         if (cycleEmployee is null)
         {
@@ -629,15 +634,15 @@ public sealed class AppraisalReviewService(
             .ToDictionaryAsync(k => k.Id, k => k.Weightage, ct);
         decimal totalWeight = ratings.Sum(x => kraWeights.GetValueOrDefault(x.KraId));
         review.KraCompositeScore = totalWeight == 0 ? null :
-            Math.Round(ratings.Sum(x => x.Score * kraWeights.GetValueOrDefault(x.KraId)) / totalWeight, 2);
+            Math.Round(ratings.Sum(x => x.Score * kraWeights.GetValueOrDefault(x.KraId)) / totalWeight, 2, MidpointRounding.AwayFromZero);
         var compRatings = review.CompetencyRatings.Where(x => x.Level == latestLevel).ToList();
         review.CompetencyCompositeScore = compRatings.Count == 0 ? null :
-            Math.Round((decimal)compRatings.Sum(x => x.Score) / compRatings.Count, 2);
+            Math.Round((decimal)compRatings.Sum(x => x.Score) / compRatings.Count, 2, MidpointRounding.AwayFromZero);
         if (review.KraCompositeScore is not null && review.CompetencyCompositeScore is not null)
         {
             review.CompositeScore = Math.Round(
                 review.KraCompositeScore.Value * _kraWeight / 100m +
-                review.CompetencyCompositeScore.Value * _competencyWeight / 100m, 2);
+                review.CompetencyCompositeScore.Value * _competencyWeight / 100m, 2, MidpointRounding.AwayFromZero);
         }
         else
         {

@@ -28,7 +28,12 @@ import { Button } from '@/components/ui/Button';
 
 const kpiSchema = z.object({
   metricName: z.string().trim().min(1, 'KPI metric name is required').max(200),
-  targetValue: z.string().trim().min(1, 'Target is required').max(120),
+  targetValue: z
+    .string()
+    .trim()
+    .min(1, 'Target is required')
+    .max(120)
+    .refine((v) => Number.isFinite(Number(v)), 'Target must be a number'),
   unit: z.string().trim().min(1, 'Unit is required').max(40),
   measurementMethod: z.string().max(500),
 });
@@ -114,9 +119,10 @@ function KpiRows({
   });
 
   const kraErrors = errors.kras?.[kraIndex];
+  const watchedUnits = useWatch({ control, name: `kras.${kraIndex}.kpis` });
 
   const handleAppendKpiRow = () => {
-    append({ metricName: '', targetValue: '', unit: '%', measurementMethod: '' });
+    append({ metricName: '', targetValue: '', unit: '', measurementMethod: '' });
   };
 
   const handleRemoveKpiAt = (kpiIndex: number) => {
@@ -142,36 +148,45 @@ function KpiRows({
               key={kpiField.id}
               cols="1"
               gap="2"
-              className="rounded-lg border border-zinc-200 bg-white p-2.5 sm:grid-cols-12"
+              className="items-start rounded-lg border border-zinc-200 bg-white p-2.5 sm:grid-cols-12"
             >
-              <Flex direction="col" className="sm:col-span-4">
+              <Flex direction="col" gap="1" className="sm:col-span-4">
                 <Input
                   {...register(`kras.${kraIndex}.kpis.${kpiIdx}.metricName`)}
                   disabled={readOnly}
                   placeholder="KPI Metric (e.g., API Availability)"
                   aria-label={`KRA ${kraIndex + 1} KPI ${kpiIdx + 1} metric name`}
+                  aria-invalid={Boolean(kpiErr?.metricName)}
                   size="sm"
                 />
                 <FieldError message={kpiErr?.metricName?.message} />
               </Flex>
-              <Flex direction="col" className="sm:col-span-2">
+              <Flex direction="col" gap="1" className="sm:col-span-2">
                 <Input
                   {...register(`kras.${kraIndex}.kpis.${kpiIdx}.targetValue`)}
+                  type="number"
+                  step="any"
+                  inputMode="decimal"
                   disabled={readOnly}
-                  placeholder="Target (99.95)"
+                  placeholder="99.95"
+                  suffix={watchedUnits?.[kpiIdx]?.unit || undefined}
                   aria-label={`KRA ${kraIndex + 1} KPI ${kpiIdx + 1} target`}
+                  aria-invalid={Boolean(kpiErr?.targetValue)}
+                  className="tabular-nums"
                   size="sm"
                 />
                 <FieldError message={kpiErr?.targetValue?.message} />
               </Flex>
-              <Flex className="sm:col-span-2">
+              <Flex direction="col" gap="1" className="sm:col-span-2">
                 <Input
                   {...register(`kras.${kraIndex}.kpis.${kpiIdx}.unit`)}
                   disabled={readOnly}
-                  placeholder="Unit (%)"
+                  placeholder="Unit (e.g., %)"
                   aria-label={`KRA ${kraIndex + 1} KPI ${kpiIdx + 1} unit`}
+                  aria-invalid={Boolean(kpiErr?.unit)}
                   size="sm"
                 />
+                <FieldError message={kpiErr?.unit?.message} />
               </Flex>
               <Flex align="start" gap="1.5" className="sm:col-span-4">
                 <Input
@@ -316,7 +331,7 @@ export function MyGoalsEditor({
       title: '',
       description: '',
       weightage: remaining > 0 ? remaining : 10,
-      kpis: [{ metricName: '', targetValue: '', unit: '%', measurementMethod: '' }],
+      kpis: [{ metricName: '', targetValue: '', unit: '', measurementMethod: '' }],
     });
   };
 
@@ -325,7 +340,7 @@ export function MyGoalsEditor({
       title: '',
       description: '',
       weightage: 50,
-      kpis: [{ metricName: '', targetValue: '', unit: '%', measurementMethod: '' }],
+      kpis: [{ metricName: '', targetValue: '', unit: '', measurementMethod: '' }],
     });
   };
 
@@ -342,10 +357,7 @@ export function MyGoalsEditor({
       {/* Header */}
       <Flex direction="row" align="center" justify="between" wrap="wrap" gap="3">
         <Flex direction="col">
-          <Flex direction="row" align="center" gap="2.5">
-            <h1 className="text-xl font-semibold tracking-tight text-zinc-900">My Goals (KRA / KPI)</h1>
-            <StatusPill status={initialPlan.status} />
-          </Flex>
+          <h1 className="text-xl font-semibold tracking-tight text-zinc-900">My Goals (KRA / KPI)</h1>
           <p className="mt-1 text-sm text-zinc-500">
             {cycleName} &bull; Define measurable outcomes totaling exactly 100.00% weightage.
           </p>
@@ -372,8 +384,6 @@ export function MyGoalsEditor({
           </Flex>
         </AlertBanner>
       )}
-
-      {actionError && <AlertBanner tone="error">{actionError}</AlertBanner>}
 
       {savedNotice && (
         <AlertBanner tone="success" className="flex items-center gap-2 p-3">
@@ -409,7 +419,10 @@ export function MyGoalsEditor({
         <Flex direction="col-lg-row" gap="4" className="lg:items-center lg:justify-between">
           <Flex direction="col" className="min-w-0 flex-1">
             <Flex direction="row" align="center" justify="between" className="text-xs font-medium">
-              <span className="text-zinc-600">Total KRA Weightage Allocation</span>
+              <Flex direction="row" align="center" gap="2">
+                <span className="text-zinc-600">Total KRA Weightage Allocation</span>
+                <StatusPill status={initialPlan.status} />
+              </Flex>
               <span
                 className={`tabular-nums font-semibold ${
                   isWeightage100
@@ -456,7 +469,7 @@ export function MyGoalsEditor({
 
               <Button
                 type="button"
-                onClick={handleOpenSubmitConfirmModal}
+                onClick={handleSubmit(handleOpenSubmitConfirmModal)}
                 disabled={!isWeightage100 || isSaving || isSubmitting}
                 className="col-span-2 sm:col-span-1"
               >
@@ -467,6 +480,7 @@ export function MyGoalsEditor({
           )}
         </Flex>
         {errors.kras?.root?.message && <FieldError message={errors.kras.root.message} />}
+        {actionError && <AlertBanner tone="error">{actionError}</AlertBanner>}
       </Flex>
 
       {/* Empty State or KRA Cards */}
@@ -509,9 +523,14 @@ export function MyGoalsEditor({
                         placeholder="KRA Title (e.g., Platform Reliability & Uptime)"
                         aria-label={`KRA ${idx + 1} title`}
                         className="font-medium"
+                        aria-invalid={Boolean(kraErr?.title)}
                       />
                     </Flex>
-                    <FieldError message={kraErr?.title?.message} />
+                    {kraErr?.title?.message && (
+                      <Flex className="-mt-2 pl-8">
+                        <FieldError message={kraErr.title.message} />
+                      </Flex>
+                    )}
 
                     <Textarea
                       {...register(`kras.${idx}.description`)}
@@ -522,20 +541,26 @@ export function MyGoalsEditor({
                     />
                   </Flex>
 
-                  <Flex align="center" gap="2">
+                  <Flex align="start" gap="2">
                     <FormField
-                      label="Weightage (%)"
+                      label="Weightage"
                       htmlFor={`kras-${idx}-weightage`}
                       error={kraErr?.weightage?.message}
-                      className="w-28"
+                      className="w-32"
                     >
                       <Input
                         id={`kras-${idx}-weightage`}
                         type="number"
                         step="0.01"
+                        min={0}
+                        max={100}
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        suffix="%"
                         {...register(`kras.${idx}.weightage`, { valueAsNumber: true })}
                         disabled={readOnly}
                         aria-label={`KRA ${idx + 1} weightage`}
+                        aria-invalid={Boolean(kraErr?.weightage)}
                         className="text-right font-semibold tabular-nums"
                       />
                     </FormField>
@@ -656,16 +681,15 @@ export function MyGoalsEditor({
 }
 
 export function MyGoalsPage() {
-  const { currentUser, activeCycle, isPreviewMode } = useAuth();
+  const { currentUser, activeCycle } = useAuth();
   const queryClient = useQueryClient();
   const [actionError, setActionError] = useState<string | null>(null);
-  const [previewOverrides, setPreviewOverrides] = useState<Record<string, GoalPlanDto>>({});
 
   const cycleId = activeCycle?.id ?? '';
   const goalsQuery = useQuery({
     queryKey: ['my-goals', cycleId, currentUser?.id],
     queryFn: () => api.getMyGoals(cycleId),
-    enabled: Boolean(cycleId && currentUser?.id) && !isPreviewMode,
+    enabled: Boolean(cycleId && currentUser?.id),
   });
 
   const saveMutation = useMutation({
@@ -675,7 +699,7 @@ export function MyGoalsPage() {
       queryClient.invalidateQueries({ queryKey: ['my-goals', cycleId] });
     },
     onError: (err) => {
-      setActionError(getErrorMessage(err, 'Failed to save draft.'));
+      setActionError(`Draft not saved. ${getErrorMessage(err, 'Failed to save draft.')}`);
     },
   });
 
@@ -690,11 +714,11 @@ export function MyGoalsPage() {
       queryClient.invalidateQueries({ queryKey: ['team-goals', cycleId] });
     },
     onError: (err) => {
-      setActionError(getErrorMessage(err, 'Failed to submit goals.'));
+      setActionError(`Not submitted. ${getErrorMessage(err, 'Failed to submit goals.')}`);
     },
   });
 
-  if (!activeCycle || !currentUser || (!isPreviewMode && goalsQuery.isLoading)) {
+  if (!activeCycle || !currentUser || goalsQuery.isLoading) {
     return (
       <Flex className="gap-4" direction="col">
         <LoadingSkeleton className="h-24" />
@@ -703,79 +727,9 @@ export function MyGoalsPage() {
     );
   }
 
-  const resolvedPlan: GoalPlanDto | undefined = isPreviewMode
-    ? (previewOverrides[currentUser.id] ?? {
-        id: `preview-${currentUser.id}`,
-        cycleId,
-        employeeId: currentUser.id,
-        status: currentUser.employeeCode === 'EMP-005' ? GoalStatus.Approved : GoalStatus.Draft,
-        totalWeightage: 100,
-        kras: [
-          {
-            id: 'kra-1',
-            title: 'Platform Reliability & API Latency',
-            description: 'Improve core gateway availability and reduce p99 tail latency under load.',
-            weightage: 40,
-            sortOrder: 1,
-            kpis: [
-              {
-                id: 'kpi-1',
-                metricName: 'p99 Gateway Latency',
-                targetValue: '< 185',
-                unit: 'ms',
-                measurementMethod: 'Datadog APM',
-                sortOrder: 1,
-              },
-              {
-                id: 'kpi-2',
-                metricName: 'Service Availability SLO',
-                targetValue: '99.98',
-                unit: '%',
-                measurementMethod: 'Prometheus probe',
-                sortOrder: 2,
-              },
-            ],
-          },
-          {
-            id: 'kra-2',
-            title: 'Microservices Architecture & Eventing',
-            description: 'Decouple notification retries via idempotent RabbitMQ workers.',
-            weightage: 35,
-            sortOrder: 2,
-            kpis: [
-              {
-                id: 'kpi-3',
-                metricName: 'Webhook Retry Failures',
-                targetValue: '-60',
-                unit: '%',
-                measurementMethod: 'RabbitMQ DLQ',
-                sortOrder: 1,
-              },
-            ],
-          },
-          {
-            id: 'kra-3',
-            title: 'Engineering Mentorship & Code Reviews',
-            description: 'Maintain < 24h PR review SLA and author core platform RFCs.',
-            weightage: 25,
-            sortOrder: 3,
-            kpis: [
-              {
-                id: 'kpi-4',
-                metricName: 'PR Review Turnaround SLA',
-                targetValue: '< 24',
-                unit: 'hours',
-                measurementMethod: 'GitHub Insights',
-                sortOrder: 1,
-              },
-            ],
-          },
-        ],
-        reviews: [],
-      })
-    : goalsQuery.data;
+  const resolvedPlan: GoalPlanDto | undefined = goalsQuery.data;
 
-  if (!isPreviewMode && (goalsQuery.isError || !resolvedPlan)) {
+  if (goalsQuery.isError || !resolvedPlan) {
     return (
       <AlertBanner tone="error">
         Unable to load your goal plan right now. Please verify the API Gateway is running.
@@ -784,32 +738,10 @@ export function MyGoalsPage() {
   }
 
   const handleSaveGoalPlanDraft = async (kras: GoalPlanFormValues['kras']) => {
-    if (isPreviewMode) {
-      const total = roundTo(
-        kras.reduce((a, b) => a + Number(b.weightage || 0), 0),
-        2,
-      );
-      setPreviewOverrides((prev) => ({
-        ...prev,
-        [currentUser.id]: { ...resolvedPlan!, status: GoalStatus.Draft, totalWeightage: total, kras },
-      }));
-      return;
-    }
     await saveMutation.mutateAsync(kras);
   };
 
   const handleSubmitGoalPlan = async (kras: GoalPlanFormValues['kras']) => {
-    if (isPreviewMode) {
-      const total = roundTo(
-        kras.reduce((a, b) => a + Number(b.weightage || 0), 0),
-        2,
-      );
-      setPreviewOverrides((prev) => ({
-        ...prev,
-        [currentUser.id]: { ...resolvedPlan!, status: GoalStatus.Submitted, totalWeightage: total, kras },
-      }));
-      return;
-    }
     await submitMutation.mutateAsync(kras);
   };
 

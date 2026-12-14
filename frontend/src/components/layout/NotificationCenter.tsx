@@ -3,7 +3,6 @@ import { HubConnectionBuilder, HubConnectionState, LogLevel } from '@microsoft/s
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, CheckCheck, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { isDevelopmentIdentityMode } from '@/lib/identityMode';
 import { getAccessToken } from '@/lib/session';
 import { api } from '@/lib/api';
 import type { InAppNotificationDto, NotificationInboxResponse } from '@/types/api';
@@ -47,7 +46,7 @@ function NotificationItemCard({
 }
 
 export function NotificationCenter() {
-  const { selectedUserId, isPreviewMode } = useAuth();
+  const { selectedUserId } = useAuth();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [connected, setConnected] = useState(false);
@@ -56,11 +55,11 @@ export function NotificationCenter() {
   const inboxQuery = useQuery({
     queryKey: ['notifications', selectedUserId],
     queryFn: api.getMyNotifications,
-    enabled: Boolean(selectedUserId) && !isPreviewMode,
+    enabled: Boolean(selectedUserId),
     retry: false,
   });
 
-  const canConnect = !isPreviewMode && Boolean(selectedUserId);
+  const canConnect = Boolean(selectedUserId);
   const effectiveConnected = canConnect && connected;
 
   useEffect(() => {
@@ -69,17 +68,8 @@ export function NotificationCenter() {
     }
 
     let disposed = false;
-    const developmentIdentity = isDevelopmentIdentityMode();
-    const hubUrl = developmentIdentity
-      ? `/api/notifications/hub?devUserId=${encodeURIComponent(selectedUserId)}`
-      : '/api/notifications/hub';
     const connection = new HubConnectionBuilder()
-      .withUrl(
-        hubUrl,
-        developmentIdentity
-          ? { headers: { 'X-Dev-User-Id': selectedUserId } }
-          : { accessTokenFactory: () => getAccessToken() ?? '' },
-      )
+      .withUrl('/api/notifications/hub', { accessTokenFactory: () => getAccessToken() ?? '' })
       .withAutomaticReconnect()
       .configureLogging(LogLevel.Warning)
       .build();
@@ -95,7 +85,7 @@ export function NotificationCenter() {
 
       // Refresh domain queries automatically when workflow state changes arrive
       void queryClient.invalidateQueries({
-        predicate: (q) => q.queryKey[0] !== 'notifications' && q.queryKey[0] !== 'users-switcher',
+        predicate: (q) => q.queryKey[0] !== 'notifications',
       });
     });
 
@@ -143,8 +133,6 @@ export function NotificationCenter() {
       await queryClient.invalidateQueries({ queryKey: ['notifications', selectedUserId] });
     },
   });
-
-  if (isPreviewMode) return null;
 
   const items = inboxQuery.data?.items ?? [];
   const unreadCount = inboxQuery.data?.unreadCount ?? 0;

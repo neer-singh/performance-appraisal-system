@@ -3,7 +3,6 @@ import { Label, Textarea } from '@/components/ui/Form';
 import { Select } from '@/components/ui/Select';
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Lock, RotateCcw } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
 import {
@@ -25,292 +24,13 @@ import {
   Grid,
   LoadingSkeleton,
   PageHeader,
-  SegmentedTabs,
 } from '@/components/ui';
 import type { AppraisalReviewDto, CompetencyItemDto, KraDto } from '@/types/api';
-
-enum ManagerReviewTab {
-  All = 'all',
-  Kras = 'kras',
-  Competencies = 'competencies',
-}
-
-interface CompetencyCard {
-  id: string;
-  title: string;
-  rating: number;
-  rationale: string;
-}
-
-const COMPETENCIES: CompetencyCard[] = [
-  {
-    id: 'comp-1',
-    title: 'System Architecture',
-    rating: 5,
-    rationale:
-      'Designed resilient multi-service eventing boundaries with clean fallback contracts across teams.',
-  },
-  {
-    id: 'comp-2',
-    title: 'Reliability & On-Call',
-    rating: 4,
-    rationale: 'Cut p99 gateway tail latency by >55% and eliminated recurring peak-hour alert storms.',
-  },
-  {
-    id: 'comp-3',
-    title: 'Code Quality & Reviews',
-    rating: 4,
-    rationale: 'Maintained <24h PR review turnaround with thorough security and failure-mode checks.',
-  },
-  {
-    id: 'comp-4',
-    title: 'Mentorship & RFCs',
-    rating: 4,
-    rationale: 'Published two actionable observability RFCs adopted across Core Platform squads.',
-  },
-];
 
 const RATING_CHOICES = [1, 2, 3, 4, 5] as const;
 
 export function ManagerReviewsPage() {
-  const { isPreviewMode } = useAuth();
-  if (!isPreviewMode) return <LiveManagerReviewsPage />;
-
-  return <PreviewManagerReviewsPage />;
-}
-
-function PreviewManagerReviewsPage() {
-  const { activeCycle } = useAuth();
-  const [tab, setTab] = useState<ManagerReviewTab>(ManagerReviewTab.All);
-  const [selectedReviewee, setSelectedReviewee] = useState('Aarav Mehta');
-  const [l2Score, setL2Score] = useState(4);
-  const [l2Rationale, setL2Rationale] = useState(
-    'Consistent technical ownership and measurable latency reductions validate L1 recommendation of Exceeds Expectations (4.20).',
-  );
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
-
-  const showKras = tab === ManagerReviewTab.All || tab === ManagerReviewTab.Kras;
-  const showComps = tab === ManagerReviewTab.All || tab === ManagerReviewTab.Competencies;
-
-  const handleSelectPreviewReviewee = (value: string) => {
-    setSelectedReviewee(value);
-  };
-
-  const handleSelectPreviewReviewTab = (nextTab: ManagerReviewTab) => {
-    setTab(nextTab);
-  };
-
-  const handleSelectPreviewL2Score = (value: string) => {
-    setL2Score(Number(value));
-  };
-
-  const handlePreviewL2CommentaryChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setL2Rationale(event.target.value);
-  };
-
-  const handleSavePreviewReviewDraft = () => {
-    setStatusMessage('L2 review draft saved locally.');
-  };
-
-  const handleReturnPreviewReviewToL1 = () => {
-    setStatusMessage('Review returned to L1 Manager Kavita Rao for recalibration.');
-  };
-
-  const handleConfirmPreviewL2Review = () => {
-    setStatusMessage(`L2 Skip-Level review confirmed at ${l2Score}/5 for ${selectedReviewee}.`);
-  };
-
-  return (
-    <PageShell data-testid="manager-reviews-page">
-      <PageHeader
-        title="Manager Reviews (L1 & L2)"
-        subtitle={`Reviewing: ${selectedReviewee} · ${activeCycle?.fiscalYear ?? 'FY 2026-27'}`}
-        actions={
-          <Select
-            value={selectedReviewee}
-            onValueChange={handleSelectPreviewReviewee}
-            aria-label="Select employee review"
-            data-testid="preview-reviewee-select"
-            size="sm"
-            className="w-auto"
-            options={[
-              { value: 'Aarav Mehta', label: 'Aarav Mehta · Sr. Backend Eng' },
-              { value: 'Priya Nair', label: 'Priya Nair · Senior SWE' },
-              { value: 'Kavita Rao', label: 'Kavita Rao · Eng. Manager' },
-            ]}
-          />
-        }
-      />
-
-      {/* Dual-Stage Review Status Banner Card */}
-      <Card>
-        <CardContent>
-          <Grid cols="1-md-3" gap="4">
-            <Flex
-              direction="col"
-              align="start"
-              gap="1.5"
-              className="rounded-xl border border-border bg-muted/60 p-4"
-            >
-              <span className="text-eyebrow">Employee</span>
-              <span className="text-sm font-bold text-foreground">{selectedReviewee}</span>
-              <span className="text-xs text-muted-foreground">Platform Engineering</span>
-              <Badge tone={BadgeTone.Slate}>Self Score: 4.15 / 5.00</Badge>
-            </Flex>
-
-            <Flex
-              direction="col"
-              align="start"
-              gap="1.5"
-              className="rounded-xl border border-border bg-muted/60 p-4"
-            >
-              <span className="text-eyebrow">L1 Direct Manager</span>
-              <span className="text-sm font-bold text-foreground">Kavita Rao</span>
-              <span className="text-xs text-muted-foreground">Eng. Manager · Core Platform</span>
-              <Badge tone={BadgeTone.Emerald}>Approved 12 May 2026 · 4.20</Badge>
-            </Flex>
-
-            <Flex
-              direction="col"
-              align="start"
-              gap="1.5"
-              className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4"
-            >
-              <span className="text-eyebrow text-secondary">L2 Skip-Level</span>
-              <span className="text-sm font-bold text-foreground">Niraj Singh</span>
-              <span className="text-xs text-muted-foreground">Engineering Director · Platform</span>
-              <Badge tone={BadgeTone.Cobalt}>
-                {statusMessage ? 'L2 Review Confirmed' : 'Pending L2 Sign-Off'}
-              </Badge>
-            </Flex>
-          </Grid>
-        </CardContent>
-      </Card>
-
-      <SegmentedTabs
-        value={tab}
-        onChange={handleSelectPreviewReviewTab}
-        options={[
-          { id: ManagerReviewTab.All, label: 'All Sections' },
-          { id: ManagerReviewTab.Kras, label: 'KRA Ratings' },
-          { id: ManagerReviewTab.Competencies, label: 'Competencies (4)' },
-        ]}
-      />
-
-      {showKras && (
-        <Card>
-          <CardHeader>
-            <Flex direction="row" align="center" justify="between" wrap="wrap" gap="2">
-              <Flex direction="col">
-                <span className="font-mono text-[11px] font-semibold text-primary">KRA 01 · WEIGHT 40%</span>
-                <CardTitle>Platform Reliability &amp; API Latency</CardTitle>
-              </Flex>
-              <Badge tone={BadgeTone.Cobalt}>Side-by-Side Comparison</Badge>
-            </Flex>
-          </CardHeader>
-          <CardContent>
-            <Grid cols="1" gap="4" className="lg:grid-cols-3">
-              <Flex direction="col" className="rounded-xl border border-border bg-muted p-4">
-                <Flex direction="row" align="center" justify="between">
-                  <span className="text-xs font-bold text-foreground">Employee Self</span>
-                  <Badge tone={BadgeTone.Slate}>4 / 5</Badge>
-                </Flex>
-                <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
-                  Reduced p99 gateway latency from 420ms to 185ms via Redis caching and maintained 99.98%
-                  uptime.
-                </p>
-              </Flex>
-
-              <Card direction="col" className="p-4">
-                <Flex direction="row" align="center" justify="between">
-                  <span className="text-xs font-bold text-foreground">L1 Review (Kavita Rao)</span>
-                  <Badge tone={BadgeTone.Emerald}>4 / 5</Badge>
-                </Flex>
-                <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
-                  Verified telemetry metrics; eliminated peak-load PagerDuty alerts across core auth
-                  endpoints.
-                </p>
-              </Card>
-
-              <Flex direction="col" className="rounded-xl border-2 border-secondary bg-indigo-50/20 p-4">
-                <Flex direction="row" align="center" justify="between" gap="2">
-                  <span className="text-xs font-bold text-secondary">L2 Skip-Level (Niraj Singh)</span>
-                  <Select
-                    value={String(l2Score)}
-                    onValueChange={handleSelectPreviewL2Score}
-                    aria-label="L2 rating"
-                    data-testid="preview-l2-score-select"
-                    size="sm"
-                    className="w-auto"
-                    options={[...[5, 4, 3, 2, 1].map((n) => ({ value: String(n), label: `${n} / 5` }))]}
-                  />
-                </Flex>
-                <Textarea
-                  aria-label="L2 skip-level commentary"
-                  rows={3}
-                  value={l2Rationale}
-                  onChange={handlePreviewL2CommentaryChange}
-                  className="leading-relaxed"
-                />
-                <Flex className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-secondary">
-                  <Lock className="h-3 w-3" /> Private L2 note hidden from employee
-                </Flex>
-              </Flex>
-            </Grid>
-          </CardContent>
-        </Card>
-      )}
-
-      {showComps && (
-        <Flex className="gap-3" direction="col">
-          <Flex direction="col">
-            <h2 className="font-display text-lg font-bold text-foreground">
-              Core Competency Behavioral Rubric
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              4 competencies weighted at 30% of final composite rating.
-            </p>
-          </Flex>
-          <Grid cols="1-md-2" gap="4">
-            {COMPETENCIES.map((c) => (
-              <Card key={c.id} className="p-4">
-                <Flex direction="row" align="center" justify="between" gap="2">
-                  <span className="text-sm font-bold text-foreground">{c.title}</span>
-                  <Badge tone={c.rating >= 5 ? BadgeTone.Crimson : BadgeTone.Cobalt}>{c.rating} / 5</Badge>
-                </Flex>
-                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{c.rationale}</p>
-              </Card>
-            ))}
-          </Grid>
-        </Flex>
-      )}
-
-      {statusMessage && (
-        <AlertBanner tone="success" className="text-xs font-semibold">
-          {statusMessage}
-        </AlertBanner>
-      )}
-
-      {/* Action Footer */}
-      <Card className="p-4">
-        <Flex direction="row" align="center" justify="between" wrap="wrap" gap="3">
-          <Button variant="secondary" onClick={handleSavePreviewReviewDraft}>
-            Save Draft
-          </Button>
-          <Flex direction="row" align="center" wrap="wrap" gap="2">
-            <Button variant="amber" onClick={handleReturnPreviewReviewToL1}>
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>Return to L1</span>
-            </Button>
-            <Button onClick={handleConfirmPreviewL2Review}>
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>Confirm L2 Review</span>
-            </Button>
-          </Flex>
-        </Flex>
-      </Card>
-    </PageShell>
-  );
+  return <LiveManagerReviewsPage />;
 }
 
 function ManagerKraRatingCard({
@@ -448,7 +168,6 @@ function LiveManagerReviewsPage() {
       teamQuery.data?.[0]?.employeeId ??
       '');
   const selectedEmployee = teamQuery.data?.find((person) => person.employeeId === selectedEmployeeId);
-  const reviewLevel = getManagerReviewLevel(selectedEmployee?.relationship);
   const goalsQuery = useQuery({
     queryKey: ['employee-goals', cycleId, selectedEmployeeId, selectedUserId],
     queryFn: () => api.getEmployeeGoals(cycleId, selectedEmployeeId),
@@ -459,6 +178,14 @@ function LiveManagerReviewsPage() {
     queryFn: () => api.getEmployeeAppraisalReview(cycleId, selectedEmployeeId),
     enabled: Boolean(cycleId && selectedEmployeeId),
   });
+  // Admin has no reporting line to the employee, so the review's stage decides which level they act at.
+  const isAwaitingOrPastL2 =
+    reviewQuery.data?.status === AppraisalReviewStatus.L1Submitted ||
+    reviewQuery.data?.status === AppraisalReviewStatus.L2Submitted;
+  const reviewLevel =
+    currentUser?.role === UserRole.Admin && isAwaitingOrPastL2
+      ? ReviewLevel.L2
+      : getManagerReviewLevel(selectedEmployee?.relationship);
   const frameworksQuery = useQuery({
     queryKey: ['competency-frameworks', selectedEmployee?.role, selectedUserId],
     queryFn: () => api.getCompetencyFrameworks(undefined, selectedEmployee?.role),
@@ -592,7 +319,10 @@ function LiveManagerReviewsPage() {
       ? reviewQuery.data?.status === AppraisalReviewStatus.SelfSubmitted
       : reviewQuery.data?.status === AppraisalReviewStatus.L1Submitted;
   const canSubmit =
-    currentUser?.role === UserRole.Manager && ready && goalsQuery.data?.kras.length && frameworksQuery.data;
+    (currentUser?.role === UserRole.Manager || currentUser?.role === UserRole.Admin) &&
+    ready &&
+    goalsQuery.data?.kras.length &&
+    frameworksQuery.data;
   const reviewStatus = reviewQuery.data?.status;
   const statusBanner = (() => {
     if (ready) return null;

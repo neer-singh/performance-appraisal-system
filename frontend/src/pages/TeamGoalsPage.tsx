@@ -16,7 +16,6 @@ import { CheckCircle2, Eye, MessageSquareWarning, Search } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { isGoalApprovedOrLocked } from '@/lib/appraisalUtils';
-import { getPreviewGoalPlan, getPreviewTeamRows } from '@/lib/previewData';
 import { formatPercent, getErrorMessage } from '@/lib/utils';
 import { GoalStatus, UserRole } from '@/types/enums';
 import {
@@ -54,7 +53,7 @@ function TeamGoalActionButton({
 }
 
 export function TeamGoalsPage() {
-  const { activeCycle, currentUser, isPreviewMode } = useAuth();
+  const { activeCycle, currentUser } = useAuth();
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
 
@@ -63,20 +62,17 @@ export function TeamGoalsPage() {
   const [changesModalOpen, setChangesModalOpen] = useState(false);
   const [comment, setComment] = useState('');
   const [reviewError, setReviewError] = useState<string | null>(null);
-  const [previewDecisionMap, setPreviewDecisionMap] = useState<
-    Record<string, GoalStatus.Approved | GoalStatus.ChangesRequested>
-  >({});
 
   const teamQuery = useQuery({
     queryKey: ['team-goals', cycleId, currentUser?.id],
     queryFn: () => api.getTeamGoals(cycleId),
-    enabled: Boolean(cycleId) && !isPreviewMode,
+    enabled: Boolean(cycleId),
   });
 
   const detailQuery = useQuery({
     queryKey: ['emp-goals', cycleId, selectedEmp?.employeeId],
     queryFn: () => api.getEmployeeGoals(cycleId, selectedEmp!.employeeId),
-    enabled: Boolean(cycleId && selectedEmp?.employeeId) && !isPreviewMode,
+    enabled: Boolean(cycleId && selectedEmp?.employeeId),
   });
 
   const reviewMutation = useMutation({
@@ -89,10 +85,6 @@ export function TeamGoalsPage() {
       decision: GoalStatus.Approved | GoalStatus.ChangesRequested;
       note?: string;
     }) => {
-      if (isPreviewMode) {
-        setPreviewDecisionMap((prev) => ({ ...prev, [empId]: decision }));
-        return Promise.resolve({} as never);
-      }
       return api.reviewEmployeeGoals(cycleId, empId, decision, note);
     },
     onSuccess: () => {
@@ -153,12 +145,8 @@ export function TeamGoalsPage() {
   };
 
   const rows = useMemo(() => {
-    if (!isPreviewMode) return teamQuery.data ?? [];
-    return getPreviewTeamRows(currentUser?.id ?? 'emp-kavita').map((row) => ({
-      ...row,
-      status: previewDecisionMap[row.employeeId] ?? row.status,
-    }));
-  }, [isPreviewMode, teamQuery.data, currentUser?.id, previewDecisionMap]);
+    return teamQuery.data ?? [];
+  }, [teamQuery.data]);
 
   const summary = useMemo(() => {
     return {
@@ -240,8 +228,12 @@ export function TeamGoalsPage() {
     getFilteredRowModel: getFilteredRowModel(),
   });
 
-  if (!isPreviewMode && teamQuery.isLoading) {
+  if (teamQuery.isLoading) {
     return <LoadingSkeleton className="h-64" />;
+  }
+
+  if (teamQuery.isError) {
+    return <AlertBanner tone="error">Unable to load your team. Reload and try again.</AlertBanner>;
   }
 
   return (
@@ -355,11 +347,8 @@ export function TeamGoalsPage() {
         subtitle={selectedEmp ? `${selectedEmp.designation} • ${selectedEmp.departmentName}` : ''}
       >
         {(() => {
-          const resolvedDetail =
-            isPreviewMode && selectedEmp
-              ? { ...getPreviewGoalPlan(cycleId, selectedEmp.employeeId), status: selectedEmp.status }
-              : detailQuery.data;
-          if (!isPreviewMode && detailQuery.isLoading) {
+          const resolvedDetail = detailQuery.data;
+          if (detailQuery.isLoading) {
             return <LoadingSkeleton className="h-40 rounded-lg bg-zinc-100" />;
           }
           if (!resolvedDetail) return null;

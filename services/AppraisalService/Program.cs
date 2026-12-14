@@ -12,6 +12,7 @@ using FluentValidation;
 using MassTransit;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Primitives;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
@@ -92,9 +93,29 @@ builder.Services.AddMassTransit(x =>
 builder.Services.AddScoped<GoalAppService>();
 builder.Services.AddScoped<AppraisalReviewService>();
 builder.Services.AddScoped<Phase3Service>();
+builder.Services.AddScoped<FeedbackService>();
 builder.Services.AddScoped<PipService>();
 
 WebApplication app = builder.Build();
+
+// A concurrent edit of the same goal plan or review loses cleanly with 409 instead of a 500.
+app.Use(async (context, next) =>
+{
+    try
+    {
+        await next();
+    }
+    catch (DbUpdateConcurrencyException)
+    {
+        if (context.Response.HasStarted)
+        {
+            throw;
+        }
+
+        context.Response.StatusCode = StatusCodes.Status409Conflict;
+        await context.Response.WriteAsJsonAsync(new { error = "This record was changed by someone else. Reload and try again." });
+    }
+});
 
 using (IServiceScope scope = app.Services.CreateScope())
 {
@@ -431,8 +452,8 @@ app.MapPost("/api/appraisals/cycles/{cycleId:guid}/reviews/employee/{empId:guid}
     return ToHttpResult(await service.CalibrateAsync(cycleId, empId, actorId.Value, GetActorRoles(ctx), GetCorrelationId(ctx), ct));
 });
 
-app.MapPost("/api/appraisals/cycles/{cycleId:guid}/feedback/me/nominations", async (
-    Guid cycleId, NominatePeersRequest request, HttpContext ctx, Phase3Service service, CancellationToken ct) =>
+app.MapPost("/api/appraisals/cycles/{cycleId:guid}/feedback/employee/{empId:guid}/requests", async (
+    Guid cycleId, Guid empId, CreateFeedbackRequest request, HttpContext ctx, FeedbackService service, CancellationToken ct) =>
 {
     Guid? actorId = GetActorId(ctx);
     if (actorId is null)
@@ -440,11 +461,11 @@ app.MapPost("/api/appraisals/cycles/{cycleId:guid}/feedback/me/nominations", asy
         return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
     }
 
-    return ToHttpResult(await service.NominateAsync(cycleId, actorId.Value, actorId.Value, GetActorRoles(ctx), request, ct));
+    return ToHttpResult(await service.RequestAsync(cycleId, empId, actorId.Value, GetActorRoles(ctx), request, ct));
 });
 
-app.MapGet("/api/appraisals/cycles/{cycleId:guid}/feedback/employee/{empId:guid}/nominations", async (
-    Guid cycleId, Guid empId, HttpContext ctx, Phase3Service service, CancellationToken ct) =>
+app.MapGet("/api/appraisals/cycles/{cycleId:guid}/feedback/employee/{empId:guid}/requests", async (
+    Guid cycleId, Guid empId, HttpContext ctx, FeedbackService service, CancellationToken ct) =>
 {
     Guid? actorId = GetActorId(ctx);
     if (actorId is null)
@@ -452,11 +473,11 @@ app.MapGet("/api/appraisals/cycles/{cycleId:guid}/feedback/employee/{empId:guid}
         return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
     }
 
-    return ToHttpResult(await service.GetNominationsForApprovalAsync(cycleId, empId, actorId.Value, GetActorRoles(ctx), ct));
+    return ToHttpResult(await service.ResultsAsync(cycleId, empId, actorId.Value, GetActorRoles(ctx), ct));
 });
 
-app.MapGet("/api/appraisals/cycles/{cycleId:guid}/feedback/me/nominations", async (
-    Guid cycleId, HttpContext ctx, Phase3Service service, CancellationToken ct) =>
+app.MapGet("/api/appraisals/cycles/{cycleId:guid}/feedback/me/requests", async (
+    Guid cycleId, HttpContext ctx, FeedbackService service, CancellationToken ct) =>
 {
     Guid? actorId = GetActorId(ctx);
     if (actorId is null)
@@ -464,11 +485,11 @@ app.MapGet("/api/appraisals/cycles/{cycleId:guid}/feedback/me/nominations", asyn
         return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
     }
 
-    return ToHttpResult(await service.GetMyNominationsAsync(cycleId, actorId.Value, actorId.Value, GetActorRoles(ctx), ct));
+    return ToHttpResult(await service.MyTasksAsync(cycleId, actorId.Value, ct));
 });
 
-app.MapPost("/api/appraisals/cycles/{cycleId:guid}/feedback/nominations/{nominationId:guid}/approve", async (
-    Guid cycleId, Guid nominationId, HttpContext ctx, Phase3Service service, CancellationToken ct) =>
+app.MapPost("/api/appraisals/cycles/{cycleId:guid}/feedback/requests/{requestId:guid}/response", async (
+    Guid cycleId, Guid requestId, SubmitFeedbackRequest request, HttpContext ctx, FeedbackService service, CancellationToken ct) =>
 {
     Guid? actorId = GetActorId(ctx);
     if (actorId is null)
@@ -476,55 +497,7 @@ app.MapPost("/api/appraisals/cycles/{cycleId:guid}/feedback/nominations/{nominat
         return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
     }
 
-    return ToHttpResult(await service.DecideNominationAsync(cycleId, nominationId, actorId.Value, GetActorRoles(ctx), true, ct));
-});
-
-app.MapPost("/api/appraisals/cycles/{cycleId:guid}/feedback/nominations/{nominationId:guid}/reject", async (
-    Guid cycleId, Guid nominationId, HttpContext ctx, Phase3Service service, CancellationToken ct) =>
-{
-    Guid? actorId = GetActorId(ctx);
-    if (actorId is null)
-    {
-        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
-    }
-
-    return ToHttpResult(await service.DecideNominationAsync(cycleId, nominationId, actorId.Value, GetActorRoles(ctx), false, ct));
-});
-
-app.MapPost("/api/appraisals/cycles/{cycleId:guid}/feedback/nominations/{nominationId:guid}/response", async (
-    Guid cycleId, Guid nominationId, SubmitPeerFeedbackRequest request, HttpContext ctx, Phase3Service service, CancellationToken ct) =>
-{
-    Guid? actorId = GetActorId(ctx);
-    if (actorId is null)
-    {
-        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
-    }
-
-    return ToHttpResult(await service.SubmitPeerFeedbackAsync(cycleId, nominationId, actorId.Value, GetActorRoles(ctx), request, ct));
-});
-
-app.MapGet("/api/appraisals/cycles/{cycleId:guid}/feedback/me/aggregate", async (
-    Guid cycleId, HttpContext ctx, Phase3Service service, CancellationToken ct) =>
-{
-    Guid? actorId = GetActorId(ctx);
-    if (actorId is null)
-    {
-        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
-    }
-
-    return ToHttpResult(await service.GetPeerAggregateAsync(cycleId, actorId.Value, actorId.Value, GetActorRoles(ctx), ct));
-});
-
-app.MapGet("/api/appraisals/cycles/{cycleId:guid}/feedback/me/invitations", async (
-    Guid cycleId, HttpContext ctx, Phase3Service service, CancellationToken ct) =>
-{
-    Guid? actorId = GetActorId(ctx);
-    if (actorId is null)
-    {
-        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
-    }
-
-    return ToHttpResult(await service.GetMyPeerInvitationsAsync(cycleId, actorId.Value, GetActorRoles(ctx), ct));
+    return ToHttpResult(await service.SubmitAsync(cycleId, requestId, actorId.Value, GetActorRoles(ctx), request, ct));
 });
 
 app.MapPost("/api/appraisals/cycles/{cycleId:guid}/calibration/sessions", async (

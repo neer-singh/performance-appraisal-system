@@ -5,11 +5,9 @@ import userEvent from '@testing-library/user-event';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
 import { AccessRequestView } from '@/components/layout/AccessRequestView';
-import { AdminPortalPage } from '@/pages/AdminPortalPage';
 import { AnalyticsPage } from '@/pages/AnalyticsPage';
 import { CalibrationPage } from '@/pages/CalibrationPage';
 import { CompensationPage } from '@/pages/CompensationPage';
-import { Feedback360Page } from '@/pages/Feedback360Page';
 import { GrowthPipPage } from '@/pages/GrowthPipPage';
 import { ManagerReviewsPage } from '@/pages/ManagerReviewsPage';
 import { MyGoalsPage } from '@/pages/MyGoalsPage';
@@ -133,17 +131,14 @@ function renderWithQuery(ui: React.ReactElement) {
 
 function mockAuth(user: typeof employeeUser | typeof managerUser | typeof adminUser) {
   mockedUseAuth.mockReturnValue({
-    devUsers: [],
     selectedUserId: user.id,
     currentUser: user as never,
     cycles: [activeCycle as never],
     activeCycle: activeCycle as never,
     isLoading: false,
-    isPreviewMode: false,
     authError: false,
     pendingAccess: null,
     refreshAccessStatus: jest.fn(),
-    switchDevUser: jest.fn(),
     selectCycleId: jest.fn(),
   });
 }
@@ -393,7 +388,7 @@ describe('live appraisal phase 2-4 workflows', () => {
     await waitFor(() => expect(ackPip).toHaveBeenCalledWith('cycle-1', 'pip-1', 'I acknowledge receipt'));
   }, 15000);
 
-  it('creates calibration sessions, saves adjustments, and finalizes compensation & 360 feedback', async () => {
+  it('creates calibration sessions, saves adjustments, and finalizes compensation', async () => {
     const user = userEvent.setup();
     mockAuth(adminUser);
 
@@ -476,43 +471,6 @@ describe('live appraisal phase 2-4 workflows', () => {
     await user.click(screen.getByRole('button', { name: 'Recommend' }));
     await waitFor(() => expect(recommendComp).toHaveBeenCalledTimes(1));
     compView.unmount();
-
-    mockAuth(managerUser);
-    jest.spyOn(api, 'getMyPeerNominations').mockResolvedValue([]);
-    jest.spyOn(api, 'getMyPeerFeedbackAggregate').mockResolvedValue({
-      available: true,
-      averageScore: 4.5,
-      responseCount: 3,
-    });
-    jest
-      .spyOn(api, 'getMyPeerFeedbackInvitations')
-      .mockResolvedValue([{ id: 'nom-1', employeeId: 'emp-1', status: 'Approved', hasSubmitted: false }]);
-    jest
-      .spyOn(api, 'getPeerNominationsForEmployee')
-      .mockResolvedValue([{ id: 'nom-2', reviewerId: 'emp-priya', status: 'PendingL1' }]);
-    const decideNom = jest.spyOn(api, 'decidePeerNomination').mockResolvedValue({
-      id: 'nom-2',
-      reviewerId: 'emp-priya',
-      status: 'Approved',
-    });
-    const submitFeedback = jest
-      .spyOn(api, 'submitPeerFeedback')
-      .mockResolvedValue({ id: 'nom-1', reviewerId: 'mgr-1', status: 'Submitted' });
-
-    renderWithQuery(<Feedback360Page />);
-    expect(await screen.findByText('4.50')).toBeInTheDocument();
-    await user.click(await screen.findByRole('button', { name: 'Approve' }));
-    await waitFor(() => expect(decideNom).toHaveBeenCalledWith('cycle-1', 'nom-2', true));
-
-    await chooseOption(user, screen.getByLabelText('Feedback score for A colleague'), '4 / 5');
-    await user.type(screen.getByLabelText('Feedback comment for A colleague'), 'Great cross-team partner');
-    await user.click(screen.getByRole('button', { name: 'Submit Feedback' }));
-    await waitFor(() =>
-      expect(submitFeedback).toHaveBeenCalledWith('cycle-1', 'nom-1', {
-        score: 4,
-        quote: 'Great cross-team partner',
-      }),
-    );
   }, 15000);
 
   it('handles compensation approvals and live analytics views', async () => {
@@ -636,44 +594,6 @@ describe('live appraisal phase 2-4 workflows', () => {
 
     renderWithQuery(<AnalyticsPage />);
     expect(await screen.findByText('Calibrated Rating Distribution')).toBeInTheDocument();
-
-    mockedUseAuth.mockReturnValue({
-      devUsers: [employeeUser as never, managerUser as never],
-      selectedUserId: employeeUser.id,
-      currentUser: employeeUser as never,
-      cycles: [activeCycle as never],
-      activeCycle: activeCycle as never,
-      isLoading: false,
-      isPreviewMode: true,
-      authError: false,
-      pendingAccess: null,
-      refreshAccessStatus: jest.fn(),
-      switchDevUser: jest.fn(),
-      selectCycleId: jest.fn(),
-    });
-    const preview360 = renderWithQuery(<Feedback360Page />);
-    expect(await screen.findByTestId('feedback-360-page')).toBeInTheDocument();
-    preview360.unmount();
-
-    const previewGoals = renderWithQuery(<MyGoalsPage />);
-    expect(await screen.findByTestId('my-goals-page')).toBeInTheDocument();
-    previewGoals.unmount();
-
-    const previewSelf = renderWithQuery(<SelfReviewPage />);
-    expect(await screen.findByTestId('self-review-page')).toBeInTheDocument();
-    previewSelf.unmount();
-
-    const previewMgr = renderWithQuery(<ManagerReviewsPage />);
-    expect(await screen.findByTestId('manager-reviews-page')).toBeInTheDocument();
-    previewMgr.unmount();
-
-    const previewComp = renderWithQuery(<CompensationPage />);
-    expect(await screen.findByTestId('compensation-page')).toBeInTheDocument();
-    previewComp.unmount();
-
-    const previewPip = renderWithQuery(<GrowthPipPage />);
-    expect(await screen.findByTestId('growth-pip-page')).toBeInTheDocument();
-    previewPip.unmount();
 
     const handleRefreshAccessStatus = jest.fn();
     renderWithQuery(
@@ -820,203 +740,5 @@ describe('live appraisal phase 2-4 workflows', () => {
         'Add latency target',
       ),
     );
-  }, 15000);
-
-  it('exercises preview team goals and employee error/loading states for branch coverage', async () => {
-    const user = userEvent.setup();
-    mockedUseAuth.mockReturnValue({
-      devUsers: [employeeUser as never, managerUser as never],
-      selectedUserId: managerUser.id,
-      currentUser: managerUser as never,
-      cycles: [activeCycle as never],
-      activeCycle: activeCycle as never,
-      isLoading: false,
-      isPreviewMode: true,
-      authError: false,
-      pendingAccess: null,
-      refreshAccessStatus: jest.fn(),
-      switchDevUser: jest.fn(),
-      selectCycleId: jest.fn(),
-    });
-
-    const previewTeam = renderWithQuery(<TeamGoalsPage />);
-    expect(await screen.findByTestId('team-goals-page')).toBeInTheDocument();
-    const reviewBtns = await screen.findAllByRole('button', { name: 'Review' });
-    await user.click(reviewBtns[0]);
-    await user.click(await screen.findByRole('button', { name: /Approve All/i }));
-    previewTeam.unmount();
-
-    mockAuth(employeeUser);
-    jest.spyOn(api, 'getMyGoals').mockRejectedValue(new Error('Goals unavailable'));
-    const goalsErr = renderWithQuery(<MyGoalsPage />);
-    expect(await screen.findByText(/Unable to load/i)).toBeInTheDocument();
-    goalsErr.unmount();
-
-    jest.spyOn(api, 'getMyGoals').mockResolvedValue(approvedGoals);
-    jest.spyOn(api, 'getMyAppraisalReview').mockRejectedValue(new Error('Review unavailable'));
-    jest.spyOn(api, 'getCompetencyFrameworks').mockResolvedValue(frameworks);
-    const selfErr = renderWithQuery(<SelfReviewPage />);
-    expect(await screen.findByText(/Unable to load your self-review/i)).toBeInTheDocument();
-    selfErr.unmount();
-
-    mockAuth(managerUser);
-    jest.spyOn(api, 'getTeamGoals').mockRejectedValue(new Error('Team unavailable'));
-    const mgrErr = renderWithQuery(<ManagerReviewsPage />);
-    expect(await screen.findByText(/Unable to load reporting-tree reviews/i)).toBeInTheDocument();
-    mgrErr.unmount();
-
-    const compErr = renderWithQuery(<CompensationPage />);
-    expect(await screen.findByText(/Unable to load compensation review scope/i)).toBeInTheDocument();
-    compErr.unmount();
-
-    const calErr = renderWithQuery(<CalibrationPage />);
-    expect(await screen.findByText(/Unable to load calibration roster/i)).toBeInTheDocument();
-    calErr.unmount();
-
-    const pipErr = renderWithQuery(<GrowthPipPage />);
-    expect(await screen.findByText(/Unable to load PIP access scope/i)).toBeInTheDocument();
-    pipErr.unmount();
-
-    jest.spyOn(api, 'getGoalsAnalytics').mockRejectedValue(new Error('Analytics down'));
-    jest.spyOn(api, 'getPeopleAnalytics').mockRejectedValue(new Error('Analytics down'));
-    const anaErr = renderWithQuery(<AnalyticsPage />);
-    expect(await screen.findByText(/Unable to load Python AnalyticsService summary/i)).toBeInTheDocument();
-    anaErr.unmount();
-
-    mockedUseAuth.mockReturnValue({
-      devUsers: [employeeUser as never, managerUser as never, adminUser as never],
-      selectedUserId: adminUser.id,
-      currentUser: adminUser as never,
-      cycles: [activeCycle as never],
-      activeCycle: activeCycle as never,
-      isLoading: false,
-      isPreviewMode: true,
-      authError: false,
-      pendingAccess: null,
-      refreshAccessStatus: jest.fn(),
-      switchDevUser: jest.fn(),
-      selectCycleId: jest.fn(),
-    });
-    const previewAdmin = renderWithQuery(<AdminPortalPage />);
-    expect(await screen.findByTestId('people-cycles-page')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Access Requests/i }));
-    await user.click(screen.getByRole('button', { name: /Appraisal Cycles/i }));
-    await user.click(screen.getByRole('button', { name: /Goal Governance/i }));
-    await user.click(screen.getByRole('button', { name: /Competency Frameworks/i }));
-    previewAdmin.unmount();
-
-    jest.spyOn(api, 'submitAccessRequest').mockRejectedValue(new Error('Already pending'));
-    const handleRefreshPending = jest.fn();
-    const pendingView = renderWithQuery(
-      <AccessRequestView
-        status={{
-          hasAccess: false,
-          email: 'wait@andortech.com',
-          fullName: 'Waiting User',
-          currentRole: null,
-          requests: [
-            {
-              id: 'req-wait',
-              email: 'wait@andortech.com',
-              fullName: 'Waiting User',
-              requestedRole: UserRole.Employee,
-              reason: 'Waiting for onboarding',
-              status: AccessRequestStatus.Pending,
-              submittedAtUtc: '2026-12-11T00:00:00Z',
-            },
-          ],
-        }}
-        onRefreshStatus={handleRefreshPending}
-      />,
-    );
-    expect(screen.getByText(/Request Pending Administrator Review/i)).toBeInTheDocument();
-    pendingView.unmount();
-
-    const handleRefreshSubmitErr = jest.fn();
-    const submitErrView = renderWithQuery(
-      <AccessRequestView
-        status={{
-          hasAccess: false,
-          email: 'err@andortech.com',
-          fullName: 'Error User',
-          currentRole: null,
-          requests: [],
-        }}
-        onRefreshStatus={handleRefreshSubmitErr}
-      />,
-    );
-    await user.type(screen.getByLabelText(/Team & Access Reason/i), 'Requesting access for Q1');
-    await user.click(screen.getByRole('button', { name: 'Submit Access Request' }));
-    expect(await screen.findByText('Already pending')).toBeInTheDocument();
-    submitErrView.unmount();
-
-    mockAuth(adminUser);
-    jest.spyOn(api, 'getTeamGoals').mockResolvedValue([
-      {
-        employeeId: 'emp-1',
-        employeeCode: 'EMP-004',
-        fullName: 'Aarav Mehta',
-        email: 'aarav@andortech.com',
-        designation: 'Senior SWE',
-        departmentName: 'Engineering',
-        role: UserRole.Employee,
-        l1ManagerId: 'mgr-1',
-        relationship: 'Direct Report (L1)',
-        status: GoalStatus.Approved,
-        kraCount: 1,
-        totalWeightage: 100,
-      },
-    ]);
-    jest.spyOn(api, 'getEmployeeAppraisalReview').mockResolvedValue({
-      ...baseReview,
-      status: AppraisalReviewStatus.L2Submitted,
-      compositeScore: 4.2,
-    });
-    jest
-      .spyOn(api, 'getCalibrationSessions')
-      .mockResolvedValue([{ id: 'sess-1', name: 'Engineering Panel', createdAtUtc: '2026-12-10T00:00:00Z' }]);
-    jest.spyOn(api, 'getCalibrationAdjustments').mockResolvedValue([
-      {
-        employeeId: 'emp-1',
-        performance: 3,
-        potential: 2,
-        reason: 'Strong execution',
-        createdAtUtc: '2026-12-10T00:00:00Z',
-      },
-    ]);
-    jest.spyOn(api, 'getCalibrationAudit').mockResolvedValue([
-      {
-        action: 'CalibrationOverride',
-        beforeJson: '{"performance":2,"potential":2}',
-        afterJson: '{"performance":3,"potential":2}',
-        reason: 'Strong execution',
-        actorId: 'admin-1',
-        createdAtUtc: '2026-12-10T00:00:00Z',
-      },
-    ]);
-
-    const auditCal = renderWithQuery(<CalibrationPage />);
-    await user.click(await screen.findByRole('button', { name: /Audit/i }));
-    expect(await screen.findByText(/Calibration Audit/i)).toBeInTheDocument();
-    auditCal.unmount();
-
-    mockAuth(employeeUser);
-    jest.spyOn(api, 'getMyPeerNominations').mockResolvedValue([
-      { id: 'nom-x', status: 'PendingL1' },
-      { id: 'nom-y', status: 'Rejected' },
-      { id: 'nom-z', status: 'Approved' },
-    ]);
-    jest.spyOn(api, 'getMyPeerFeedbackAggregate').mockResolvedValue({
-      available: false,
-      averageScore: null,
-      responseCount: 1,
-    });
-    jest
-      .spyOn(api, 'getMyPeerFeedbackInvitations')
-      .mockResolvedValue([{ id: 'nom-done', employeeId: 'mgr-1', status: 'Approved', hasSubmitted: true }]);
-    const nomView = renderWithQuery(<Feedback360Page />);
-    expect(await screen.findByText('Feedback Sealed')).toBeInTheDocument();
-    expect(screen.getByText('Submitted')).toBeInTheDocument();
-    nomView.unmount();
   }, 15000);
 });

@@ -1,19 +1,22 @@
 import { afterEach, describe, expect, it } from '@jest/globals';
 import { AxiosError, AxiosHeaders, type AxiosAdapter, type InternalAxiosRequestConfig } from 'axios';
-import { api, httpClient, setApiDevUserId } from '@/lib/api';
+import { api, httpClient } from '@/lib/api';
 import { UserRole } from '@/types/enums';
 
 const originalAdapter = httpClient.defaults.adapter;
 
 afterEach(() => {
   httpClient.defaults.adapter = originalAdapter;
-  setApiDevUserId(null);
 });
 
 describe('API endpoint contracts', () => {
   it('uses the expected verb and resource path for every service operation', async () => {
     const calls: Array<{ invoke: () => Promise<unknown>; method: string; url: string }> = [
-      { invoke: api.getUsersSwitcher, method: 'GET', url: '/api/org/users-switcher' },
+      {
+        invoke: () => api.getDirectory('an', true),
+        method: 'GET',
+        url: '/api/org/directory?q=an&reportsOnly=true',
+      },
       { invoke: api.getMe, method: 'GET', url: '/api/org/me' },
       { invoke: api.getDepartments, method: 'GET', url: '/api/org/departments' },
       { invoke: api.getCycles, method: 'GET', url: '/api/org/cycles' },
@@ -170,44 +173,24 @@ describe('API endpoint contracts', () => {
         url: '/api/appraisals/cycles/c1/reviews/employee/e1/calibrate',
       },
       {
-        invoke: () => api.nominatePeers('c1', ['e2']),
-        method: 'POST',
-        url: '/api/appraisals/cycles/c1/feedback/me/nominations',
-      },
-      {
-        invoke: () => api.getMyPeerNominations('c1'),
+        invoke: () => api.getMyFeedbackTasks('c1'),
         method: 'GET',
-        url: '/api/appraisals/cycles/c1/feedback/me/nominations',
+        url: '/api/appraisals/cycles/c1/feedback/me/requests',
       },
       {
-        invoke: () => api.getPeerNominationsForEmployee('c1', 'e1'),
+        invoke: () => api.getFeedbackResults('c1', 'e1'),
         method: 'GET',
-        url: '/api/appraisals/cycles/c1/feedback/employee/e1/nominations',
+        url: '/api/appraisals/cycles/c1/feedback/employee/e1/requests',
       },
       {
-        invoke: () => api.decidePeerNomination('c1', 'n1', true),
+        invoke: () => api.requestFeedback('c1', 'e1', { providerIds: ['e2'], note: '' }),
         method: 'POST',
-        url: '/api/appraisals/cycles/c1/feedback/nominations/n1/approve',
+        url: '/api/appraisals/cycles/c1/feedback/employee/e1/requests',
       },
       {
-        invoke: () => api.decidePeerNomination('c1', 'n2', false),
+        invoke: () => api.submitFeedback('c1', 'r1', { score: 4, comment: 'Good work' }),
         method: 'POST',
-        url: '/api/appraisals/cycles/c1/feedback/nominations/n2/reject',
-      },
-      {
-        invoke: () => api.submitPeerFeedback('c1', 'n1', { score: 4, quote: 'Good work' }),
-        method: 'POST',
-        url: '/api/appraisals/cycles/c1/feedback/nominations/n1/response',
-      },
-      {
-        invoke: () => api.getMyPeerFeedbackAggregate('c1'),
-        method: 'GET',
-        url: '/api/appraisals/cycles/c1/feedback/me/aggregate',
-      },
-      {
-        invoke: () => api.getMyPeerFeedbackInvitations('c1'),
-        method: 'GET',
-        url: '/api/appraisals/cycles/c1/feedback/me/invitations',
+        url: '/api/appraisals/cycles/c1/feedback/requests/r1/response',
       },
       {
         invoke: () => api.createCalibrationSession('c1', 'Panel'),
@@ -344,14 +327,10 @@ describe('API endpoint contracts', () => {
   });
 
   it('handles empty identity, no-content success, payload-title, network and non-Axios errors', async () => {
-    const seenHeaders: Array<string | null> = [];
     httpClient.defaults.adapter = async (config: InternalAxiosRequestConfig) => {
-      seenHeaders.push(config.headers.get('X-Dev-User-Id')?.toString() ?? null);
       return { data: undefined, status: 204, statusText: 'No Content', headers: new AxiosHeaders(), config };
     };
-    setApiDevUserId(null);
     await expect(api.markNotificationRead('n1')).resolves.toBeUndefined();
-    expect(seenHeaders).toEqual([null]);
 
     const errors = [
       { payload: { title: 'Forbidden' }, status: 403, message: 'Forbidden' },
