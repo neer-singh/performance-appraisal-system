@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   Grid2X2,
   HeartHandshake,
+  LogOut,
   Menu,
   ShieldCheck,
   Target,
@@ -15,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { useSession } from '@/components/auth/sessionContext';
 import { isManagerOrAdmin } from '@/lib/appraisalUtils';
 import { NavTab, UserRole } from '@/types/enums';
 import { DesktopBrandPill, MobileBrandLockup } from '@/components/ui/BrandLockup';
@@ -118,6 +120,7 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
     pendingAccess,
     refreshAccessStatus,
   } = useAuth();
+  const session = useSession();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const showRestrictedShell = authError || Boolean(pendingAccess);
@@ -221,6 +224,10 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
 
   const handleUserSwitcherChange = (userId: string) => {
     switchDevUser(userId);
+  };
+
+  const handleSignOut = () => {
+    void session?.signOut();
   };
 
   const handleRefreshAccessStatus = () => {
@@ -415,6 +422,23 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
 
           <Flex align="center" gap="2">
             {!showRestrictedShell && <NotificationCenter />}
+            {session && (
+              <Flex direction="row" align="center" gap="2">
+                <span className="hidden whitespace-nowrap text-xs font-medium text-muted-foreground sm:inline">
+                  {session.user.fullName}
+                </span>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleSignOut}
+                  aria-label="Sign out"
+                  data-testid="sign-out-button"
+                >
+                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Sign out</span>
+                </Button>
+              </Flex>
+            )}
             {devUsers.length > 0 && (
               <Flex
                 direction="row"
@@ -460,8 +484,9 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
               role="alert"
               className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-900"
             >
-              Your Cloudflare Access email is not linked to an active employee profile. Contact the
-              administrator to have your email assigned.
+              {session
+                ? 'Your account is not linked to an active employee profile. Contact the administrator.'
+                : 'Your Cloudflare Access email is not linked to an active employee profile. Contact the administrator to have your email assigned.'}
             </section>
           ) : pendingAccess ? (
             <AccessRequestView status={pendingAccess} onRefreshStatus={handleRefreshAccessStatus} />

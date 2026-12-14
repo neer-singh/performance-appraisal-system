@@ -7,10 +7,10 @@ namespace AppraisalService.Data;
 public static class AppraisalSeedData
 {
     private static readonly Guid ActiveCycleId = Guid.Parse("33333333-3333-3333-3333-333333333301");
-    private static readonly Guid MgrNirajId = Guid.Parse("22222222-2222-2222-2222-222222222202");
-    private static readonly Guid MgrKavitaId = Guid.Parse("22222222-2222-2222-2222-222222222203");
-    private static readonly Guid EmpAaravId = Guid.Parse("22222222-2222-2222-2222-222222222204");
-    private static readonly Guid EmpPriyaId = Guid.Parse("22222222-2222-2222-2222-222222222205");
+    private static readonly Guid MgrShrikanthId = Guid.Parse("22222222-2222-2222-2222-222222222202");
+    private static readonly Guid MgrSwopnaId = Guid.Parse("22222222-2222-2222-2222-222222222203");
+    private static readonly Guid EmpRakeshId = Guid.Parse("22222222-2222-2222-2222-222222222204");
+    private static readonly Guid EmpReshmaId = Guid.Parse("22222222-2222-2222-2222-222222222205");
 
     public static async Task SeedAsync(AppraisalDbContext db, CancellationToken ct = default)
     {
@@ -45,12 +45,12 @@ public static class AppraisalSeedData
             return;
         }
 
-        // 1. Kavita Rao (Manager under Niraj) -> Approved (100% weightage, ready for Admin Unlock demo)
+        // 1. Swopna Rani (Manager under Shrikanth) -> Approved (100% weightage, ready for Admin Unlock demo)
         GoalPlan kavitaPlan = CreatePlan(
-            ActiveCycleId, MgrKavitaId, GoalPlanStatus.Approved,
+            ActiveCycleId, MgrSwopnaId, GoalPlanStatus.Approved,
             submittedAt: DateTime.UtcNow.AddDays(-5),
             approvedAt: DateTime.UtcNow.AddDays(-3),
-            approvedBy: MgrNirajId,
+            approvedBy: MgrShrikanthId,
             kras:
             [
                 ("Engineering Squad Delivery & Velocity", "Deliver Q1-Q2 roadmap commitments with predictable sprint throughput.", 50.00m,
@@ -62,17 +62,17 @@ public static class AppraisalSeedData
         {
             Id = Guid.NewGuid(),
             GoalPlanId = kavitaPlan.Id,
-            ReviewerId = MgrNirajId,
-            ReviewerName = "Niraj Singh",
+            ReviewerId = MgrShrikanthId,
+            ReviewerName = "Shrikanth Rao",
             ReviewerRole = "L1",
             Decision = "Approved",
             Comment = "Strong squad ownership and measurable delivery KPIs.",
             CreatedAtUtc = DateTime.UtcNow.AddDays(-3)
         });
 
-        // 2. Priya Nair (Employee under Kavita / L2 Niraj) -> Submitted (100% weightage, ready for Kavita or Niraj review)
+        // 2. Reshma Shaikh (Employee under Karunesh) -> Submitted (100% weightage, ready for Karunesh review)
         GoalPlan priyaPlan = CreatePlan(
-            ActiveCycleId, EmpPriyaId, GoalPlanStatus.Submitted,
+            ActiveCycleId, EmpReshmaId, GoalPlanStatus.Submitted,
             submittedAt: DateTime.UtcNow.AddDays(-2),
             kras:
             [
@@ -82,9 +82,9 @@ public static class AppraisalSeedData
                     [("Lighthouse Accessibility Score", ">=95", "score", "Automated CI audit")])
             ]);
 
-        // 3. Aarav Mehta (Employee under Kavita / L2 Niraj) -> Draft (80% weightage -> demonstrates sticky 100% guard)
+        // 3. Rakesh Mandal (Employee under Swopna / L2 Shrikanth) -> Draft (80% weightage -> demonstrates sticky 100% guard)
         GoalPlan aaravPlan = CreatePlan(
-            ActiveCycleId, EmpAaravId, GoalPlanStatus.Draft,
+            ActiveCycleId, EmpRakeshId, GoalPlanStatus.Draft,
             kras:
             [
                 ("API Platform Reliability & Latency", "Improve core API availability and p99 tail latency.", 50.00m,
@@ -97,16 +97,16 @@ public static class AppraisalSeedData
         await db.AuditLogs.AddRangeAsync([
             new AuditLog
             {
-                Id = Guid.NewGuid(), ActorId = MgrNirajId, ActorRole = "L1",
+                Id = Guid.NewGuid(), ActorId = MgrShrikanthId, ActorRole = "L1",
                 Action = "GoalsApproved", EntityType = nameof(GoalPlan), EntityId = kavitaPlan.Id,
-                CycleId = ActiveCycleId, EmployeeId = MgrKavitaId, Reason = "Strong squad ownership and measurable delivery KPIs.",
+                CycleId = ActiveCycleId, EmployeeId = MgrSwopnaId, Reason = "Strong squad ownership and measurable delivery KPIs.",
                 CorrelationId = "seed-1", CreatedAtUtc = DateTime.UtcNow.AddDays(-3)
             },
             new AuditLog
             {
-                Id = Guid.NewGuid(), ActorId = EmpPriyaId, ActorRole = "Employee",
+                Id = Guid.NewGuid(), ActorId = EmpReshmaId, ActorRole = "Employee",
                 Action = "GoalsSubmitted", EntityType = nameof(GoalPlan), EntityId = priyaPlan.Id,
-                CycleId = ActiveCycleId, EmployeeId = EmpPriyaId, CorrelationId = "seed-2",
+                CycleId = ActiveCycleId, EmployeeId = EmpReshmaId, CorrelationId = "seed-2",
                 CreatedAtUtc = DateTime.UtcNow.AddDays(-2)
             }
         ], ct);

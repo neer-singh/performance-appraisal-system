@@ -2,6 +2,8 @@ import { Flex } from '@/components/ui/Layout';
 import { lazy, Suspense, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { PasswordLoginGate } from '@/components/auth/PasswordLoginGate';
+import { resolveIdentityMode } from '@/lib/identityMode';
 import { AppShell } from '@/components/layout/AppShell';
 import { resolveTabForRole } from '@/lib/appraisalUtils';
 import { NavTab } from '@/types/enums';
@@ -79,6 +81,19 @@ function MainRouter() {
 }
 
 export function App() {
+  if (resolveIdentityMode() === 'password') {
+    // Username/password sign-in: the gateway session identifies the user, exactly like Cloudflare Access.
+    return (
+      <QueryClientProvider client={queryClient}>
+        <PasswordLoginGate>
+          <AuthProvider identityMode="cloudflare">
+            <MainRouter />
+          </AuthProvider>
+        </PasswordLoginGate>
+      </QueryClientProvider>
+    );
+  }
+
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>

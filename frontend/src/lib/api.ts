@@ -1,4 +1,5 @@
 import { isDevelopmentIdentityMode } from '@/lib/identityMode';
+import { getAccessToken, refreshSession } from '@/lib/session';
 import axios, { AxiosError, type AxiosRequestConfig } from 'axios';
 import type {
   AccessRequestDto,
@@ -68,11 +69,32 @@ export const httpClient = axios.create({
   },
 });
 
+export const SESSION_EXPIRED_EVENT = 'pas:session-expired';
+
 httpClient.interceptors.request.use((config) => {
-  if (isDevelopmentIdentityMode() && activeUserId) {
+  const token = getAccessToken();
+  if (token) {
+    config.headers.set('Authorization', `Bearer ${token}`);
+  } else if (isDevelopmentIdentityMode() && activeUserId) {
     config.headers.set('X-Dev-User-Id', activeUserId);
   }
   return config;
+});
+
+// Password sessions: an expired access token is renewed once from the refresh cookie, then the call is retried.
+httpClient.interceptors.response.use(undefined, async (error: unknown) => {
+  if (!(error instanceof AxiosError) || error.response?.status !== 401 || !getAccessToken()) {
+    throw error;
+  }
+  const original = error.config as (AxiosRequestConfig & { _retried?: boolean }) | undefined;
+  if (!original || original._retried) throw error;
+  original._retried = true;
+  const renewed = await refreshSession();
+  if (!renewed) {
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    throw error;
+  }
+  return httpClient.request(original);
 });
 
 async function request<T>(url: string, config?: AxiosRequestConfig): Promise<T> {

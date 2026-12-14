@@ -1,10 +1,23 @@
 # Free public demo: Cloudflare Quick Tunnel (random https://*.trycloudflare.com URL, no account or domain)
-# plus an nginx password gate. Uses the demo user switcher and demo-only seed data.
+# plus an nginx password gate, then a username/password sign-in (one shared password) for the demo roster.
 # Start:  docker compose -f infra/docker-compose.yml -f infra/docker-compose.demo.yml up -d --build
 # URL:    docker logs pas-quick-tunnel 2>&1 | grep trycloudflare.com
 # Gate:   infra/demo-auth/ (git-ignored) holds auth.conf and .htpasswd; create them first (see README).
+# Sign-in: infra/.env (git-ignored) must set DEMO_LOGIN_PASSWORD (the shared password), plus
+# AUTH_JWT_SIGNING_KEY and INTERNAL_GATEWAY_SECRET (32+ random characters each). Usernames are the e-mail local part, e.g. rakesh.
 services:
+  api-gateway:
+    environment:
+      AuthMode: JwtToken
+      Auth__SharedPassword: ${DEMO_LOGIN_PASSWORD:?Set DEMO_LOGIN_PASSWORD in infra/.env}
+      Auth__JwtSigningKey: ${AUTH_JWT_SIGNING_KEY:?Set AUTH_JWT_SIGNING_KEY in infra/.env}
+      Auth__LoginEmailDomain: andortech.com
+      ReverseProxy__Routes__org-users-route__AuthorizationPolicy: AuthenticatedUser
+
   frontend:
+    build:
+      args:
+        PAS_IDENTITY_MODE: password
     volumes:
       - ./demo-auth:/etc/nginx/conf.d/auth:ro
 

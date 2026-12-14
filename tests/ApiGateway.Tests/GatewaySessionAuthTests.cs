@@ -58,15 +58,24 @@ public class GatewaySessionAuthTests
         return new JwtSessionTokenService(config, new TestHostEnvironment(environment));
     }
 
-    private static (WebApplicationFactory<Program> Factory, FakeSessionStore Store) CreateApp(string authMode = "HardcodedSwitcher")
+    private static (WebApplicationFactory<Program> Factory, FakeSessionStore Store) CreateApp(
+        string authMode = "HardcodedSwitcher",
+        string? sharedPassword = null)
     {
         var store = new FakeSessionStore();
         WebApplicationFactory<Program> factory = new ApiGatewayTestFactory(authMode: authMode).WithWebHostBuilder(builder =>
+        {
+            if (sharedPassword is not null)
+            {
+                builder.UseSetting("Auth:SharedPassword", sharedPassword);
+            }
+
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<ISessionStore>();
                 services.AddSingleton<ISessionStore>(store);
-            }));
+            });
+        });
         return (factory, store);
     }
 
@@ -181,6 +190,7 @@ public class GatewaySessionAuthTests
         var handler = new RoutingHandler(req => req.RequestUri!.AbsolutePath switch
         {
             "/internal/users/11111111-1111-1111-1111-111111111111" => Json(Employee),
+            "/internal/users/by-email" when req.RequestUri.Query == "?email=aarav%40andortech.com" => Json(Employee),
             "/internal/auth/sessions" => Json(ticket),
             "/internal/auth/sessions/refresh" => Json(ticket with { RefreshToken = "rotated" }),
             "/internal/auth/sessions/revoke" => Json(new { revokedSessionIds = new[] { ticket.SessionId } }),
@@ -191,6 +201,7 @@ public class GatewaySessionAuthTests
         AuthPolicyOptions policy = TokenService().Policy;
 
         (await store.GetActiveUserByIdAsync(UserId, CancellationToken.None))!.Email.Should().Be(Employee.Email);
+        (await store.GetActiveUserByEmailAsync("aarav@andortech.com", CancellationToken.None))!.Id.Should().Be(UserId);
         (await store.IssueSessionAsync(Employee, policy, CancellationToken.None))!.SessionId.Should().Be(ticket.SessionId);
         (await store.RotateSessionAsync("refresh-1", policy, CancellationToken.None))!.RefreshToken.Should().Be("rotated");
         (await store.RevokeSessionAsync(new GatewayRevokeRequest(ticket.SessionId, null, false, null, null, "test"), CancellationToken.None))
@@ -209,6 +220,7 @@ public class GatewaySessionAuthTests
         AuthPolicyOptions policy = TokenService().Policy;
 
         (await store.GetActiveUserByIdAsync(UserId, CancellationToken.None)).Should().BeNull();
+        (await store.GetActiveUserByEmailAsync("aarav@andortech.com", CancellationToken.None)).Should().BeNull();
         (await store.IssueSessionAsync(Employee, policy, CancellationToken.None)).Should().BeNull();
         (await store.RotateSessionAsync("x", policy, CancellationToken.None)).Should().BeNull();
         (await store.RevokeSessionAsync(new GatewayRevokeRequest(null, null, true, UserId, null, null), CancellationToken.None))
@@ -262,6 +274,69 @@ public class GatewaySessionAuthTests
         AuthSessionResponse? session = await ok.Content.ReadFromJsonAsync<AuthSessionResponse>();
         session!.User.Email.Should().Be(Employee.Email);
         session.AccessToken.Should().NotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
+    public async Task PasswordLoginSignsInTheNamedUserAndRejectsBadCredentials()
+    {
+        (WebApplicationFactory<Program> factory, FakeSessionStore store) = CreateApp("JwtToken", "Shared-Pass-1");
+        await using WebApplicationFactory<Program> host = factory;
+        HttpClient client = factory.CreateClient();
+        store.User = Employee;
+
+        HttpResponseMessage wrong = await client.PostAsJsonAsync("/api/auth/login", new { username = "aarav", password = "nope" });
+        wrong.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await wrong.Content.ReadAsStringAsync()).Should().Contain("Invalid username or password");
+
+        (await client.PostAsJsonAsync("/api/auth/login", new { username = "nobody", password = "Shared-Pass-1" })).StatusCode
+            .Should().Be(HttpStatusCode.Unauthorized);
+        (await client.PostAsJsonAsync("/api/auth/login", new { username = "  ", password = "Shared-Pass-1" })).StatusCode
+            .Should().Be(HttpStatusCode.Unauthorized);
+        (await client.PostAsJsonAsync("/api/auth/login", new { username = "aarav", password = "Shared-Pass-1" })).StatusCode
+            .Should().Be(HttpStatusCode.ServiceUnavailable);
+
+        store.IssuedTicket = Ticket();
+        HttpResponseMessage ok = await client.PostAsJsonAsync("/api/auth/login", new { username = " Aarav ", password = "Shared-Pass-1" });
+        ok.StatusCode.Should().Be(HttpStatusCode.OK);
+        store.LastEmailLookup.Should().Be("aarav@andortech.com");
+        ok.Headers.GetValues("Set-Cookie").Single().Should().Contain("pas_refresh_token=refresh-1");
+        AuthSessionResponse? session = await ok.Content.ReadFromJsonAsync<AuthSessionResponse>();
+        session!.User.Email.Should().Be(Employee.Email);
+    }
+
+    [Theory]
+    [InlineData("HardcodedSwitcher", "Shared-Pass-1")]
+    [InlineData("JwtToken", null)]
+    public async Task PasswordLoginIsHiddenUnlessJwtModeHasASharedPassword(string authMode, string? password)
+    {
+        (WebApplicationFactory<Program> factory, FakeSessionStore store) = CreateApp(authMode, password);
+        await using WebApplicationFactory<Program> host = factory;
+        store.User = Employee;
+        store.IssuedTicket = Ticket();
+
+        HttpResponseMessage resp = await factory.CreateClient()
+            .PostAsJsonAsync("/api/auth/login", new { username = "aarav", password = "Shared-Pass-1" });
+
+        resp.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Theory]
+    [InlineData("rakesh", "andortech.com", "rakesh@andortech.com")]
+    [InlineData(" Reshma@AndorTech.com ", "andortech.com", "reshma@andortech.com")]
+    [InlineData("niraj", "@Example.org", "niraj@example.org")]
+    [InlineData("", "andortech.com", null)]
+    [InlineData(null, "andortech.com", null)]
+    public void NormalizeLoginNameBuildsTheEmail(string? username, string domain, string? expected)
+    {
+        GatewayAuthEndpoints.NormalizeLoginName(username, domain).Should().Be(expected);
+    }
+
+    [Fact]
+    public void PasswordMatchesIsExact()
+    {
+        GatewayAuthEndpoints.PasswordMatches("Abc@1", "Abc@1").Should().BeTrue();
+        GatewayAuthEndpoints.PasswordMatches("abc@1", "Abc@1").Should().BeFalse();
+        GatewayAuthEndpoints.PasswordMatches(null, "Abc@1").Should().BeFalse();
     }
 
     [Fact]
@@ -477,7 +552,15 @@ public class GatewaySessionAuthTests
         public string? LastRotatedRefresh { get; private set; }
         public GatewayRevokeRequest? LastRevoke { get; private set; }
 
+        public string? LastEmailLookup { get; private set; }
+
         public Task<ResolvedIdentity?> GetActiveUserByIdAsync(Guid userId, CancellationToken ct) => Task.FromResult(User);
+
+        public Task<ResolvedIdentity?> GetActiveUserByEmailAsync(string email, CancellationToken ct)
+        {
+            LastEmailLookup = email;
+            return Task.FromResult(User is not null && string.Equals(User.Email, email, StringComparison.OrdinalIgnoreCase) ? User : null);
+        }
 
         public Task<GatewaySessionTicket?> IssueSessionAsync(ResolvedIdentity user, AuthPolicyOptions policy, CancellationToken ct)
         {

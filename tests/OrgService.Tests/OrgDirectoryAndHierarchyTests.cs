@@ -45,12 +45,12 @@ public class OrgDirectoryAndHierarchyTests(OrgApiFactory factory) : IClassFixtur
         (await client.SendAsync(Request(HttpMethod.Get, "/api/org/me", Guid.NewGuid()))).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         HttpResponseMessage meResponse = await client.SendAsync(Request(
-            HttpMethod.Get, "/api/org/me", OrgSeedData.EmpAaravId, AppRoles.Employee));
+            HttpMethod.Get, "/api/org/me", OrgSeedData.EmpRakeshId, AppRoles.Employee));
         meResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         EmployeeSummaryDto? me = await meResponse.Content.ReadFromJsonAsync<EmployeeSummaryDto>();
-        me!.FullName.Should().Be("Aarav Mehta");
-        me.L1ManagerName.Should().Be("Kavita Rao");
-        me.L2ManagerName.Should().Be("Niraj Singh");
+        me!.FullName.Should().Be("Rakesh Mandal");
+        me.L1ManagerName.Should().Be("Swopna Rani");
+        me.L2ManagerName.Should().Be("Shrikanth Rao");
 
         List<EmployeeSummaryDto>? switcher = await (await client.SendAsync(Request(HttpMethod.Get, "/api/org/users-switcher")))
             .Content.ReadFromJsonAsync<List<EmployeeSummaryDto>>();
@@ -70,10 +70,10 @@ public class OrgDirectoryAndHierarchyTests(OrgApiFactory factory) : IClassFixtur
     {
         HttpClient client = factory.CreateClient();
 
-        (await client.GetAsync($"/internal/users/{OrgSeedData.EmpAaravId}"))
+        (await client.GetAsync($"/internal/users/{OrgSeedData.EmpRakeshId}"))
             .StatusCode.Should().Be(HttpStatusCode.Unauthorized);
 
-        HttpRequestMessage wrongSecret = new(HttpMethod.Get, $"/internal/users/{OrgSeedData.EmpAaravId}");
+        HttpRequestMessage wrongSecret = new(HttpMethod.Get, $"/internal/users/{OrgSeedData.EmpRakeshId}");
         wrongSecret.Headers.Add(InternalHeaders.GatewaySecret, "wrong-secret");
         (await client.SendAsync(wrongSecret)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
 
@@ -85,17 +85,17 @@ public class OrgDirectoryAndHierarchyTests(OrgApiFactory factory) : IClassFixtur
             .StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         EmployeeSummaryDto? employee = await (await client.SendAsync(
-            Request(HttpMethod.Get, $"/internal/users/{OrgSeedData.EmpAaravId}")))
+            Request(HttpMethod.Get, $"/internal/users/{OrgSeedData.EmpRakeshId}")))
             .Content.ReadFromJsonAsync<EmployeeSummaryDto>();
         employee!.DepartmentName.Should().Be("Engineering");
 
         HttpResponseMessage identityResponse = await client.SendAsync(Request(
             HttpMethod.Get,
-            "/internal/users/by-email?email=aarav%40andortech.com"));
+            "/internal/users/by-email?email=rakesh%40andortech.com"));
         identityResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         JsonElement identity = await identityResponse.Content.ReadFromJsonAsync<JsonElement>();
-        identity.GetProperty("id").GetGuid().Should().Be(OrgSeedData.EmpAaravId);
-        identity.GetProperty("email").GetString().Should().Be("aarav@andortech.com");
+        identity.GetProperty("id").GetGuid().Should().Be(OrgSeedData.EmpRakeshId);
+        identity.GetProperty("email").GetString().Should().Be("rakesh@andortech.com");
         identity.GetProperty("role").GetString().Should().Be(AppRoles.Employee);
 
         (await client.SendAsync(Request(
@@ -115,23 +115,24 @@ public class OrgDirectoryAndHierarchyTests(OrgApiFactory factory) : IClassFixtur
 
         (await client.SendAsync(Request(HttpMethod.Get, "/api/org/team", null, AppRoles.Manager)))
             .StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        (await client.SendAsync(Request(HttpMethod.Get, "/api/org/team", OrgSeedData.EmpAaravId, AppRoles.Employee)))
+        (await client.SendAsync(Request(HttpMethod.Get, "/api/org/team", OrgSeedData.EmpRakeshId, AppRoles.Employee)))
             .StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
         List<EmployeeSummaryDto>? managerTeam = await (await client.SendAsync(Request(
-            HttpMethod.Get, $"/api/org/team?cycleId={OrgSeedData.ActiveCycleId}", OrgSeedData.MgrNirajId, AppRoles.Manager)))
+            HttpMethod.Get, $"/api/org/team?cycleId={OrgSeedData.ActiveCycleId}", OrgSeedData.MgrShrikanthId, AppRoles.Manager)))
             .Content.ReadFromJsonAsync<List<EmployeeSummaryDto>>();
         managerTeam!.Select(x => x.Id).Should().Contain(
-            [OrgSeedData.MgrKavitaId, OrgSeedData.EmpAaravId, OrgSeedData.EmpPriyaId]);
+            [OrgSeedData.MgrSwopnaId, OrgSeedData.EmpRakeshId]);
+        managerTeam.Should().NotContain(x => x.Id == OrgSeedData.EmpReshmaId);
 
         List<EmployeeSummaryDto>? adminTeam = await (await client.SendAsync(Request(
             HttpMethod.Get, "/api/org/team", OrgSeedData.AdminPrangyaId, AppRoles.Admin)))
             .Content.ReadFromJsonAsync<List<EmployeeSummaryDto>>();
         adminTeam.Should().NotContain(x => x.Id == OrgSeedData.AdminPrangyaId);
-        adminTeam.Should().Contain(x => x.Id == OrgSeedData.EmpAaravId);
+        adminTeam.Should().Contain(x => x.Id == OrgSeedData.EmpRakeshId);
 
         List<EmployeeSummaryDto>? employeeTree = await (await client.SendAsync(Request(
-            HttpMethod.Get, $"/internal/reporting/tree/{OrgSeedData.EmpAaravId}?cycleId={OrgSeedData.ActiveCycleId}")))
+            HttpMethod.Get, $"/internal/reporting/tree/{OrgSeedData.EmpRakeshId}?cycleId={OrgSeedData.ActiveCycleId}")))
             .Content.ReadFromJsonAsync<List<EmployeeSummaryDto>>();
         employeeTree.Should().BeEmpty();
 
@@ -139,7 +140,7 @@ public class OrgDirectoryAndHierarchyTests(OrgApiFactory factory) : IClassFixtur
             HttpMethod.Get, $"/internal/reporting/tree/{Guid.NewGuid()}?includeAllForAdmin=true")))
             .Content.ReadFromJsonAsync<List<EmployeeSummaryDto>>();
         allUsers.Should().Contain(x => x.Id == OrgSeedData.AdminPrangyaId);
-        allUsers.Should().Contain(x => x.Id == OrgSeedData.EmpAaravId);
+        allUsers.Should().Contain(x => x.Id == OrgSeedData.EmpRakeshId);
     }
 
     [Fact]
@@ -174,20 +175,20 @@ public class OrgDirectoryAndHierarchyTests(OrgApiFactory factory) : IClassFixtur
         HttpRequestMessage updateManager = Request(HttpMethod.Put, $"/api/org/admin/users/{managerId}",
             OrgSeedData.AdminPrangyaId, AppRoles.Admin);
         updateManager.Content = JsonContent.Create(new UpdateUserRequest(
-            "Temporary Manager", "Team Lead", OrgSeedData.DeptEngId, OrgSeedData.MgrKavitaId, AppRoles.Manager));
+            "Temporary Manager", "Team Lead", OrgSeedData.DeptEngId, OrgSeedData.MgrSwopnaId, AppRoles.Manager));
         (await client.SendAsync(updateManager)).StatusCode.Should().Be(HttpStatusCode.OK);
 
         EmployeeSummaryDto? updatedReport = await (await client.SendAsync(
             Request(HttpMethod.Get, $"/internal/users/{employeeId}")))
             .Content.ReadFromJsonAsync<EmployeeSummaryDto>();
         updatedReport!.L1ManagerId.Should().Be(managerId);
-        updatedReport.L2ManagerId.Should().Be(OrgSeedData.MgrKavitaId);
+        updatedReport.L2ManagerId.Should().Be(OrgSeedData.MgrSwopnaId);
 
         List<EmployeeSummaryDto>? skipLevelTree = await (await client.SendAsync(Request(
-            HttpMethod.Get, $"/internal/reporting/tree/{OrgSeedData.MgrNirajId}?cycleId={OrgSeedData.ActiveCycleId}")))
+            HttpMethod.Get, $"/internal/reporting/tree/{OrgSeedData.MgrShrikanthId}?cycleId={OrgSeedData.ActiveCycleId}")))
             .Content.ReadFromJsonAsync<List<EmployeeSummaryDto>>();
         skipLevelTree.Should().Contain(x =>
-            x.Id == employeeId && x.L1ManagerId == managerId && x.L2ManagerId == OrgSeedData.MgrKavitaId);
+            x.Id == employeeId && x.L1ManagerId == managerId && x.L2ManagerId == OrgSeedData.MgrSwopnaId);
     }
 
     [Fact]
@@ -195,16 +196,16 @@ public class OrgDirectoryAndHierarchyTests(OrgApiFactory factory) : IClassFixtur
     {
         HttpClient client = factory.CreateClient();
 
-        HttpRequestMessage selfReport = Request(HttpMethod.Put, $"/api/org/admin/users/{OrgSeedData.EmpAaravId}",
+        HttpRequestMessage selfReport = Request(HttpMethod.Put, $"/api/org/admin/users/{OrgSeedData.EmpRakeshId}",
             OrgSeedData.AdminPrangyaId, AppRoles.Admin);
         selfReport.Content = JsonContent.Create(new UpdateUserRequest(
-            "Aarav Mehta", "Engineer", OrgSeedData.DeptEngId, OrgSeedData.EmpAaravId, AppRoles.Employee));
+            "Aarav Mehta", "Engineer", OrgSeedData.DeptEngId, OrgSeedData.EmpRakeshId, AppRoles.Employee));
         (await client.SendAsync(selfReport)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
-        HttpRequestMessage circular = Request(HttpMethod.Put, $"/api/org/admin/users/{OrgSeedData.MgrNirajId}",
+        HttpRequestMessage circular = Request(HttpMethod.Put, $"/api/org/admin/users/{OrgSeedData.MgrShrikanthId}",
             OrgSeedData.AdminPrangyaId, AppRoles.Admin);
         circular.Content = JsonContent.Create(new UpdateUserRequest(
-            "Niraj Singh", "Senior Manager", OrgSeedData.DeptEngId, OrgSeedData.MgrKavitaId, AppRoles.Manager));
+            "Niraj Singh", "Senior Manager", OrgSeedData.DeptEngId, OrgSeedData.MgrSwopnaId, AppRoles.Manager));
         HttpResponseMessage circularResponse = await client.SendAsync(circular);
         circularResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await circularResponse.Content.ReadAsStringAsync()).Should().Contain("Circular manager reporting hierarchy");

@@ -2,12 +2,16 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 
 using Contracts.Security;
 
 namespace ApiGateway.Security;
 
 public sealed record DevLoginRequest(Guid UserId);
+
+public sealed record PasswordLoginRequest(string? Username, string? Password);
 
 public sealed record AuthUserSummary(Guid Id, string FullName, string Email, string Role);
 
@@ -40,6 +44,7 @@ public sealed record GatewayRevokeRequest(
 public interface ISessionStore
 {
     Task<ResolvedIdentity?> GetActiveUserByIdAsync(Guid userId, CancellationToken ct);
+    Task<ResolvedIdentity?> GetActiveUserByEmailAsync(string email, CancellationToken ct);
     Task<GatewaySessionTicket?> IssueSessionAsync(ResolvedIdentity user, AuthPolicyOptions policy, CancellationToken ct);
     Task<GatewaySessionTicket?> RotateSessionAsync(string refreshToken, AuthPolicyOptions policy, CancellationToken ct);
     Task<List<Guid>> RevokeSessionAsync(GatewayRevokeRequest request, CancellationToken ct);
@@ -59,6 +64,21 @@ public sealed class OrgHttpSessionStore(IHttpClientFactory httpClientFactory, IC
     {
         HttpClient client = httpClientFactory.CreateClient("OrgInternal");
         using HttpRequestMessage req = CreateInternalRequest(HttpMethod.Get, $"/internal/users/{userId}");
+        using HttpResponseMessage resp = await client.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode)
+        {
+            return null;
+        }
+
+        return await resp.Content.ReadFromJsonAsync<ResolvedIdentity>(cancellationToken: ct);
+    }
+
+    public async Task<ResolvedIdentity?> GetActiveUserByEmailAsync(string email, CancellationToken ct)
+    {
+        HttpClient client = httpClientFactory.CreateClient("OrgInternal");
+        using HttpRequestMessage req = CreateInternalRequest(
+            HttpMethod.Get,
+            $"/internal/users/by-email?email={Uri.EscapeDataString(email)}");
         using HttpResponseMessage resp = await client.SendAsync(req, ct);
         if (!resp.IsSuccessStatusCode)
         {
@@ -213,6 +233,41 @@ public static class GatewayAuthEndpoints
             return Results.Ok(BuildAuthResponse(ticket, tokenService));
         }).AllowAnonymous();
 
+        group.MapPost("/login", async (
+            HttpContext ctx,
+            PasswordLoginRequest request,
+            ISessionStore sessionStore,
+            JwtSessionTokenService tokenService,
+            IConfiguration configuration,
+            IHostEnvironment environment,
+            CancellationToken ct) =>
+        {
+            string? sharedPassword = configuration["Auth:SharedPassword"];
+            if (!string.Equals(authMode, "JwtToken", StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrEmpty(sharedPassword))
+            {
+                return Results.NotFound();
+            }
+
+            SetNoStore(ctx);
+            string? email = NormalizeLoginName(request.Username, configuration["Auth:LoginEmailDomain"] ?? "andortech.com");
+            bool passwordOk = PasswordMatches(request.Password, sharedPassword);
+            ResolvedIdentity? user = email is null ? null : await sessionStore.GetActiveUserByEmailAsync(email, ct);
+            if (!passwordOk || user is null)
+            {
+                return Results.Json(new { error = "Invalid username or password." }, statusCode: StatusCodes.Status401Unauthorized);
+            }
+
+            GatewaySessionTicket? ticket = await sessionStore.IssueSessionAsync(user, tokenService.Policy, ct);
+            if (ticket is null)
+            {
+                return Results.Problem("Failed to initialize auth session.", statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+
+            WriteRefreshCookie(ctx, ticket, tokenService.Policy, environment);
+            return Results.Ok(BuildAuthResponse(ticket, tokenService));
+        }).AllowAnonymous();
+
         group.MapPost("/session", async (
             HttpContext ctx,
             ISessionStore sessionStore,
@@ -325,6 +380,26 @@ public static class GatewayAuthEndpoints
             DeleteRefreshCookie(ctx, tokenService.Policy, environment);
             return Results.Ok(new { loggedOut = true, revokedSessions = revokedSids.Count });
         }).RequireAuthorization("AccessRequestUser");
+    }
+
+    /// <summary>Accepts a bare username (<c>rakesh</c>) or a full e-mail; returns the lower-case e-mail or null.</summary>
+    public static string? NormalizeLoginName(string? username, string domain)
+    {
+        string name = (username ?? string.Empty).Trim().ToLowerInvariant();
+        if (name.Length is 0 or > 254)
+        {
+            return null;
+        }
+
+        return name.Contains('@') ? name : $"{name}@{domain.Trim().TrimStart('@').ToLowerInvariant()}";
+    }
+
+    /// <summary>Constant-time comparison so response timing does not reveal the password.</summary>
+    public static bool PasswordMatches(string? supplied, string expected)
+    {
+        byte[] a = SHA256.HashData(Encoding.UTF8.GetBytes(supplied ?? string.Empty));
+        byte[] b = SHA256.HashData(Encoding.UTF8.GetBytes(expected));
+        return CryptographicOperations.FixedTimeEquals(a, b);
     }
 
     private static AuthSessionResponse BuildAuthResponse(GatewaySessionTicket ticket, JwtSessionTokenService tokenService)
