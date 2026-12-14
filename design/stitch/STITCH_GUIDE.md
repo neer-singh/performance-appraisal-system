@@ -55,4 +55,4 @@ This guide tracks the **10/10 audited, responsive 20-screen AndorTech-branded UI
 2. Select any verified Screen ID above → **Export → Copy to Figma** → **Paste (`Ctrl+V`)** onto your Figma canvas.
 3. Drop [andortech-logo.png](file:///C:/Users/pc/.copilot/repos/performance-appraisal-system/design/figma/assets/andortech-logo.png) (`1716x146`) onto brand containers if swapping raster assets manually.
 
-All desktop mockups show the AndorTech logo and a **Sign out** button in the header (2026-12-14). Desktop PNGs 00, 01, 05, 11 and 12 are exported from the current Stitch HTML; the others predate the logo change.
+All desktop mockups show the AndorTech logo and a **Sign out** button in the header (2026-12-14). All desktop and mobile PNGs are exported from the current Stitch HTML. Mockups use fictional names only.
