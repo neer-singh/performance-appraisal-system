@@ -76,10 +76,10 @@ public sealed class GoalAppService(
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status409Conflict, Error: "Goals can only be edited during an Active cycle.");
         }
 
-        if (request.Kras is null || request.Kras.Count < cycle.MinKras || request.Kras.Count > cycle.MaxKras)
+        if (request.Kras is null || request.Kras.Count == 0 || request.Kras.Count > cycle.MaxKras) // the minimum applies at submit, so drafts can be built up
         {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status400BadRequest,
-                Error: $"A goal plan must contain between {cycle.MinKras} and {cycle.MaxKras} KRAs.");
+                Error: $"A goal plan must contain between 1 and {cycle.MaxKras} KRAs.");
         }
 
         GoalPlan? plan = await db.GoalPlans
@@ -197,7 +197,7 @@ public sealed class GoalAppService(
         {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status400BadRequest,
                 Error: "Please save your KRA goals before submitting.",
-                Errors: ["At least 1 KRA totaling 100.00% weightage is required."]);
+                Errors: [$"At least {cycle.MinKras} KRA(s) totaling 100.00% weightage are required."]);
         }
 
         if (!GoalStateMachine.CanSubmit(plan.Status))

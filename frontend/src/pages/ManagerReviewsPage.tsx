@@ -330,6 +330,10 @@ function LiveManagerReviewsPage() {
     goalsQuery.data?.kras.length &&
     frameworksQuery.data;
   const reviewStatus = reviewQuery.data?.status;
+  const alreadySubmitted =
+    reviewStatus === AppraisalReviewStatus.Calibrated ||
+    reviewStatus === AppraisalReviewStatus.L2Submitted ||
+    (reviewStatus === AppraisalReviewStatus.L1Submitted && reviewLevel === ReviewLevel.L1);
   // Nothing to rate until the employee has submitted their own review.
   const notStartedByEmployee =
     reviewStatus === AppraisalReviewStatus.NotStarted || reviewStatus === AppraisalReviewStatus.SelfDraft;
@@ -424,7 +428,11 @@ function LiveManagerReviewsPage() {
                 </Flex>
                 <Flex direction="col">
                   <Flex className="pp-caption-strong">Review Stage</Flex>
-                  <Flex className="font-semibold">{reviewLevel} Manager</Flex>
+                  <Flex className="font-semibold">
+                    {reviewStatus === AppraisalReviewStatus.Calibrated
+                      ? 'Completed'
+                      : `${reviewLevel} Manager`}
+                  </Flex>
                   <Flex className="pp-muted-xs">{selectedEmployee.relationship}</Flex>
                 </Flex>
                 <Flex direction="col">
@@ -533,7 +541,7 @@ function LiveManagerReviewsPage() {
                   </AlertBanner>
                 )}
                 {ready && !allRated && <p className="pp-hint-xs">Rate every KRA and competency to submit.</p>}
-                {!cycleClosed && (
+                {!cycleClosed && !alreadySubmitted && (
                   <Flex justify="end">
                     <ConfirmButton
                       disabled={

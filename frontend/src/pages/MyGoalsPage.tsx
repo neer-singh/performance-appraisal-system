@@ -514,7 +514,7 @@ export function MyGoalsEditor({
           </Flex>
           <h3 className="pp-goals-empty-title">Start setting your cycle goals</h3>
           <p className="pp-goals-empty-text">
-            Break your role responsibilities into 3–5 Key Result Areas (KRAs) with measurable KPIs totaling
+            Break your role responsibilities into a few Key Result Areas (KRAs) with measurable KPIs totaling
             100%.
           </p>
           {canEdit && (

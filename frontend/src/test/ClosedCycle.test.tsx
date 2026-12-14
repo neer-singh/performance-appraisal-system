@@ -107,6 +107,11 @@ describe('closed cycle', () => {
     if (name === 'self review') {
       jest.spyOn(api, 'getMyGoals').mockResolvedValue({ ...goals, status: GoalStatus.Approved } as never);
     }
+    if (name === 'manager reviews') {
+      jest
+        .spyOn(api, 'getEmployeeAppraisalReview')
+        .mockResolvedValue(review(AppraisalReviewStatus.SelfSubmitted) as never);
+    }
     const open = show(CycleStatus.Active, <Page />);
     expect(await screen.findByRole('button', { name: action })).toBeInTheDocument();
     open.unmount();

@@ -248,7 +248,8 @@ public sealed class AuthSessionService(OrgDbContext db)
         return session is not null &&
                !session.RevokedAtUtc.HasValue &&
                now < session.IdleExpiresAtUtc &&
-               now < session.AbsoluteExpiresAtUtc;
+               now < session.AbsoluteExpiresAtUtc &&
+               !await db.Employees.AnyAsync(e => e.Id == session.UserId && !e.IsActive, ct);
     }
 
     public static string GenerateRefreshToken() =>

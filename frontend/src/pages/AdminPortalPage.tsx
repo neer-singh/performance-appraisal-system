@@ -233,7 +233,7 @@ function DesktopAdminUserRow({
           {user.employeeCode} &bull; {user.designation} &bull; {user.email}
         </Flex>
       </TableCell>
-      <TableCell className="pp-admin-cell-soft">{user.departmentName}</TableCell>
+      <TableCell className="pp-admin-cell-wide">{user.departmentName}</TableCell>
       <TableCell className="pp-admin-cell">
         <span className={`pp-role-pill ${ROLE_BADGE_CLASSES[user.role]}`}>{user.role}</span>
       </TableCell>
@@ -1074,7 +1074,7 @@ export function AdminPortalPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="pp-cell">User</TableHead>
-                  <TableHead className="pp-cell">Department</TableHead>
+                  <TableHead className="pp-cell-wide">Department</TableHead>
                   <TableHead className="pp-cell">Role</TableHead>
                   <TableHead className="pp-cell">Reports To (L1)</TableHead>
                   <TableHead className="pp-cell-wide">Skip-Level (L2)</TableHead>
@@ -1570,7 +1570,7 @@ export function AdminPortalPage() {
               />
               {addEmail?.includes('@') && (
                 <p className="pp-hint-xs">
-                  Signs in as <strong>{addEmail.split('@')[0].toLowerCase()}</strong>
+                  Signs in as <strong>{addEmail.toLowerCase().replace(/@andortech\.com$/, '')}</strong>
                 </p>
               )}
             </FormField>

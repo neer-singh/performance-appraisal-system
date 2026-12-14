@@ -724,6 +724,12 @@ app.MapPut("/api/org/admin/users/{id:guid}", async (
         return Results.NotFound();
     }
 
+    if (id == GetActorId(ctx) && emp.Role == AppRoles.Admin &&
+        (!request.IsActive || !string.Equals(request.Role, AppRoles.Admin, StringComparison.OrdinalIgnoreCase)))
+    {
+        return Results.BadRequest(new { error = "You cannot deactivate yourself or remove your own Admin role." });
+    }
+
     Department? dept = await db.Departments.FirstOrDefaultAsync(d => d.Id == request.DepartmentId, ct);
     if (dept is null)
     {

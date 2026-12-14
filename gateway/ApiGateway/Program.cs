@@ -35,6 +35,7 @@ builder.Services.AddSingleton(tokenService);
 builder.Services.AddSingleton<LoginThrottle>();
 builder.Services.AddSingleton(revocationCache);
 builder.Services.AddScoped<ISessionStore, OrgHttpSessionStore>();
+builder.Services.AddSingleton(new SessionLiveness(TimeProvider.System));
 
 const string smartScheme = "SmartAuth";
 const string gatewayJwtScheme = "GatewayJwt";
@@ -229,7 +230,7 @@ authBuilder.AddJwtBearer(gatewayJwtScheme, options =>
 
             return Task.CompletedTask;
         },
-        OnTokenValidated = context =>
+        OnTokenValidated = async context =>
         {
             string? jti = context.Principal?.FindFirstValue(JwtRegisteredClaimNames.Jti);
             Guid? sid = Guid.TryParse(context.Principal?.FindFirstValue("sid"), out Guid parsedSid)
@@ -238,7 +239,16 @@ authBuilder.AddJwtBearer(gatewayJwtScheme, options =>
             if (revocationCache.IsRevoked(jti, sid))
             {
                 context.Fail("Access token has been revoked.");
-                return Task.CompletedTask;
+                return;
+            }
+
+            IServiceProvider services = context.HttpContext.RequestServices;
+            if (sid is Guid sessionId && string.Equals(authMode, "JwtToken", StringComparison.OrdinalIgnoreCase) &&
+                !await services.GetRequiredService<SessionLiveness>().IsActiveAsync(
+                    sessionId, services.GetRequiredService<ISessionStore>(), context.HttpContext.RequestAborted))
+            {
+                context.Fail("Session is no longer active.");
+                return;
             }
 
             string? rawAuthTime = context.Principal?.FindFirstValue("auth_time");
@@ -250,8 +260,6 @@ authBuilder.AddJwtBearer(gatewayJwtScheme, options =>
                     context.Fail("Session exceeded maximum absolute lifetime.");
                 }
             }
-
-            return Task.CompletedTask;
         }
     };
 });
