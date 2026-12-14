@@ -1,0 +1,9 @@
+# Gitleaks config: default rules, plus one shared allowlist.
+# Placeholder values in committed example files (REPLACE_WITH_...) are documentation, not secrets.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documented placeholder values, e.g. REPLACE_WITH_ACCESS_APPLICATION_AUDIENCE"
+regexTarget = "secret"
+regexes = ['''^REPLACE_WITH_[A-Z0-9_]+$''']

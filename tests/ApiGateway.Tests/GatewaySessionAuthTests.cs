@@ -326,10 +326,7 @@ public class GatewaySessionAuthTests
     [InlineData("niraj", "@Example.org", "niraj@example.org")]
     [InlineData("", "andortech.com", null)]
     [InlineData(null, "andortech.com", null)]
-    public void NormalizeLoginNameBuildsTheEmail(string? username, string domain, string? expected)
-    {
-        GatewayAuthEndpoints.NormalizeLoginName(username, domain).Should().Be(expected);
-    }
+    public void NormalizeLoginNameBuildsTheEmail(string? username, string domain, string? expected) => GatewayAuthEndpoints.NormalizeLoginName(username, domain).Should().Be(expected);
 
     [Fact]
     public void PasswordMatchesIsExact()

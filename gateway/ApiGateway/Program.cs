@@ -100,7 +100,7 @@ else
     }
     else if (string.Equals(authMode, EntraIdSettings.Mode, StringComparison.OrdinalIgnoreCase))
     {
-        EntraIdSettings entra = EntraIdSettings.FromConfiguration(builder.Configuration);
+        var entra = EntraIdSettings.FromConfiguration(builder.Configuration);
         builder.Services.AddSingleton(entra);
         builder.Services.AddScoped<EntraIdJwtBearerEvents>();
         authBuilder = builder.Services.AddAuthentication(options =>

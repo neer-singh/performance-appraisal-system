@@ -155,7 +155,7 @@ public static class OrgSeedData
     private static async Task SyncRosterAsync(OrgDbContext db, CancellationToken ct)
     {
         List<Employee> roster = BuildRoster();
-        List<Guid> ids = roster.Select(r => r.Id).ToList();
+        var ids = roster.Select(r => r.Id).ToList();
         Dictionary<Guid, Employee> existing = await db.Employees.Where(e => ids.Contains(e.Id)).ToDictionaryAsync(e => e.Id, ct);
         Dictionary<Guid, string> deptNames = await db.Departments.ToDictionaryAsync(d => d.Id, d => d.Name, ct);
 

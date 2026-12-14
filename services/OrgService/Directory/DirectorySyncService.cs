@@ -214,7 +214,7 @@ public sealed class DirectorySyncService(
             }
         }
 
-        Dictionary<Guid, Guid?> l1ById = l1ByObjectId.ToDictionary(kv => idByObjectId[kv.Key], kv => kv.Value);
+        var l1ById = l1ByObjectId.ToDictionary(kv => idByObjectId[kv.Key], kv => kv.Value);
         var usedCodes = employees.Select(e => e.EmployeeCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         // 4. Desired state per person.
@@ -369,7 +369,7 @@ public sealed class DirectorySyncService(
                     return found.Id;
                 }
 
-                string letters = new string(name.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+                string letters = new string([.. name.Where(char.IsLetterOrDigit)]).ToUpperInvariant();
                 string code = UniqueCode(letters.Length == 0 ? "DEPT" : letters[..Math.Min(letters.Length, 24)], usedDepartmentCodes);
                 usedDepartmentCodes.Add(code);
                 var department = new Department { Id = Guid.NewGuid(), Name = name, Code = code, CreatedAtUtc = now };

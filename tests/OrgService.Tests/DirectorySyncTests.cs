@@ -439,7 +439,7 @@ public class DirectorySyncEndpointTests(OrgApiFactory factory) : IClassFixture<O
         }
 
         const string objectId = "33333333-3333-3333-3333-333333333333";
-        HttpRequestMessage Lookup(string url)
+        static HttpRequestMessage Lookup(string url)
         {
             var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.Add(InternalHeaders.GatewaySecret, "test-secret");

@@ -787,7 +787,7 @@ app.MapGet("/api/org/admin/directory-sync", async (
         settings.Enabled,
         settings.IsConfigured,
         settings.ScheduleEnabled,
-        AllowedEmailDomains = settings.AllowedEmailDomains,
+        settings.AllowedEmailDomains,
         SyncedEmployees = synced,
         Runs = runs
     });

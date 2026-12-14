@@ -42,7 +42,7 @@ public class EntraIdAuthenticationTests
         settings.Audiences.Should().Equal($"api://{ClientId}", ClientId);
         settings.Issuers.Should().Contain($"https://sts.windows.net/{TenantId}/");
 
-        EntraIdSettings custom = EntraIdSettings.FromConfiguration(Config(new()
+        var custom = EntraIdSettings.FromConfiguration(Config(new()
         {
             ["EntraId:TenantId"] = TenantId,
             ["EntraId:ClientId"] = ClientId,
