@@ -1,0 +1,5 @@
+@layer utilities {
+  .pp-analytics-grid {
+    @apply grid gap-3 sm:grid-cols-2;
+  }
+}

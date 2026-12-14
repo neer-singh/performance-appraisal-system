@@ -1,0 +1,13 @@
+@layer utilities {
+  .pp-feedback-item {
+    @apply rounded-xl border border-border p-3;
+  }
+
+  .pp-feedback-card {
+    @apply rounded-xl border border-border p-3 text-sm;
+  }
+
+  .pp-feedback-quote {
+    @apply rounded-xl border border-border bg-muted p-3 text-sm;
+  }
+}

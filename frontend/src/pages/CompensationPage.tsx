@@ -1,3 +1,6 @@
+import { formatStatus, formatPercent } from '@/lib/utils';
+import { ConfirmButton } from '@/components/ui/ConfirmButton';
+import { RowDetails } from '@/components/ui/RowDetails';
 import { useCycleClosed } from '@/context/useCycleClosed';
 import { PageShell } from '@/components/ui/Shell';
 import { Checkbox, Input, Label } from '@/components/ui/Form';
@@ -124,11 +127,11 @@ function LiveCompensationEmployeeRow({
   };
 
   return (
-    <Flex className="gap-3 p-4" direction="col">
+    <Flex className="pp-comp-row" direction="col">
       <Flex direction="row" align="start" justify="between" wrap="wrap" gap="3">
         <Flex direction="col">
-          <Flex className="font-semibold text-zinc-900">{person.fullName}</Flex>
-          <Flex className="text-xs text-zinc-500">
+          <Flex className="pp-strong">{person.fullName}</Flex>
+          <Flex className="pp-muted-xs">
             {person.designation} · {person.departmentName}
           </Flex>
         </Flex>
@@ -142,96 +145,109 @@ function LiveCompensationEmployeeRow({
                   : BadgeTone.Slate
             }
           >
-            {recommendation?.status ?? (isCompensationLoading ? 'Loading' : 'No Recommendation')}
+            {recommendation
+              ? formatStatus(recommendation.status)
+              : isCompensationLoading
+                ? 'Loading'
+                : 'No recommendation'}
           </Badge>
-          <Badge tone={BadgeTone.Slate}>Review: {review?.status ?? 'Unavailable'}</Badge>
+          <Badge tone={BadgeTone.Slate}>Review: {review ? formatStatus(review.status) : 'Unavailable'}</Badge>
         </Flex>
       </Flex>
 
-      {recommendation ? (
-        <Grid className="grid gap-3 rounded-lg bg-zinc-50 p-3 text-sm md:grid-cols-[1fr_1fr_2fr_auto] md:items-center">
-          <span>
-            Increment: <strong>{recommendation.incrementPercent.toFixed(2)}%</strong>
-          </span>
-          <span>
-            Promotion: <strong>{recommendation.promotionRecommended ? 'Recommended' : 'No'}</strong>
-          </span>
-          <span className="text-xs text-zinc-600">{recommendation.reason}</span>
-          {!cycleClosed && (canManagerApprove || canAdminApprove) && (
-            <Flex direction="row" align="center" wrap="wrap" gap="2">
+      <RowDetails name={person.fullName}>
+        {recommendation ? (
+          <Grid className="pp-comp-decision">
+            <span>
+              Increment: <strong>{formatPercent(recommendation.incrementPercent)}</strong>
+            </span>
+            <span>
+              Promotion: <strong>{recommendation.promotionRecommended ? 'Recommended' : 'No'}</strong>
+            </span>
+            <span className="pp-note">{recommendation.reason}</span>
+            {!cycleClosed && (canManagerApprove || canAdminApprove) && (
+              <Flex direction="row" align="center" wrap="wrap" gap="2">
+                <Input
+                  aria-label={`Approval reason for ${person.fullName}`}
+                  value={decisionReason}
+                  onChange={handleDecisionReasonInput}
+                  placeholder="Reason (required to approve or reject)"
+                  className="min-w-36"
+                  size="sm"
+                />
+                <ConfirmButton
+                  size="sm"
+                  disabled={!decisionReason.trim() || isDecisionPending}
+                  question="Approve this recommendation?"
+                  detail="Your decision is recorded and cannot be undone."
+                  onConfirm={handleApproveCompDecision}
+                >
+                  Approve
+                </ConfirmButton>
+                <ConfirmButton
+                  size="sm"
+                  variant="secondary"
+                  disabled={!decisionReason.trim() || isDecisionPending}
+                  question="Reject this recommendation?"
+                  detail="Your decision is recorded and cannot be undone."
+                  onConfirm={handleRejectCompDecision}
+                >
+                  Reject
+                </ConfirmButton>
+              </Flex>
+            )}
+          </Grid>
+        ) : !cycleClosed && isL1 && !isCompensationLoading ? (
+          <Grid className="pp-comp-form">
+            <Label className="pp-stack">
+              Increment % (max 11)
               <Input
-                aria-label={`Approval reason for ${person.fullName}`}
-                value={decisionReason}
-                onChange={handleDecisionReasonInput}
-                placeholder="Reason (required to approve or reject)"
-                className="min-w-36"
-                size="sm"
+                type="number"
+                min="0"
+                max="11"
+                step="0.01"
+                value={form.increment}
+                onChange={handleIncrementInputChange}
               />
-              <Button
-                size="sm"
-                disabled={!decisionReason.trim() || isDecisionPending}
-                onClick={handleApproveCompDecision}
-              >
-                Approve
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={!decisionReason.trim() || isDecisionPending}
-                onClick={handleRejectCompDecision}
-              >
-                Reject
-              </Button>
-            </Flex>
-          )}
-        </Grid>
-      ) : !cycleClosed && isL1 && !isCompensationLoading ? (
-        <Grid className="grid gap-2 rounded-lg border border-zinc-200 p-3 md:grid-cols-[0.7fr_auto_2fr_auto] md:items-center">
-          <Label className="flex flex-col gap-1.5">
-            Increment % (max 11)
+            </Label>
+            <Label className="pp-inline-row">
+              <Checkbox checked={form.promotion} onChange={handlePromotionCheckboxChange} />
+              Promotion
+            </Label>
             <Input
-              type="number"
-              min="0"
-              max="11"
-              step="0.01"
-              value={form.increment}
-              onChange={handleIncrementInputChange}
+              aria-label={`Recommendation reason for ${person.fullName}`}
+              value={form.reason}
+              onChange={handleRecommendationReasonChange}
+              placeholder="Recommendation rationale *"
+              size="sm"
             />
-          </Label>
-          <Label className="flex items-center gap-2">
-            <Checkbox checked={form.promotion} onChange={handlePromotionCheckboxChange} />
-            Promotion
-          </Label>
-          <Input
-            aria-label={`Recommendation reason for ${person.fullName}`}
-            value={form.reason}
-            onChange={handleRecommendationReasonChange}
-            placeholder="Recommendation rationale *"
-            size="sm"
-          />
-          <Button
-            size="sm"
-            disabled={
-              review?.status !== AppraisalReviewStatus.Calibrated || !form.reason.trim() || isRecommendPending
-            }
-            onClick={handleSubmitCompRecommendation}
-          >
-            Recommend
-          </Button>
-          {review?.status !== AppraisalReviewStatus.Calibrated && (
-            <span className="text-xs text-amber-700">Requires a calibrated review.</span>
-          )}
-          {review?.status === AppraisalReviewStatus.Calibrated && !form.reason.trim() && (
-            <span className="text-xs text-muted-foreground">Add a rationale to recommend.</span>
-          )}
-        </Grid>
-      ) : null}
+            <Button
+              size="sm"
+              disabled={
+                review?.status !== AppraisalReviewStatus.Calibrated ||
+                !form.reason.trim() ||
+                isRecommendPending
+              }
+              onClick={handleSubmitCompRecommendation}
+            >
+              Recommend
+            </Button>
+            {review?.status !== AppraisalReviewStatus.Calibrated && (
+              <span className="pp-comp-warning">Requires a calibrated review.</span>
+            )}
+            {review?.status === AppraisalReviewStatus.Calibrated && !form.reason.trim() && (
+              <span className="pp-hint-xs">Add a rationale to recommend.</span>
+            )}
+          </Grid>
+        ) : null}
+      </RowDetails>
     </Flex>
   );
 }
 
 function LiveCompensationPage() {
   const { currentUser, activeCycle, selectedUserId } = useAuth();
+  const [nameFilter, setNameFilter] = useState('');
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
   const canAccessCompensation = isManagerOrAdmin(currentUser?.role);
@@ -318,6 +334,9 @@ function LiveCompensationPage() {
     decisionMutation.mutate(input);
   };
 
+  const handleNameFilterChange = (event: React.ChangeEvent<HTMLInputElement>) =>
+    setNameFilter(event.target.value);
+
   const reviewById = new Map(people.map((person, index) => [person.employeeId, reviewQueries[index]?.data]));
   const recommendationById = new Map<string, CompensationRecommendationDto>();
   for (const item of compensationQuery.data ?? []) {
@@ -335,6 +354,14 @@ function LiveCompensationPage() {
       ).toFixed(1)
     : '0.0';
   const promoCount = allRecommendations.filter((item) => item.promotionRecommended).length;
+  const matching = rows.filter((row) =>
+    row.person.fullName.toLowerCase().includes(nameFilter.trim().toLowerCase()),
+  );
+  // Only people who can be acted on get a full row; the rest are listed by name.
+  const eligible = matching.filter(
+    (row) => row.recommendation || row.review?.status === AppraisalReviewStatus.Calibrated,
+  );
+  const waiting = matching.filter((row) => !eligible.includes(row));
 
   if (!cycleId) {
     return <AlertBanner tone="warning">No active appraisal cycle is available.</AlertBanner>;
@@ -351,32 +378,27 @@ function LiveCompensationPage() {
     <PageShell data-testid="compensation-page">
       <PageHeader
         title="Compensation & Promos"
-        subtitle="Persisted, role-gated approvals; compensation is stored as percentages only."
+        subtitle="Recommend and approve increments and promotions. Amounts are percentages only."
         actions={
           <Badge tone={BadgeTone.Emerald}>
-            <Shield className="h-3 w-3" />
+            <Shield className="pp-icon-xs" />
             <span>% Only · Zero Raw CTC</span>
           </Badge>
         }
       />
-      <Grid cols="1-sm-2" gap="4" className="lg:grid-cols-4">
+      <Grid cols="1-sm-2" gap="4" className="pp-comp-stats">
         <BentoStatCard label="Increment Cap" value="11.0%" subtext="Maximum allowed recommendation" />
         <BentoStatCard
           label="Recommended Avg"
           value={`${avgIncrement}%`}
-          subtext={`${allRecommendations.length} persisted recommendations`}
+          subtext={`${allRecommendations.length} recommendations`}
           accent="emerald"
         />
         <BentoStatCard
           label="Promotions"
           value={String(promoCount)}
-          subtext="Persisted promotion recommendations"
+          subtext="Promotions recommended"
           accent="cobalt"
-        />
-        <BentoStatCard
-          label="Remaining Headroom"
-          value={`+${Math.max(0, 11 - Number(avgIncrement)).toFixed(1)}%`}
-          subtext="Based on current average"
         />
       </Grid>
 
@@ -391,6 +413,14 @@ function LiveCompensationPage() {
         </AlertBanner>
       )}
 
+      <Input
+        aria-label="Search people"
+        placeholder="Search by name"
+        value={nameFilter}
+        onChange={handleNameFilterChange}
+        className="max-w-sm"
+      />
+
       <Card>
         <CardHeader>
           <CardTitle>Merit &amp; Promotion Recommendations</CardTitle>
@@ -399,8 +429,8 @@ function LiveCompensationPage() {
             Admin reviewers.
           </CardDescription>
         </CardHeader>
-        <Flex direction="col" className="divide-y divide-zinc-100">
-          {rows.map(({ person, review, recommendation }) => (
+        <Flex direction="col" className="pp-comp-list">
+          {eligible.map(({ person, review, recommendation }) => (
             <LiveCompensationEmployeeRow
               key={person.employeeId}
               person={person}
@@ -432,9 +462,13 @@ function LiveCompensationPage() {
               onDecide={handleDecideCompensation}
             />
           ))}
-          {!rows.length && (
-            <Flex className="p-5 text-sm text-zinc-500">No employees in your review scope.</Flex>
+          {waiting.length > 0 && (
+            <p className="pp-empty-row">
+              Waiting for a calibrated review ({waiting.length}):{' '}
+              {waiting.map((row) => row.person.fullName).join(', ')}
+            </p>
           )}
+          {!rows.length && <Flex className="pp-empty-row">No employees in your review scope.</Flex>}
         </Flex>
       </Card>
     </PageShell>

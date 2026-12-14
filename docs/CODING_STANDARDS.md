@@ -190,7 +190,7 @@ These standards apply to the PeoplePulse repository. Existing Architecture Decis
   `warning`, `amber`, `danger`, `danger-ghost`, `link`, `ghost`, `inverse`, `cobalt`) and size (`sm`, `default`, `lg`,
   `icon`). `className` on components is for layout only (margins, width, grid placement).
 - White bordered surfaces are `Card` (accepts `Flex` layout props) or `Section`, never hand-built `rounded border bg-white`.
-- Repeated text styles use the `@apply` utilities in `src/index.css`: `text-eyebrow`, `text-caption`, `text-metric`.
+- **No utility lists in JSX.** Two or more Tailwind utilities on one element get a `pp-` class in `frontend/src/styles/<page>.css` built with `@apply`; JSX carries only the class name (a single utility may stay inline). Control base looks (button, badge, input, select, tabs, table) sit in `@layer components` so a call site can override them; everything else sits in `@layer utilities` so it beats the `Flex`/`Grid` defaults.
   Add a new utility there (or a component) instead of repeating a long class string in more than two places.
 - Field and form errors render with `FieldError`; do not hand-style error paragraphs.
 - Overlays use `Modal` or `Sheet`/`Drawer` (Radix Dialog) and segmented controls use `SegmentedTabs` (Radix Tabs);

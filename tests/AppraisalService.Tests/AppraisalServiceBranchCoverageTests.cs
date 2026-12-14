@@ -110,7 +110,7 @@ public class AppraisalServiceBranchCoverageTests
         mgrTeam.Data!.Should().Contain(r => r.Relationship == "Direct (L1)");
         mgrTeam.Data!.Should().Contain(r => r.Relationship == "Skip-Level (L2+)" && r.Status == "NotStarted");
         ServiceResult<List<TeamGoalRowDto>> adminTeam = await svc.GetTeamGoalsAsync(ActiveCycle, AdminId, [AppRoles.Admin], default);
-        adminTeam.Data!.Should().OnlyContain(r => r.Relationship == "Org");
+        adminTeam.Data!.Should().OnlyContain(r => r.Relationship == "Other team");
 
         // GoalStateMachine direct edge checks
         IReadOnlyList<string> gsmErrs = GoalStateMachine.ValidateForSubmit(

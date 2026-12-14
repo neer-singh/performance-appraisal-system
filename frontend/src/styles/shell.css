@@ -1,0 +1,257 @@
+@layer utilities {
+  .pp-login-loading {
+    @apply min-h-screen items-center justify-center bg-background text-sm text-muted-foreground;
+  }
+
+  .pp-login-screen {
+    @apply min-h-screen bg-background;
+  }
+
+  .pp-login-aside {
+    @apply hidden w-[46%] bg-sidebar-deep p-12 text-white lg:flex;
+  }
+
+  .pp-login-aside-eyebrow {
+    @apply font-mono text-[11px] font-semibold tracking-[0.2em] text-zinc-400 uppercase;
+  }
+
+  .pp-login-aside-title {
+    @apply font-display text-3xl font-semibold leading-tight tracking-tight;
+  }
+
+  .pp-login-aside-text {
+    @apply max-w-sm text-sm leading-relaxed text-zinc-400;
+  }
+
+  .pp-login-main {
+    @apply flex-1 p-6;
+  }
+
+  .pp-login-form {
+    @apply w-full max-w-sm;
+  }
+
+  .pp-login-logo {
+    @apply h-7 w-auto self-start;
+  }
+
+  .pp-login-eyebrow {
+    @apply font-mono text-[11px] font-semibold tracking-[0.2em] text-muted-foreground uppercase;
+  }
+
+  .pp-login-title {
+    @apply font-display text-2xl font-semibold tracking-tight text-foreground;
+  }
+
+  .pp-access-shell {
+    @apply mx-auto max-w-2xl;
+  }
+
+  .pp-access-icon {
+    @apply h-10 w-10 rounded-xl bg-amber-50 text-amber-600;
+  }
+
+  .pp-access-alert {
+    @apply rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-950;
+  }
+
+  .pp-access-alert-icon {
+    @apply h-4 w-4 text-amber-600;
+  }
+
+  .pp-access-alert-text {
+    @apply text-xs text-amber-900;
+  }
+
+  .pp-divider-top {
+    @apply border-t border-zinc-200 pt-4;
+  }
+
+  .pp-access-note {
+    @apply rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs text-zinc-700;
+  }
+
+  .pp-nav-item-active {
+    @apply bg-sidebar-hover text-white hover:bg-sidebar-hover hover:text-white;
+  }
+
+  .pp-nav-item-idle {
+    @apply text-zinc-300 hover:bg-sidebar-hover/60 hover:text-white;
+  }
+
+  .pp-nav-marker {
+    @apply absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-primary;
+  }
+
+  .pp-icon-md {
+    @apply h-4 w-4 shrink-0;
+  }
+
+  .pp-nav-heading {
+    @apply px-3 text-[11px] font-semibold tracking-[0.12em] text-zinc-400 uppercase;
+  }
+
+  .pp-sidebar-footer {
+    @apply border-t border-zinc-800 px-4 py-4;
+  }
+
+  .pp-sidebar-user {
+    @apply flex items-start gap-2.5;
+  }
+
+  .pp-avatar {
+    @apply flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary font-mono text-xs font-bold text-white;
+  }
+
+  .pp-sidebar-user-name {
+    @apply text-xs font-semibold text-white whitespace-normal leading-snug;
+  }
+
+  .pp-sidebar-user-role {
+    @apply text-[11px] text-zinc-400 whitespace-normal leading-snug;
+  }
+
+  .pp-app-root {
+    @apply flex min-h-screen items-stretch overflow-x-hidden bg-muted text-foreground;
+  }
+
+  .pp-sidebar {
+    @apply hidden w-64 shrink-0 flex-col justify-between self-stretch bg-sidebar text-white lg:flex;
+  }
+
+  .pp-sidebar-brand {
+    @apply p-4 pb-2;
+  }
+
+  .pp-sidebar-nav {
+    @apply space-y-6 px-3 py-4;
+  }
+
+  .pp-drawer-head {
+    @apply justify-between lg:hidden;
+  }
+
+  .pp-drawer-brand {
+    @apply border-b border-sidebar-hover p-4;
+  }
+
+  .pp-app-column {
+    @apply flex min-w-0 flex-1 flex-col;
+  }
+
+  .pp-mobile-bar {
+    @apply h-14 bg-sidebar px-3 text-white lg:hidden;
+  }
+
+  .pp-mobile-role {
+    @apply shrink-0 whitespace-nowrap rounded-full border border-zinc-700 bg-zinc-800 px-2.5 py-1 font-mono text-[11px] font-semibold text-white;
+  }
+
+  .pp-app-header {
+    @apply sticky top-0 z-30 flex min-h-14 flex-nowrap lg:min-h-16 lg:flex-wrap items-center justify-between gap-2 border-b border-border bg-white px-3 py-2 lg:gap-2.5 lg:py-2.5 sm:px-6;
+  }
+
+  .pp-header-start {
+    @apply min-w-0 flex-1 lg:flex-wrap;
+  }
+
+  .pp-header-title {
+    @apply hidden font-display text-sm font-semibold text-foreground lg:inline;
+  }
+
+  .pp-header-slash {
+    @apply hidden text-zinc-300 lg:inline;
+  }
+
+  .pp-cycle-picker {
+    @apply min-w-0 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800;
+  }
+
+  .pp-cycle-icon {
+    @apply h-3.5 w-3.5 shrink-0 text-emerald-600;
+  }
+
+  .pp-cycle-select {
+    @apply min-w-0 text-emerald-800 [&>span]:truncate;
+  }
+
+  .pp-chip-role {
+    @apply hidden items-center whitespace-nowrap rounded-full border border-red-200 bg-red-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-primary-strong lg:inline-flex;
+  }
+
+  .pp-chip-pending {
+    @apply items-center whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-amber-800 inline-flex;
+  }
+
+  .pp-header-user {
+    @apply hidden whitespace-nowrap text-xs font-medium text-muted-foreground sm:inline;
+  }
+
+  .pp-sm-inline {
+    @apply hidden sm:inline;
+  }
+
+  .pp-app-main {
+    @apply mx-auto w-full max-w-page flex-1 px-[var(--page-pad)] py-4 sm:py-6;
+  }
+
+  .pp-closed-banner {
+    @apply mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800;
+  }
+
+  .pp-app-error {
+    @apply rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-900;
+  }
+
+  .pp-notice-unread {
+    @apply border-red-200 bg-red-50/40 text-foreground;
+  }
+
+  .pp-notice-time {
+    @apply text-[11px] text-zinc-400;
+  }
+
+  .pp-notice-body {
+    @apply mt-1 text-xs leading-relaxed;
+  }
+
+  .pp-bell-icon {
+    @apply h-4 w-4 text-muted-foreground;
+  }
+
+  .pp-bell-count {
+    @apply inline-flex min-w-[18px] items-center justify-center rounded-full bg-primary px-1.5 py-0.5 font-mono text-[11px] font-bold text-white;
+  }
+
+  .pp-toast {
+    @apply fixed right-4 bottom-4 z-50 flex max-w-sm items-start gap-3 rounded-2xl border border-zinc-800 bg-sidebar p-4 text-white shadow-2xl;
+  }
+
+  .pp-toast-icon {
+    @apply mt-0.5 h-4 w-4 shrink-0 text-primary;
+  }
+
+  .pp-toast-body {
+    @apply mt-0.5 text-xs text-zinc-300;
+  }
+
+  .pp-live-icon {
+    @apply h-3.5 w-3.5 text-emerald-600;
+  }
+
+  .pp-notice-empty {
+    @apply rounded-xl border border-border bg-muted p-4 text-xs text-muted-foreground;
+  }
+
+  .pp-nav-item {
+    @apply relative flex min-h-[38px] w-full items-center justify-start gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium leading-normal transition-colors;
+  }
+
+  .pp-notice {
+    @apply h-auto w-full cursor-pointer flex-col items-stretch gap-0 whitespace-normal rounded-xl border p-3.5 text-left transition-colors;
+  }
+
+  .pp-live-dot {
+    @apply h-2 w-2 rounded-full;
+  }
+}

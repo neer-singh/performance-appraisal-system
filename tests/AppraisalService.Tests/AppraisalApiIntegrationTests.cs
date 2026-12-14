@@ -181,6 +181,19 @@ public class AppraisalApiIntegrationTests(AppraisalApiFactory factory) : IClassF
     }
 
     [Fact]
+    public async Task FeedbackSentOverviewAndOwnPayAreAvailableToAnySignedInRole()
+    {
+        HttpClient client = factory.CreateClient();
+        string cycle = $"/api/appraisals/cycles/{FakeOrgClient.CycleId}";
+
+        (await client.SendAsync(Authed(HttpMethod.Get, $"{cycle}/feedback/sent", FakeOrgClient.L1Id, AppRoles.Manager)))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        // A manager asking for their own pay is told there is nothing approved yet, not refused.
+        (await client.SendAsync(Authed(HttpMethod.Get, $"{cycle}/compensation/employee/{FakeOrgClient.L1Id}", FakeOrgClient.L1Id, AppRoles.Manager)))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task RejectsMissingGatewaySecret()
     {
         HttpClient client = factory.CreateClient();

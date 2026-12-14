@@ -26,21 +26,16 @@ function NotificationItemCard({
     <Button
       type="button"
       onClick={handleSelectNotificationItem}
-      className={`w-full cursor-pointer rounded-xl border p-3.5 text-left transition-colors ${
-        item.isRead
-          ? 'border-border bg-white text-muted-foreground'
-          : 'border-red-200 bg-red-50/40 text-foreground'
-      }`}
+      className={`pp-notice ${item.isRead ? 'pp-card-plain' : 'pp-notice-unread'}`}
       variant="ghost"
     >
       <Flex direction="row" align="start" justify="between" gap="2">
-        <span className="font-mono text-[10px] font-semibold text-primary uppercase">{item.eventType}</span>
-        <span className="text-[10px] text-zinc-400">
+        <span className="pp-bold-xs">{item.headline}</span>
+        <span className="pp-notice-time">
           {new Date(item.createdAtUtc).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
         </span>
       </Flex>
-      <Flex className="mt-1 text-xs font-bold">{item.headline}</Flex>
-      <p className="mt-1 text-xs leading-relaxed">{item.body}</p>
+      <p className="pp-notice-body">{item.body}</p>
     </Button>
   );
 }
@@ -167,32 +162,24 @@ export function NotificationCenter() {
         size="sm"
         className="relative"
       >
-        <Bell className="h-4 w-4 text-muted-foreground" />
+        <Bell className="pp-bell-icon" />
         <span
           title={
             effectiveConnected
               ? 'SignalR live notifications connected'
               : 'Connecting real-time notifications...'
           }
-          className={`h-2 w-2 rounded-full ${effectiveConnected ? 'bg-emerald-500' : 'bg-zinc-300'}`}
+          className={`pp-live-dot ${effectiveConnected ? 'bg-emerald-500' : 'bg-zinc-300'}`}
         />
-        {unreadCount > 0 && (
-          <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-primary px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
-            {unreadCount}
-          </span>
-        )}
+        {unreadCount > 0 && <span className="pp-bell-count">{unreadCount}</span>}
       </Button>
 
       {toast && (
-        <Flex
-          direction="row"
-          role="status"
-          className="fixed right-4 bottom-4 z-50 flex max-w-sm items-start gap-3 rounded-2xl border border-zinc-800 bg-sidebar p-4 text-white shadow-2xl"
-        >
-          <Bell className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-          <Flex direction="col" className="min-w-0 flex-1">
-            <Flex className="text-xs font-bold">{toast.headline}</Flex>
-            <p className="mt-0.5 text-xs text-zinc-300">{toast.body}</p>
+        <Flex direction="row" role="status" className="pp-toast">
+          <Bell className="pp-toast-icon" />
+          <Flex direction="col" className="pp-grow">
+            <Flex className="pp-bold-xs">{toast.headline}</Flex>
+            <p className="pp-toast-body">{toast.body}</p>
           </Flex>
           <Button
             type="button"
@@ -201,7 +188,7 @@ export function NotificationCenter() {
             size="icon"
             variant="inverse"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="pp-icon-sm" />
           </Button>
         </Flex>
       )}
@@ -209,8 +196,8 @@ export function NotificationCenter() {
       <Drawer
         open={open}
         onClose={handleCloseNotificationDrawer}
-        title={`Live Notifications (${unreadCount} unread)`}
-        subtitle={connected ? 'Real-time SignalR push active' : 'Inbox synced with NotificationService'}
+        title={`Notifications (${unreadCount} unread)`}
+        subtitle={connected ? 'New ones appear as they happen' : 'Showing your saved inbox'}
       >
         <Flex className="gap-3" direction="col">
           {unreadCount > 0 && (
@@ -222,15 +209,15 @@ export function NotificationCenter() {
                 variant="secondary"
                 size="sm"
               >
-                <CheckCheck className="h-3.5 w-3.5 text-emerald-600" />
+                <CheckCheck className="pp-live-icon" />
                 <span>Mark all read</span>
               </Button>
             </Flex>
           )}
 
           {items.length === 0 && (
-            <Flex className="rounded-xl border border-border bg-muted p-4 text-xs text-muted-foreground">
-              No notifications yet for this user. Workflow actions appear here instantaneously via SignalR.
+            <Flex className="pp-notice-empty">
+              No notifications yet for this user. Updates about your goals and reviews appear here.
             </Flex>
           )}
 

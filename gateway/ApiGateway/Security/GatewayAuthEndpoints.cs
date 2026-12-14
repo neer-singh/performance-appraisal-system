@@ -240,6 +240,7 @@ public static class GatewayAuthEndpoints
             JwtSessionTokenService tokenService,
             IConfiguration configuration,
             IHostEnvironment environment,
+            LoginThrottle throttle,
             CancellationToken ct) =>
         {
             string? sharedPassword = configuration["Auth:SharedPassword"];
@@ -251,13 +252,24 @@ public static class GatewayAuthEndpoints
 
             SetNoStore(ctx);
             string? email = NormalizeLoginName(request.Username, configuration["Auth:LoginEmailDomain"] ?? "andortech.com");
+            if (email is not null && throttle.IsPaused(email))
+            {
+                return Results.Json(new { error = "Too many wrong attempts. Try again in a few minutes." }, statusCode: StatusCodes.Status429TooManyRequests);
+            }
+
             bool passwordOk = PasswordMatches(request.Password, sharedPassword);
             ResolvedIdentity? user = email is null ? null : await sessionStore.GetActiveUserByEmailAsync(email, ct);
             if (!passwordOk || user is null)
             {
+                if (email is not null)
+                {
+                    throttle.Failed(email);
+                }
+
                 return Results.Json(new { error = "Invalid username or password." }, statusCode: StatusCodes.Status401Unauthorized);
             }
 
+            throttle.Succeeded(email!);
             GatewaySessionTicket? ticket = await sessionStore.IssueSessionAsync(user, tokenService.Policy, ct);
             if (ticket is null)
             {

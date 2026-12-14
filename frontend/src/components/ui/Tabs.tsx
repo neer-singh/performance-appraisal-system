@@ -27,22 +27,17 @@ export function SegmentedTabs<T extends string>({
 
   return (
     <TabsPrimitive.Root value={value} onValueChange={handleSegmentedTabChange} activationMode="automatic">
-      <TabsPrimitive.List
-        className={cn(
-          'inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-border bg-accent p-1',
-          className,
-        )}
-      >
+      <TabsPrimitive.List className={cn('pp-tabs', className)}>
         {options.map((opt) => (
-          <TabsPrimitive.Trigger
-            key={opt.id}
-            value={opt.id}
-            className="min-h-[34px] rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-muted-foreground transition-all hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-[0_2px_6px_rgba(15,23,42,0.08)]"
-          >
+          <TabsPrimitive.Trigger key={opt.id} value={opt.id} className="pp-tab">
             {opt.label}
           </TabsPrimitive.Trigger>
         ))}
       </TabsPrimitive.List>
+      {/* Panels are drawn by the caller; these give each tab's aria-controls a real target. */}
+      {options.map((opt) => (
+        <TabsPrimitive.Content key={opt.id} value={opt.id} className="sr-only" tabIndex={-1} />
+      ))}
     </TabsPrimitive.Root>
   );
 }

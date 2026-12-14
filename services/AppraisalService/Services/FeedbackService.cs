@@ -113,6 +113,18 @@ public class FeedbackService(AppraisalDbContext db, IOrgClient org, IPublishEndp
             x.Note, x.Score, x.Comment, x.SubmittedAtUtc)).ToList());
     }
 
+    /// <summary>Who the actor has asked about, and how many have answered.</summary>
+    public async Task<ServiceResult<List<FeedbackSentDto>>> SentAsync(Guid cycleId, Guid actorId, CancellationToken ct)
+    {
+        List<FeedbackRequest> rows = await db.FeedbackRequests
+            .Where(x => x.CycleId == cycleId && x.RequestedById == actorId)
+            .ToListAsync(ct);
+        Dictionary<Guid, string> names = await NamesAsync(rows.Select(x => x.EmployeeId), ct);
+        return Ok(rows.GroupBy(x => x.EmployeeId)
+            .Select(g => new FeedbackSentDto(g.Key, names[g.Key], g.Count(), g.Count(x => x.SubmittedAtUtc != null)))
+            .OrderBy(x => x.EmployeeName).ToList());
+    }
+
     public async Task<ServiceResult<List<FeedbackTaskDto>>> MyTasksAsync(Guid cycleId, Guid actorId, CancellationToken ct)
     {
         List<FeedbackRequest> rows = await db.FeedbackRequests

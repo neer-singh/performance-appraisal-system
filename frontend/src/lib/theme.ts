@@ -20,7 +20,7 @@ const FALLBACK: Record<ThemeToken, string> = {
   foreground: '9 9 11',
   'muted-foreground': '82 82 91',
   'subtle-foreground': '113 113 122',
-  primary: '233 41 45',
+  primary: '224 34 39',
   secondary: '67 56 202',
   accent: '236 238 242',
   border: '228 228 231',

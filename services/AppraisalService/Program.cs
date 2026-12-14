@@ -541,6 +541,18 @@ app.MapGet("/api/appraisals/cycles/{cycleId:guid}/feedback/employee/{empId:guid}
     return ToHttpResult(await service.ResultsAsync(cycleId, empId, actorId.Value, GetActorRoles(ctx), ct));
 });
 
+app.MapGet("/api/appraisals/cycles/{cycleId:guid}/feedback/sent", async (
+    Guid cycleId, HttpContext ctx, FeedbackService service, CancellationToken ct) =>
+{
+    Guid? actorId = GetActorId(ctx);
+    if (actorId is null)
+    {
+        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    return ToHttpResult(await service.SentAsync(cycleId, actorId.Value, ct));
+});
+
 app.MapGet("/api/appraisals/cycles/{cycleId:guid}/feedback/me/requests", async (
     Guid cycleId, HttpContext ctx, FeedbackService service, CancellationToken ct) =>
 {

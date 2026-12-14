@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/ui';
 import { useCycleClosed } from '@/context/useCycleClosed';
 import { Card } from '@/components/ui/Card';
 import { PageShell } from '@/components/ui/Shell';
@@ -13,7 +14,7 @@ import { z } from 'zod';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { isGoalUnlockable, ROLE_BADGE_CLASSES } from '@/lib/appraisalUtils';
-import { formatPercent, getErrorMessage } from '@/lib/utils';
+import { formatPercent, formatShortDate, getErrorMessage } from '@/lib/utils';
 import { AccessRequestStatus, CycleStatus, UserRole } from '@/types/enums';
 import { AlertBanner, Badge, FieldError, Flex, Grid, Modal, StatusPill } from '@/components/ui';
 import type {
@@ -26,6 +27,8 @@ import type {
 } from '@/types/api';
 import { BadgeTone } from '@/types/enums';
 import { Button } from '@/components/ui/Button';
+import { AnchorFields } from '@/components/ui/AnchorFields';
+import { hasAllAnchors } from '@/lib/anchors';
 import { PersonSearch } from '@/components/ui/PersonSearch';
 import { SegmentedTabs } from '@/components/ui/Tabs';
 
@@ -36,6 +39,9 @@ enum AdminSection {
   Governance = 'governance',
   Competencies = 'competencies',
 }
+
+/** yyyy-mm-dd, a number of days from today. */
+const isoDay = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 
 const DEFAULT_ANCHOR = '1: Needs guidance; 3: Consistently meets bar; 5: Sets org standard.';
 
@@ -55,7 +61,7 @@ const competencyFrameworkSchema = z.object({
       z.object({
         name: z.string().trim().min(1, 'Criterion name is required'),
         description: z.string(),
-        behavioralAnchors: z.string().trim().min(1, 'Behavioral anchors are required'),
+        behavioralAnchors: z.string().trim().refine(hasAllAnchors, 'Describe ratings 1, 3 and 5'),
       }),
     )
     .min(4, 'At least 4 criteria are required')
@@ -158,10 +164,10 @@ function AccessRequestActionButtons({
   return (
     <Flex direction="row" gap="2" className="justify-end">
       <Button type="button" onClick={handleApproveClick} variant="success" size="sm">
-        <Check className="h-3.5 w-3.5" /> Approve
+        <Check className="pp-icon-sm" /> Approve
       </Button>
       <Button type="button" onClick={handleDenyClick} variant="danger" size="sm">
-        <X className="h-3.5 w-3.5" /> Deny
+        <X className="pp-icon-sm" /> Deny
       </Button>
     </Flex>
   );
@@ -179,30 +185,26 @@ function MobileAdminUserCard({
   };
 
   return (
-    <Flex className="gap-2.5 p-4" direction="col">
+    <Flex className="pp-card-stack" direction="col">
       <Flex direction="row" align="start" justify="between" gap="2">
         <Flex direction="col">
-          <Flex className="font-medium text-zinc-900">{user.fullName}</Flex>
-          <Flex direction="row" className="text-xs text-zinc-500">
+          <Flex className="pp-name">{user.fullName}</Flex>
+          <Flex direction="row" className="pp-muted-xs">
             {user.employeeCode} &bull; {user.designation} &bull; {user.departmentName}
           </Flex>
-          <Flex className="text-[11px] text-zinc-400">{user.email}</Flex>
+          <Flex className="pp-meta">{user.email}</Flex>
         </Flex>
-        <span
-          className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${ROLE_BADGE_CLASSES[user.role]}`}
-        >
-          {user.role}
-        </span>
+        <span className={`pp-role-chip ${ROLE_BADGE_CLASSES[user.role]}`}>{user.role}</span>
       </Flex>
-      <Flex direction="row" align="center" justify="between" className="text-xs text-zinc-600">
+      <Flex direction="row" align="center" justify="between" className="pp-note">
         <Flex direction="row" align="center" gap="1">
-          <GitBranch className="h-3.5 w-3.5 text-zinc-400" />
+          <GitBranch className="pp-icon-muted" />
           <span>
             Reports to: <strong>{user.l1ManagerName ?? 'Top Level'}</strong>
           </span>
         </Flex>
         <Button type="button" onClick={handleEditMobileUser} variant="secondary" size="sm">
-          <Edit3 className="h-3.5 w-3.5" /> Edit
+          <Edit3 className="pp-icon-sm" /> Edit
         </Button>
       </Flex>
     </Flex>
@@ -222,41 +224,33 @@ function DesktopAdminUserRow({
 
   return (
     <TableRow className="hover:bg-zinc-50/60">
-      <TableCell className="px-5 py-3.5">
+      <TableCell className="pp-admin-cell">
         <Flex align="center" gap="2">
-          <span className="font-medium text-zinc-900">{user.fullName}</span>
-          {user.isActive === false && (
-            <span className="rounded bg-zinc-200 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-600">
-              Inactive
-            </span>
-          )}
+          <span className="pp-name">{user.fullName}</span>
+          {user.isActive === false && <span className="pp-admin-tag">Inactive</span>}
         </Flex>
-        <Flex direction="row" className="text-xs text-zinc-500">
+        <Flex direction="row" className="pp-muted-xs">
           {user.employeeCode} &bull; {user.designation} &bull; {user.email}
         </Flex>
       </TableCell>
-      <TableCell className="px-5 py-3.5 text-xs text-zinc-600">{user.departmentName}</TableCell>
-      <TableCell className="px-5 py-3.5">
-        <span
-          className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${ROLE_BADGE_CLASSES[user.role]}`}
-        >
-          {user.role}
-        </span>
+      <TableCell className="pp-admin-cell-soft">{user.departmentName}</TableCell>
+      <TableCell className="pp-admin-cell">
+        <span className={`pp-role-pill ${ROLE_BADGE_CLASSES[user.role]}`}>{user.role}</span>
       </TableCell>
-      <TableCell className="px-5 py-3.5 text-xs text-zinc-700">
+      <TableCell className="pp-admin-cell-text">
         {user.l1ManagerName ? (
-          <span className="inline-flex items-center gap-1 font-medium">
-            <GitBranch className="h-3.5 w-3.5 text-zinc-400" />
+          <span className="pp-admin-inline">
+            <GitBranch className="pp-icon-muted" />
             {user.l1ManagerName}
           </span>
         ) : (
-          <span className="text-zinc-400">Top Level</span>
+          <span className="text-zinc-500">Top Level</span>
         )}
       </TableCell>
-      <TableCell className="px-5 py-3.5 text-xs text-zinc-500">{user.l2ManagerName ?? '—'}</TableCell>
-      <TableCell className="px-5 py-3.5 text-right">
+      <TableCell className="pp-admin-cell-wide">{user.l2ManagerName ?? '—'}</TableCell>
+      <TableCell className="pp-admin-cell-end">
         <Button type="button" onClick={handleEditDirectoryUser} variant="secondary" size="sm">
-          <Edit3 className="h-3.5 w-3.5" /> Edit Role / Manager
+          <Edit3 className="pp-icon-sm" /> Edit Role / Manager
         </Button>
       </TableCell>
     </TableRow>
@@ -289,37 +283,28 @@ function AdminCycleRow({
   };
 
   return (
-    <Flex
-      direction="row"
-      align="center"
-      justify="between"
-      wrap="wrap"
-      gap="3"
-      className="rounded-lg border border-zinc-200 px-4 py-3"
-    >
+    <Flex direction="row" align="center" justify="between" wrap="wrap" gap="3" className="pp-admin-box">
       <Flex direction="col">
         <Flex direction="row" align="center" gap="2">
-          <span className="text-sm font-medium text-zinc-900">{cycle.name}</span>
+          <span className="pp-admin-box-title">{cycle.name}</span>
           <span
-            className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-              cycle.status === CycleStatus.Active
-                ? 'bg-emerald-50 text-emerald-700'
-                : 'bg-zinc-100 text-zinc-600'
+            className={`pp-state-pill ${
+              cycle.status === CycleStatus.Active ? 'pp-tone-emerald' : 'pp-tone-neutral'
             }`}
           >
             {cycle.status}
           </span>
         </Flex>
-        <Flex direction="row" className="mt-0.5 text-xs text-zinc-500">
-          {cycle.fiscalYear} &bull; Goal setting: {cycle.goalSettingStart} to {cycle.goalSettingEnd} &bull;
-          People included: {cycle.snapshotCount}
+        <Flex direction="row" className="pp-subline">
+          {cycle.fiscalYear} &bull; Goal setting: {formatShortDate(cycle.goalSettingStart)} to{' '}
+          {formatShortDate(cycle.goalSettingEnd)} &bull; People included: {cycle.snapshotCount}
         </Flex>
       </Flex>
 
       <Flex direction="row" gap="2" wrap="wrap">
         {cycle.status !== CycleStatus.Closed && (
           <Button type="button" onClick={handleEditCycle} variant="secondary" size="sm">
-            <Edit3 className="h-3.5 w-3.5" /> Edit
+            <Edit3 className="pp-icon-sm" /> Edit
           </Button>
         )}
         {cycle.status === CycleStatus.Active && (
@@ -344,7 +329,7 @@ function AdminCycleRow({
               variant="success-soft"
               size="sm"
             >
-              <PlayCircle className="h-3.5 w-3.5" /> Activate cycle
+              <PlayCircle className="pp-icon-sm" /> Activate cycle
             </Button>
           </>
         )}
@@ -370,12 +355,10 @@ function UnlockPlanButton({
     <Button
       type="button"
       onClick={handleSelectUnlockRow}
-      className={`inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 ${
-        compact ? 'py-1' : 'py-1.5'
-      } text-xs font-medium text-zinc-700 hover:bg-zinc-100`}
+      className={`pp-row-action ${compact ? 'py-1' : 'py-1.5'}`}
       variant="ghost"
     >
-      <LockOpen className="h-3.5 w-3.5" /> Reopen goals
+      <LockOpen className="pp-icon-sm" /> Reopen goals
     </Button>
   );
 }
@@ -394,7 +377,7 @@ function FrameworkActions({
   return (
     <Flex direction="row" gap="2">
       <Button type="button" onClick={handleEditFramework} variant="secondary" size="sm">
-        <Edit3 className="h-3.5 w-3.5" /> Edit
+        <Edit3 className="pp-icon-sm" /> Edit
       </Button>
       <Button type="button" onClick={handleDeleteFramework} variant="danger" size="sm">
         Delete
@@ -489,8 +472,8 @@ export function AdminPortalPage() {
     defaultValues: {
       name: '',
       fiscalYear: 'FY 2026-27',
-      goalSettingStart: '2026-07-01',
-      goalSettingEnd: '2026-07-31',
+      goalSettingStart: isoDay(0),
+      goalSettingEnd: isoDay(30),
     },
   });
 
@@ -557,6 +540,7 @@ export function AdminPortalPage() {
   });
   const cycleName = useWatch({ control: cycleForm.control, name: 'name' });
   const watchedIsActive = useWatch({ control: editUserForm.control, name: 'isActive' });
+  const addEmail = useWatch({ control: addUserForm.control, name: 'email' });
   const watchedAddRole = useWatch({ control: addUserForm.control, name: 'role' });
   const watchedEditRole = useWatch({ control: editUserForm.control, name: 'role' });
 
@@ -674,8 +658,8 @@ export function AdminPortalPage() {
       cycleForm.reset({
         name: '',
         fiscalYear: 'FY 2026-27',
-        goalSettingStart: '2026-07-01',
-        goalSettingEnd: '2026-07-31',
+        goalSettingStart: isoDay(0),
+        goalSettingEnd: isoDay(30),
       });
       setErrorMsg(null);
       queryClient.invalidateQueries({ queryKey: ['cycles'] });
@@ -825,8 +809,8 @@ export function AdminPortalPage() {
     cycleForm.reset({
       name: '',
       fiscalYear: 'FY 2026-27',
-      goalSettingStart: '2026-07-01',
-      goalSettingEnd: '2026-07-31',
+      goalSettingStart: isoDay(0),
+      goalSettingEnd: isoDay(30),
     });
     setCreateCycleOpen(true);
   };
@@ -1006,41 +990,38 @@ export function AdminPortalPage() {
 
   return (
     <PageShell data-testid="people-cycles-page">
-      <Flex direction="row" align="center" justify="between" wrap="wrap" gap="3">
-        <Flex direction="col">
-          <h1 className="text-xl font-semibold tracking-tight text-zinc-900">People &amp; Cycles</h1>
-          <p className="mt-1 text-sm text-zinc-500">
-            Manage people, who reports to whom, appraisal cycles, goal plans and competencies.
-          </p>
-        </Flex>
-
-        <Flex direction="row" align="center" wrap="wrap" gap="2">
-          <Button type="button" onClick={handleOpenAddUserModal} variant="secondary">
-            <UserPlus className="h-4 w-4 text-primary" /> Add User
-          </Button>
-          <Button type="button" onClick={handleOpenCreateCycleModal}>
-            <Plus className="h-4 w-4" /> Create Appraisal Cycle
-          </Button>
-        </Flex>
-      </Flex>
+      <PageHeader
+        title="People & Cycles"
+        subtitle="Manage people, who reports to whom, appraisal cycles, goal plans and competencies."
+        actions={
+          <>
+            <Button type="button" onClick={handleOpenAddUserModal} variant="secondary">
+              <UserPlus className="pp-icon-primary" /> Add User
+            </Button>
+            <Button type="button" onClick={handleOpenCreateCycleModal}>
+              <Plus className="pp-icon" /> Create Appraisal Cycle
+            </Button>
+          </>
+        }
+      />
 
       {/* Summary KPI Cards */}
       <Grid cols="2-lg-4" gap="4">
         <Card direction="col" className="p-4">
-          <Flex className="text-xs font-medium text-zinc-500">Total Users</Flex>
-          <Flex className="text-metric mt-1">{orgCounts.total}</Flex>
+          <Flex className="pp-label-muted">Total Users</Flex>
+          <Flex className="pp-metric">{orgCounts.total}</Flex>
         </Card>
-        <Flex direction="col" className="rounded-xl border border-red-200 bg-red-50/40 p-4">
-          <Flex className="text-xs font-medium text-primary-strong">Admins</Flex>
-          <Flex className="text-metric mt-1 text-primary-strong">{orgCounts.admins}</Flex>
+        <Flex direction="col" className="pp-tile-red">
+          <Flex className="pp-tile-red-label">Admins</Flex>
+          <Flex className="pp-metric-red">{orgCounts.admins}</Flex>
         </Flex>
-        <Flex direction="col" className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
-          <Flex className="text-xs font-medium text-indigo-700">Managers</Flex>
-          <Flex className="text-metric mt-1 text-indigo-700">{orgCounts.managers}</Flex>
+        <Flex direction="col" className="pp-tile-indigo">
+          <Flex className="pp-tile-indigo-label">Managers</Flex>
+          <Flex className="pp-metric-indigo">{orgCounts.managers}</Flex>
         </Flex>
         <Card direction="col" className="p-4">
-          <Flex className="text-xs font-medium text-zinc-500">Employees</Flex>
-          <Flex className="text-metric mt-1">{orgCounts.employees}</Flex>
+          <Flex className="pp-label-muted">Employees</Flex>
+          <Flex className="pp-metric">{orgCounts.employees}</Flex>
         </Card>
       </Grid>
 
@@ -1071,42 +1052,36 @@ export function AdminPortalPage() {
       {/* Section 1: Users & Reporting Tree */}
       {section === AdminSection.Users && (
         <Card direction="col">
-          <Flex
-            align="center"
-            justify="between"
-            wrap="wrap"
-            gap="2"
-            className="border-b border-zinc-200 px-5 py-3.5"
-          >
+          <Flex align="center" justify="between" wrap="wrap" gap="2" className="pp-list-head">
             <Flex direction="col">
-              <h2 className="text-sm font-semibold text-zinc-900">People and reporting lines</h2>
-              <p className="text-xs text-zinc-500">
+              <h2 className="pp-list-title">People and reporting lines</h2>
+              <p className="pp-muted-xs">
                 Managers see the goals and reviews of everyone who reports to them, directly or indirectly.
               </p>
             </Flex>
           </Flex>
 
           {/* Mobile Card List */}
-          <Flex direction="col" className="divide-y divide-zinc-200 md:hidden">
+          <Flex direction="col" className="pp-mobile-list">
             {shownUsers.map((u) => (
               <MobileAdminUserCard key={u.id} user={u} onEdit={handleOpenEditUserModal} />
             ))}
           </Flex>
 
           {/* Desktop Table */}
-          <Flex className="hidden overflow-x-auto md:block">
-            <Table className="w-full text-left text-sm">
+          <Flex className="pp-desktop-table">
+            <Table className="pp-data-table">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="px-5 py-3">User</TableHead>
-                  <TableHead className="px-5 py-3">Department</TableHead>
-                  <TableHead className="px-5 py-3">Role</TableHead>
-                  <TableHead className="px-5 py-3">Reports To (L1)</TableHead>
-                  <TableHead className="px-5 py-3">Skip-Level (L2)</TableHead>
-                  <TableHead className="px-5 py-3 text-right">Action</TableHead>
+                  <TableHead className="pp-cell">User</TableHead>
+                  <TableHead className="pp-cell">Department</TableHead>
+                  <TableHead className="pp-cell">Role</TableHead>
+                  <TableHead className="pp-cell">Reports To (L1)</TableHead>
+                  <TableHead className="pp-cell-wide">Skip-Level (L2)</TableHead>
+                  <TableHead className="pp-cell-end">Action</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody className="divide-y divide-zinc-200">
+              <TableBody className="pp-rows">
                 {shownUsers.map((u) => (
                   <DesktopAdminUserRow key={u.id} user={u} onEdit={handleOpenEditUserModal} />
                 ))}
@@ -1119,34 +1094,28 @@ export function AdminPortalPage() {
       {/* Section 1b: Self-Service Access Requests */}
       {section === AdminSection.AccessRequests && (
         <Card direction="col">
-          <Flex
-            align="center"
-            justify="between"
-            wrap="wrap"
-            gap="2"
-            className="border-b border-zinc-200 px-5 py-3.5"
-          >
+          <Flex align="center" justify="between" wrap="wrap" gap="2" className="pp-list-head">
             <Flex direction="col">
-              <h2 className="text-sm font-semibold text-zinc-900">Access Requests Queue</h2>
-              <p className="text-xs text-zinc-500">People who signed in but have no employee record yet.</p>
+              <h2 className="pp-list-title">Access Requests Queue</h2>
+              <p className="pp-muted-xs">People who signed in but have no employee record yet.</p>
             </Flex>
           </Flex>
 
           {accessRequests.length === 0 ? (
-            <Flex className="p-5 text-sm text-zinc-500">No access requests found.</Flex>
+            <Flex className="pp-empty-row">No access requests found.</Flex>
           ) : (
             <>
-              <Flex direction="col" className="divide-y divide-zinc-200 md:hidden">
+              <Flex direction="col" className="pp-mobile-list">
                 {accessRequests.map((req) => (
-                  <Flex key={req.id} className="gap-2 p-4" direction="col">
+                  <Flex key={req.id} className="pp-admin-card" direction="col">
                     <Flex direction="row" align="start" justify="between" gap="2">
                       <Flex direction="col">
-                        <span className="font-medium text-zinc-900">{req.fullName}</span>
-                        <span className="text-xs text-zinc-500">{req.email}</span>
+                        <span className="pp-name">{req.fullName}</span>
+                        <span className="pp-muted-xs">{req.email}</span>
                       </Flex>
                       <Badge tone={ACCESS_REQUEST_BADGE_TONES[req.status]}>{req.status}</Badge>
                     </Flex>
-                    <p className="text-xs text-zinc-700">
+                    <p className="pp-text-soft">
                       Requested: <strong>{req.requestedRole}</strong> &bull; {req.reason}
                     </p>
                     {req.status === AccessRequestStatus.Pending && (
@@ -1160,34 +1129,32 @@ export function AdminPortalPage() {
                 ))}
               </Flex>
 
-              <Flex className="hidden overflow-x-auto md:block">
-                <Table className="w-full text-left text-sm">
+              <Flex className="pp-desktop-table">
+                <Table className="pp-data-table">
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="px-5 py-3">Requester</TableHead>
-                      <TableHead className="px-5 py-3">Requested Role</TableHead>
-                      <TableHead className="px-5 py-3">Reason</TableHead>
-                      <TableHead className="px-5 py-3">Status</TableHead>
-                      <TableHead className="px-5 py-3 text-right">Action</TableHead>
+                      <TableHead className="pp-cell">Requester</TableHead>
+                      <TableHead className="pp-cell">Requested Role</TableHead>
+                      <TableHead className="pp-cell">Reason</TableHead>
+                      <TableHead className="pp-cell">Status</TableHead>
+                      <TableHead className="pp-cell-end">Action</TableHead>
                     </TableRow>
                   </TableHeader>
-                  <TableBody className="divide-y divide-zinc-200">
+                  <TableBody className="pp-rows">
                     {accessRequests.map((req) => (
                       <TableRow key={req.id} className="hover:bg-zinc-50/60">
-                        <TableCell className="px-5 py-3">
+                        <TableCell className="pp-cell">
                           <Flex direction="col">
-                            <span className="font-medium text-zinc-900">{req.fullName}</span>
-                            <span className="text-xs text-zinc-500">{req.email}</span>
+                            <span className="pp-name">{req.fullName}</span>
+                            <span className="pp-muted-xs">{req.email}</span>
                           </Flex>
                         </TableCell>
-                        <TableCell className="px-5 py-3 text-xs font-medium text-zinc-700">
-                          {req.requestedRole}
-                        </TableCell>
-                        <TableCell className="px-5 py-3 text-xs text-zinc-600">{req.reason}</TableCell>
-                        <TableCell className="px-5 py-3">
+                        <TableCell className="pp-cell-strong">{req.requestedRole}</TableCell>
+                        <TableCell className="pp-cell-soft">{req.reason}</TableCell>
+                        <TableCell className="pp-cell">
                           <Badge tone={ACCESS_REQUEST_BADGE_TONES[req.status]}>{req.status}</Badge>
                         </TableCell>
-                        <TableCell className="px-5 py-3 text-right">
+                        <TableCell className="pp-cell-end">
                           {req.status === AccessRequestStatus.Pending ? (
                             <AccessRequestActionButtons
                               request={req}
@@ -1195,7 +1162,7 @@ export function AdminPortalPage() {
                               onDeny={handleOpenDenyAccessModal}
                             />
                           ) : (
-                            <span className="text-xs text-zinc-500">
+                            <span className="pp-muted-xs">
                               {req.reviewerName ? `Reviewed by ${req.reviewerName}` : 'Reviewed'}
                             </span>
                           )}
@@ -1213,8 +1180,8 @@ export function AdminPortalPage() {
       {/* Section 2: Cycles */}
       {section === AdminSection.Cycles && (
         <Card direction="col" className="p-5">
-          <h2 className="text-sm font-semibold text-zinc-900">Appraisal Cycles</h2>
-          <Flex className="mt-3 gap-2.5" direction="col">
+          <h2 className="pp-list-title">Appraisal Cycles</h2>
+          <Flex className="pp-actions-row" direction="col">
             {cycles.map((c) => (
               <AdminCycleRow
                 key={c.id}
@@ -1234,32 +1201,30 @@ export function AdminPortalPage() {
       {/* Section 3: Goal Plan Governance & Unlock */}
       {section === AdminSection.Governance && (
         <Card direction="col">
-          <Flex className="border-b border-zinc-200 px-5 py-3.5">
-            <h2 className="text-sm font-semibold text-zinc-900">
-              Goal plans ({activeCycle?.name ?? 'Cycle'})
-            </h2>
+          <Flex className="pp-list-head">
+            <h2 className="pp-list-title">Goal plans ({activeCycle?.name ?? 'Cycle'})</h2>
           </Flex>
 
-          <Flex direction="col" className="divide-y divide-zinc-200 md:hidden">
+          <Flex direction="col" className="pp-mobile-list">
             {shownGovernanceRows.map((row) => {
               const canUnlock = !cycleClosed && isGoalUnlockable(row.status);
               return (
-                <Flex key={row.employeeId} className="gap-2 p-4" direction="col">
+                <Flex key={row.employeeId} className="pp-admin-card" direction="col">
                   <Flex direction="row" align="start" justify="between" gap="2">
                     <Flex direction="col">
-                      <Flex className="font-medium text-zinc-900">{row.fullName}</Flex>
-                      <Flex direction="row" className="text-xs text-zinc-500">
+                      <Flex className="pp-name">{row.fullName}</Flex>
+                      <Flex direction="row" className="pp-muted-xs">
                         {row.departmentName} &bull; {row.role} &bull; Mgr: {row.l1ManagerName ?? 'Top Level'}
                       </Flex>
                     </Flex>
                     <StatusPill status={row.status} />
                   </Flex>
-                  <Flex align="center" justify="between" className="text-xs text-zinc-600">
+                  <Flex align="center" justify="between" className="pp-note">
                     <span className="tabular-nums">Weightage: {formatPercent(row.totalWeightage)}</span>
                     {canUnlock ? (
                       <UnlockPlanButton row={row} compact onSelectUnlockTarget={handleOpenUnlockGoalsModal} />
                     ) : (
-                      <span className="text-zinc-400">No unlock needed</span>
+                      <span className="text-zinc-500">No unlock needed</span>
                     )}
                   </Flex>
                 </Flex>
@@ -1267,44 +1232,40 @@ export function AdminPortalPage() {
             })}
           </Flex>
 
-          <Flex className="hidden overflow-x-auto md:block">
-            <Table className="w-full text-left text-sm">
+          <Flex className="pp-desktop-table">
+            <Table className="pp-data-table">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="px-5 py-3">User</TableHead>
-                  <TableHead className="px-5 py-3">Role</TableHead>
-                  <TableHead className="px-5 py-3">Reports To</TableHead>
-                  <TableHead className="px-5 py-3">Status</TableHead>
-                  <TableHead className="px-5 py-3">Weightage</TableHead>
-                  <TableHead className="px-5 py-3 text-right">Action</TableHead>
+                  <TableHead className="pp-cell">User</TableHead>
+                  <TableHead className="pp-cell">Role</TableHead>
+                  <TableHead className="pp-cell">Reports To</TableHead>
+                  <TableHead className="pp-cell">Status</TableHead>
+                  <TableHead className="pp-cell">Weightage</TableHead>
+                  <TableHead className="pp-cell-end">Action</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody className="divide-y divide-zinc-200">
+              <TableBody className="pp-rows">
                 {shownGovernanceRows.map((row) => {
                   const canUnlock = !cycleClosed && isGoalUnlockable(row.status);
                   return (
                     <TableRow key={row.employeeId} className="hover:bg-zinc-50/60">
-                      <TableCell className="px-5 py-3">
-                        <Flex className="font-medium text-zinc-900">{row.fullName}</Flex>
-                        <Flex direction="row" className="text-xs text-zinc-500">
+                      <TableCell className="pp-cell">
+                        <Flex className="pp-name">{row.fullName}</Flex>
+                        <Flex direction="row" className="pp-muted-xs">
                           {row.designation} &bull; {row.departmentName}
                         </Flex>
                       </TableCell>
-                      <TableCell className="px-5 py-3 text-xs text-zinc-600">{row.role}</TableCell>
-                      <TableCell className="px-5 py-3 text-xs text-zinc-600">
-                        {row.l1ManagerName ?? 'Top Level'}
-                      </TableCell>
-                      <TableCell className="px-5 py-3">
+                      <TableCell className="pp-cell-soft">{row.role}</TableCell>
+                      <TableCell className="pp-cell-soft">{row.l1ManagerName ?? 'Top Level'}</TableCell>
+                      <TableCell className="pp-cell">
                         <StatusPill status={row.status} />
                       </TableCell>
-                      <TableCell className="px-5 py-3 text-xs tabular-nums">
-                        {formatPercent(row.totalWeightage)}
-                      </TableCell>
-                      <TableCell className="px-5 py-3 text-right">
+                      <TableCell className="pp-cell-number">{formatPercent(row.totalWeightage)}</TableCell>
+                      <TableCell className="pp-cell-end">
                         {canUnlock ? (
                           <UnlockPlanButton row={row} onSelectUnlockTarget={handleOpenUnlockGoalsModal} />
                         ) : (
-                          <span className="text-xs text-zinc-400">—</span>
+                          <span className="pp-muted-xs">—</span>
                         )}
                       </TableCell>
                     </TableRow>
@@ -1319,42 +1280,34 @@ export function AdminPortalPage() {
       {/* Section 4: Competency Frameworks */}
       {section === AdminSection.Competencies && (
         <Card direction="col">
-          <Flex
-            align="center"
-            justify="between"
-            wrap="wrap"
-            gap="2"
-            className="border-b border-zinc-200 px-5 py-3.5"
-          >
+          <Flex align="center" justify="between" wrap="wrap" gap="2" className="pp-list-head">
             <Flex direction="col">
-              <h2 className="text-sm font-semibold text-zinc-900">Competency &amp; Behavioral Rubrics</h2>
-              <p className="text-xs text-zinc-500">
+              <h2 className="pp-list-title">Competency &amp; Behavioral Rubrics</h2>
+              <p className="pp-muted-xs">
                 Behaviours everyone is rated on, alongside their goals. They count for 30% of the final
                 rating.
               </p>
             </Flex>
             {
               <Button type="button" onClick={handleOpenFrameworkModal} size="sm">
-                <Plus className="h-3.5 w-3.5" /> Add Competency Framework
+                <Plus className="pp-icon-sm" /> Add Competency Framework
               </Button>
             }
           </Flex>
-          <Flex direction="col" className="divide-y divide-zinc-200">
+          <Flex direction="col" className="pp-rows">
             {(frameworksQuery.data ?? []).map((fw) => (
-              <Flex key={fw.id} className="gap-2 p-5" direction="col">
+              <Flex key={fw.id} className="pp-admin-panel" direction="col">
                 <Flex direction="row" align="center" justify="between" wrap="wrap" gap="2">
                   <Flex direction="col">
-                    <Flex className="font-semibold text-zinc-900">{fw.name}</Flex>
-                    <Flex direction="row" className="text-xs text-zinc-500">
+                    <Flex className="pp-strong">{fw.name}</Flex>
+                    <Flex direction="row" className="pp-muted-xs">
                       Role: {fw.role ?? 'All Roles'} &bull; Department:{' '}
                       {fw.departmentId
                         ? (departments.find((d) => d.id === fw.departmentId)?.name ?? fw.departmentId)
                         : 'All Departments'}
                     </Flex>
                   </Flex>
-                  <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
-                    {fw.items.length} criteria
-                  </span>
+                  <span className="pp-pill-active">{fw.items.length} criteria</span>
                   <FrameworkActions
                     framework={fw}
                     onEdit={handleOpenEditFramework}
@@ -1363,20 +1316,16 @@ export function AdminPortalPage() {
                 </Flex>
                 <Grid cols="1-md-2" gap="2">
                   {fw.items.map((item) => (
-                    <Flex
-                      direction="col"
-                      key={item.id}
-                      className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs"
-                    >
-                      <Flex className="font-semibold text-zinc-800">{item.name}</Flex>
-                      <Flex className="mt-1 text-zinc-600">{item.behavioralAnchors}</Flex>
+                    <Flex direction="col" key={item.id} className="pp-info-box">
+                      <Flex className="pp-emphasis">{item.name}</Flex>
+                      <Flex className="pp-admin-help">{item.behavioralAnchors}</Flex>
                     </Flex>
                   ))}
                 </Grid>
               </Flex>
             ))}
             {(frameworksQuery.data ?? []).length === 0 && (
-              <Flex className="p-5 text-sm text-zinc-500">No competency frameworks found.</Flex>
+              <Flex className="pp-empty-row">No competency frameworks found.</Flex>
             )}
           </Flex>
         </Card>
@@ -1509,7 +1458,7 @@ export function AdminPortalPage() {
           </Grid>
           <Flex className="gap-2" direction="col">
             <Flex align="center" justify="between">
-              <span className="text-xs font-medium text-zinc-700">
+              <span className="pp-admin-caption">
                 Competency Criteria * (4 to 6 items required, currently {fwFields.length})
               </span>
               {fwFields.length < 6 && (
@@ -1518,15 +1467,14 @@ export function AdminPortalPage() {
                 </Button>
               )}
             </Flex>
+            <p className="pp-hint-xs">
+              Describe what ratings 1, 3 and 5 look like. Ratings 2 and 4 fall in between.
+            </p>
             <Flex className="gap-2" direction="col">
               {fwFields.map((field, idx) => {
                 const itemError = fwForm.formState.errors.items?.[idx];
                 return (
-                  <Flex
-                    key={field.id}
-                    className="gap-2 rounded-lg border border-zinc-200 bg-zinc-50 p-3"
-                    direction="col"
-                  >
+                  <Flex key={field.id} className="pp-admin-summary" direction="col">
                     <Flex align="center" gap="2">
                       <Input
                         {...fwForm.register(`items.${idx}.name`)}
@@ -1538,10 +1486,16 @@ export function AdminPortalPage() {
                       )}
                     </Flex>
                     <FieldError message={itemError?.name?.message} />
-                    <Input
-                      {...fwForm.register(`items.${idx}.behavioralAnchors`)}
-                      placeholder="Behavioral anchors (1–5 scale)"
-                      size="sm"
+                    <Controller
+                      control={fwForm.control}
+                      name={`items.${idx}.behavioralAnchors`}
+                      render={({ field: anchors }) => (
+                        <AnchorFields
+                          id={`anchor-${idx}`}
+                          value={anchors.value}
+                          onChange={anchors.onChange}
+                        />
+                      )}
                     />
                     <FieldError message={itemError?.behavioralAnchors?.message} />
                   </Flex>
@@ -1550,12 +1504,10 @@ export function AdminPortalPage() {
             </Flex>
           </Flex>
           {unnamedCriteria.length > 0 && (
-            <p className="text-xs text-muted-foreground">
-              To save, name criterion {unnamedCriteria.join(', ')}.
-            </p>
+            <p className="pp-hint-xs">To save, name criterion {unnamedCriteria.join(', ')}.</p>
           )}
           {errorMsg && (
-            <AlertBanner tone="error" className="p-2 text-xs">
+            <AlertBanner tone="error" className="pp-admin-mini">
               {errorMsg}
             </AlertBanner>
           )}
@@ -1574,6 +1526,7 @@ export function AdminPortalPage() {
       <Modal
         open={addUserOpen}
         onClose={handleCloseAddUserModal}
+        dirty={addUserForm.formState.isDirty}
         title="Add User to Organization"
         description="The new person is also added to any active appraisal cycle."
       >
@@ -1615,6 +1568,11 @@ export function AdminPortalPage() {
                 {...addUserForm.register('email')}
                 placeholder="rohan@andortech.com"
               />
+              {addEmail?.includes('@') && (
+                <p className="pp-hint-xs">
+                  Signs in as <strong>{addEmail.split('@')[0].toLowerCase()}</strong>
+                </p>
+              )}
             </FormField>
             <FormField
               label="Designation"
@@ -1672,7 +1630,7 @@ export function AdminPortalPage() {
             />
           </Grid>
 
-          <p className="text-[11px] text-zinc-500">
+          <p className="pp-meta">
             {watchedAddRole === UserRole.Employee
               ? 'Required for employees.'
               : 'Optional: A Manager can report to another Manager (superior sees subtree only; peer managers stay isolated).'}
@@ -1695,6 +1653,7 @@ export function AdminPortalPage() {
       <Modal
         open={Boolean(editTarget)}
         onClose={handleCloseEditUserModal}
+        dirty={editUserForm.formState.isDirty}
         title={`Edit User — ${editTarget?.fullName ?? ''}`}
         description="Assign role (Admin / Manager / Employee) and reporting manager (supports manager-under-manager chains)."
       >
@@ -1756,18 +1715,18 @@ export function AdminPortalPage() {
             />
           </Grid>
 
-          <p className="text-[11px] text-zinc-500">
+          <p className="pp-meta">
             {watchedEditRole === UserRole.Employee
               ? 'Required for employees.'
               : 'Optional for managers and admins.'}
           </p>
 
-          <Label className="flex items-center gap-2">
+          <Label className="pp-inline-row">
             <Checkbox {...editUserForm.register('isActive')} />
             Active (can sign in)
           </Label>
           {!watchedIsActive && (
-            <p className="text-xs text-red-700">
+            <p className="pp-error-xs">
               This person will not be able to sign in, and is left out of new cycles.
             </p>
           )}
@@ -1789,6 +1748,7 @@ export function AdminPortalPage() {
       <Modal
         open={createCycleOpen}
         onClose={handleCloseCreateCycleModal}
+        dirty={cycleForm.formState.isDirty}
         title={editCycleId ? 'Edit appraisal cycle' : 'Create Appraisal Cycle'}
         description={
           editCycleId
@@ -1839,9 +1799,7 @@ export function AdminPortalPage() {
               />
             </FormField>
           </Grid>
-          {!cycleName?.trim() && (
-            <p className="text-xs text-muted-foreground">Enter a cycle name to continue.</p>
-          )}
+          {!cycleName?.trim() && <p className="pp-hint-xs">Enter a cycle name to continue.</p>}
           <FieldError message={errorMsg ?? undefined} />
           <Flex direction="row" justify="end" gap="2" className="pt-2">
             <Button type="button" onClick={handleCloseCreateCycleModal} variant="secondary">

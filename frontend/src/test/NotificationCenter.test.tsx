@@ -124,7 +124,7 @@ describe('NotificationCenter', () => {
 
     const close = signalr.__connection.onclose.mock.calls[0][0] as () => void;
     act(() => close());
-    expect(screen.getByText('Inbox synced with NotificationService')).toBeInTheDocument();
+    expect(screen.getByText('Showing your saved inbox')).toBeInTheDocument();
     unmount();
     expect(signalr.__connection.stop).toHaveBeenCalled();
   });
@@ -141,7 +141,7 @@ describe('NotificationCenter', () => {
     expect(await screen.findByText(/No notifications yet/)).toBeInTheDocument();
     const reconnected = signalr.__connection.onreconnected.mock.calls[0][0] as () => void;
     act(() => reconnected());
-    expect(screen.getByText('Real-time SignalR push active')).toBeInTheDocument();
+    expect(screen.getByText('New ones appear as they happen')).toBeInTheDocument();
   });
 
   it('does not connect without a signed-in user and leaves read items alone', async () => {

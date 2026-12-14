@@ -29,7 +29,7 @@ const SCORES = [1, 2, 3, 4, 5].map((score) => ({ value: String(score), label: `$
 
 function TaskRow({ cycleId, task }: { cycleId: string; task: FeedbackTaskDto }) {
   const queryClient = useQueryClient();
-  const [score, setScore] = useState(3);
+  const [score, setScore] = useState(0);
   const [comment, setComment] = useState('');
   const cycleClosed = useCycleClosed();
   const submit = useMutation({
@@ -43,18 +43,19 @@ function TaskRow({ cycleId, task }: { cycleId: string; task: FeedbackTaskDto }) 
   const handleSubmitFeedbackTask = () => submit.mutate();
 
   return (
-    <Flex direction="col" gap="3" className="rounded-xl border border-border p-3">
+    <Flex direction="col" gap="3" className="pp-feedback-item">
       <Flex direction="row" justify="between" align="center" gap="2">
-        <span className="text-sm font-semibold">Feedback on {task.employeeName}</span>
+        <span className="pp-heading-sm">Feedback on {task.employeeName}</span>
         <Badge tone={task.submittedAtUtc ? BadgeTone.Emerald : BadgeTone.Amber}>
           {task.submittedAtUtc ? 'Submitted' : 'Awaiting your response'}
         </Badge>
       </Flex>
-      {task.note && <p className="text-xs text-muted-foreground">{task.note}</p>}
+      {task.note && <p className="pp-hint-xs">{task.note}</p>}
       {!task.submittedAtUtc && !cycleClosed && (
         <>
           <Select
-            value={String(score)}
+            value={score ? String(score) : ''}
+            placeholder="Select rating"
             onValueChange={handleScoreChange}
             aria-label={`Rating for ${task.employeeName}`}
             className="w-32"
@@ -65,14 +66,18 @@ function TaskRow({ cycleId, task }: { cycleId: string; task: FeedbackTaskDto }) 
             maxLength={2000}
             value={comment}
             onChange={handleCommentChange}
-            placeholder="Write a comment to enable Submit"
+            placeholder="Choose a rating and write a comment"
           />
           {submit.isError && (
             <AlertBanner tone="error">
               {getErrorMessage(submit.error, 'Unable to submit feedback.')}
             </AlertBanner>
           )}
-          <Button size="sm" disabled={!comment.trim() || submit.isPending} onClick={handleSubmitFeedbackTask}>
+          <Button
+            size="sm"
+            disabled={!score || !comment.trim() || submit.isPending}
+            onClick={handleSubmitFeedbackTask}
+          >
             Submit Feedback
           </Button>
         </>
@@ -83,7 +88,7 @@ function TaskRow({ cycleId, task }: { cycleId: string; task: FeedbackTaskDto }) 
 
 function ResultRow({ result }: { result: FeedbackResultDto }) {
   return (
-    <Flex direction="col" gap="1" className="rounded-xl border border-border p-3 text-sm">
+    <Flex direction="col" gap="1" className="pp-feedback-card">
       <Flex direction="row" justify="between" align="center" gap="2">
         <span className="font-semibold">{result.providerName}</span>
         <Badge tone={result.submittedAtUtc ? BadgeTone.Emerald : BadgeTone.Amber}>
@@ -91,7 +96,7 @@ function ResultRow({ result }: { result: FeedbackResultDto }) {
         </Badge>
       </Flex>
       {result.comment && <p>{result.comment}</p>}
-      <p className="text-xs text-muted-foreground">Requested by {result.requestedByName}</p>
+      <p className="pp-hint-xs">Requested by {result.requestedByName}</p>
     </Flex>
   );
 }
@@ -105,6 +110,11 @@ function ManageFeedback({ cycleId }: { cycleId: string }) {
   const [note, setNote] = useState('');
   const cycleClosed = useCycleClosed();
   const employeeId = employee[0]?.id ?? '';
+  const sent = useQuery({
+    queryKey: ['feedback-sent', cycleId],
+    queryFn: () => api.getFeedbackSent(cycleId),
+    enabled: Boolean(cycleId),
+  });
   const results = useQuery({
     queryKey: ['feedback-results', cycleId, employeeId],
     queryFn: () => api.getFeedbackResults(cycleId, employeeId),
@@ -116,6 +126,7 @@ function ManageFeedback({ cycleId }: { cycleId: string }) {
     onSuccess: async () => {
       setProviders([]);
       setNote('');
+      await queryClient.invalidateQueries({ queryKey: ['feedback-sent', cycleId] });
       await queryClient.invalidateQueries({ queryKey: ['feedback-results', cycleId, employeeId] });
     },
   });
@@ -138,6 +149,16 @@ function ManageFeedback({ cycleId }: { cycleId: string }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="gap-4">
+        {Boolean(sent.data?.length) && (
+          <Flex direction="col" gap="1" className="pp-feedback-quote">
+            <span className="font-semibold">Requests you have sent</span>
+            {sent.data?.map((item) => (
+              <span key={item.employeeId}>
+                {item.employeeName}: {item.answered} of {item.asked} answered
+              </span>
+            ))}
+          </Flex>
+        )}
         <PersonSearch
           id="feedback-employee"
           label="About whom"
@@ -168,9 +189,7 @@ function ManageFeedback({ cycleId }: { cycleId: string }) {
                 <Button disabled={providers.length === 0 || request.isPending} onClick={handleRequest}>
                   Send request
                 </Button>
-                {providers.length === 0 && (
-                  <p className="text-xs text-muted-foreground">Choose at least one person to ask.</p>
-                )}
+                {providers.length === 0 && <p className="pp-hint-xs">Choose at least one person to ask.</p>}
               </>
             )}
             {results.isError && (
@@ -181,9 +200,7 @@ function ManageFeedback({ cycleId }: { cycleId: string }) {
             {(results.data ?? []).map((result) => (
               <ResultRow key={result.id} result={result} />
             ))}
-            {results.data?.length === 0 && (
-              <p className="text-sm text-muted-foreground">No feedback requested yet.</p>
-            )}
+            {results.data?.length === 0 && <p className="pp-hint-sm">No feedback requested yet.</p>}
           </>
         )}
       </CardContent>
@@ -214,9 +231,7 @@ export function Feedback360Page() {
         </CardHeader>
         <CardContent className="gap-3">
           {tasks.isError && <AlertBanner tone="error">Unable to load feedback requests.</AlertBanner>}
-          {tasks.data?.length === 0 && (
-            <p className="text-sm text-muted-foreground">Nobody has asked for your feedback yet.</p>
-          )}
+          {tasks.data?.length === 0 && <p className="pp-hint-sm">Nobody has asked for your feedback yet.</p>}
           {(tasks.data ?? []).map((task) => (
             <TaskRow key={task.id} cycleId={cycleId} task={task} />
           ))}

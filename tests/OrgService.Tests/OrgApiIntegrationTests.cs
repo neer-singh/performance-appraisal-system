@@ -91,6 +91,15 @@ public class OrgApiIntegrationTests(OrgApiFactory factory) : IClassFixture<OrgAp
         const string Why = "?reason=Late corrections";
         (await Send(HttpMethod.Post, $"{cycle}/close")).StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await Send(HttpMethod.Post, $"{cycle}/reopen{Why}")).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await Send(HttpMethod.Post, $"{cycle}/activate")).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await Send(HttpMethod.Post, "/api/org/cycles", body: request with { Name = "second temp" }))
+            .StatusCode.Should().Be(HttpStatusCode.Created);
+        (await Send(HttpMethod.Post, "/api/org/cycles", body: request with { Name = "SECOND TEMP" }))
+            .StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await Send(HttpMethod.Put, cycle, body: request with { Name = "Second Temp" }))
+            .StatusCode.Should().Be(HttpStatusCode.Conflict);
+        string seeded = $"/api/org/cycles/{OrgSeedData.ActiveCycleId}";
+        (await Send(HttpMethod.Post, $"{seeded}/close")).EnsureSuccessStatusCode();
         (await Send(HttpMethod.Post, $"{cycle}/activate")).EnsureSuccessStatusCode();
         (await Send(HttpMethod.Post, $"{cycle}/close", AppRoles.Manager)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await Send(HttpMethod.Post, $"{cycle}/close")).StatusCode.Should().Be(HttpStatusCode.NoContent);
@@ -101,6 +110,9 @@ public class OrgApiIntegrationTests(OrgApiFactory factory) : IClassFixture<OrgAp
         (await Send(HttpMethod.Post, $"/api/org/cycles/{Guid.NewGuid()}/close")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await Send(HttpMethod.Post, $"/api/org/cycles/{Guid.NewGuid()}/reopen{Why}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await Send(HttpMethod.Post, $"{cycle}/reopen{Why}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await Send(HttpMethod.Post, $"{seeded}/reopen{Why}")).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await Send(HttpMethod.Post, $"{cycle}/close")).EnsureSuccessStatusCode();
+        (await Send(HttpMethod.Post, $"{seeded}/reopen{Why}")).EnsureSuccessStatusCode();
 
         using IServiceScope scope = factory.Services.CreateScope();
         OrgDbContext db = scope.ServiceProvider.GetRequiredService<OrgDbContext>();
@@ -175,12 +187,22 @@ public class OrgApiIntegrationTests(OrgApiFactory factory) : IClassFixture<OrgAp
         createdResp.StatusCode.Should().Be(HttpStatusCode.Created);
         CycleDto? created = await createdResp.Content.ReadFromJsonAsync<CycleDto>();
 
+        string seededCycle = $"/api/org/cycles/{OrgSeedData.ActiveCycleId}";
+        (await client.SendAsync(WithHeaders(HttpMethod.Post, $"{seededCycle}/close", OrgSeedData.AdminPrangyaId, AppRoles.Admin)))
+            .EnsureSuccessStatusCode();
+
         HttpRequestMessage adminActivate = WithHeaders(HttpMethod.Post, $"/api/org/cycles/{created!.Id}/activate", OrgSeedData.AdminPrangyaId, AppRoles.Admin);
         HttpResponseMessage activatedResp = await client.SendAsync(adminActivate);
         activatedResp.StatusCode.Should().Be(HttpStatusCode.OK);
         CycleDto? activated = await activatedResp.Content.ReadFromJsonAsync<CycleDto>();
         activated!.Status.Should().Be("Active");
         activated.SnapshotCount.Should().BeGreaterThanOrEqualTo(5);
+
+        // leave the shared fixture with the seeded cycle active again
+        (await client.SendAsync(WithHeaders(HttpMethod.Post, $"/api/org/cycles/{created.Id}/close", OrgSeedData.AdminPrangyaId, AppRoles.Admin)))
+            .EnsureSuccessStatusCode();
+        (await client.SendAsync(WithHeaders(HttpMethod.Post, $"{seededCycle}/reopen?reason=Restore the seeded cycle", OrgSeedData.AdminPrangyaId, AppRoles.Admin)))
+            .EnsureSuccessStatusCode();
 
         // Admin lists users
         HttpRequestMessage usersReq = WithHeaders(HttpMethod.Get, "/api/org/admin/users", OrgSeedData.AdminPrangyaId, AppRoles.Admin);

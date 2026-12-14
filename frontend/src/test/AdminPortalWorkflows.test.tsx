@@ -37,6 +37,9 @@ jest.mock('@/lib/api', () => ({
 
 const mockedUseAuth = jest.mocked(useAuth);
 const mockedApi = jest.mocked(api);
+const isoDay = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+const today = isoDay(0);
+const inThirtyDays = isoDay(30);
 const draftCycle = {
   id: 'cycle-draft',
   name: 'Mid-Year Review',
@@ -161,26 +164,26 @@ describe('admin portal workflows', () => {
 
     await user.click(screen.getByRole('button', { name: 'Create Appraisal Cycle' }));
     await user.type(screen.getByPlaceholderText(/FY 2026-27 Mid-Year Review/i), 'Quarterly Review');
-    const dateInputs = screen.getAllByDisplayValue('2026-07-01');
+    const dateInputs = screen.getAllByDisplayValue(today);
     await user.clear(dateInputs[0]);
-    await user.type(dateInputs[0], '2026-08-01');
-    const endInput = screen.getAllByDisplayValue('2026-07-31')[0];
+    await user.type(dateInputs[0], '2030-08-01');
+    const endInput = screen.getAllByDisplayValue(inThirtyDays)[0];
     await user.clear(endInput);
-    await user.type(endInput, '2026-07-01');
+    await user.type(endInput, '2030-07-01');
     await user.tab();
     expect(await screen.findByText('End date must be on or after start date')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create Draft Cycle' })).toBeDisabled();
 
     await user.clear(endInput);
-    await user.type(endInput, '2026-08-31');
+    await user.type(endInput, '2030-08-31');
     await user.tab();
     await user.click(screen.getByRole('button', { name: 'Create Draft Cycle' }));
     await waitFor(() =>
       expect(mockedApi.createCycle).toHaveBeenCalledWith(
         expect.objectContaining({
           name: 'Quarterly Review',
-          goalSettingStart: '2026-08-01',
-          goalSettingEnd: '2026-08-31',
+          goalSettingStart: '2030-08-01',
+          goalSettingEnd: '2030-08-31',
         }),
       ),
     );
@@ -204,8 +207,9 @@ describe('admin portal workflows', () => {
     for (let index = 1; index <= 4; index += 1) {
       await user.type(screen.getByPlaceholderText(`Criterion ${index} name *`), `Skill ${index}`);
       if (index === 1) {
-        await user.clear(screen.getAllByPlaceholderText(/Behavioral anchors/i)[0]);
-        await user.type(screen.getAllByPlaceholderText(/Behavioral anchors/i)[0], '1: Developing; 5: Expert');
+        const top = screen.getAllByLabelText('Rating 5 · Outstanding')[0];
+        await user.clear(top);
+        await user.type(top, 'Expert');
       }
     }
 
@@ -220,7 +224,12 @@ describe('admin portal workflows', () => {
           name: 'Engineering Core Skills',
           role: UserRole.Manager,
           departmentId: PREVIEW_DEPARTMENTS[0].id,
-          items: expect.arrayContaining([expect.objectContaining({ name: 'Skill 1' })]),
+          items: expect.arrayContaining([
+            expect.objectContaining({
+              name: 'Skill 1',
+              behavioralAnchors: '1: Needs guidance; 3: Consistently meets bar; 5: Expert',
+            }),
+          ]),
         }),
       );
     });

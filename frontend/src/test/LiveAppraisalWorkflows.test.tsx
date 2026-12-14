@@ -233,6 +233,7 @@ describe('live appraisal phase 2-4 workflows', () => {
     await user.type(screen.getByLabelText('Strengths'), 'Strong execution');
     await user.type(screen.getByLabelText('Growth areas'), 'Cross-team RFCs');
     await user.click(screen.getByRole('button', { name: /Submit L1 Review/i }));
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(submitL1).toHaveBeenCalledTimes(1));
     l1View.unmount();
 
@@ -282,6 +283,7 @@ describe('live appraisal phase 2-4 workflows', () => {
     await user.type(screen.getByLabelText('Growth areas'), 'Scale architecture');
     await user.type(screen.getByLabelText('L2 private note'), 'Ready for senior scope');
     await user.click(screen.getByRole('button', { name: /Submit L2 Review/i }));
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(submitL2).toHaveBeenCalledTimes(1));
   }, 15000);
 
@@ -445,6 +447,7 @@ describe('live appraisal phase 2-4 workflows', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(saveAdjustment).toHaveBeenCalledTimes(1));
     await user.click(screen.getByRole('button', { name: 'Finalize Review' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(finalizeReview).toHaveBeenCalledWith('cycle-1', 'emp-1'));
     calView.unmount();
 
@@ -534,6 +537,7 @@ describe('live appraisal phase 2-4 workflows', () => {
     expect(await screen.findByText('9.00%')).toBeInTheDocument();
     await user.type(screen.getByLabelText('Approval reason for Aarav Mehta'), 'Final HR signoff');
     await user.click(screen.getByRole('button', { name: 'Approve' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() =>
       expect(decideComp).toHaveBeenCalledWith('cycle-1', 'comp-1', 'admin', {
         decision: 'Approve',
@@ -725,6 +729,7 @@ describe('live appraisal phase 2-4 workflows', () => {
     await user.type(await screen.findByPlaceholderText(/Search employee or department/i), 'Aarav');
     await user.click((await screen.findAllByRole('button', { name: 'Review' }))[0]);
     await user.click(await screen.findByRole('button', { name: /Approve All/i }));
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() =>
       expect(reviewGoals).toHaveBeenCalledWith(
         'cycle-1',

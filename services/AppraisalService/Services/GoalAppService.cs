@@ -532,7 +532,7 @@ public sealed class GoalAppService(
             {
                 planMap.TryGetValue(e.Id, out GoalPlan? plan);
                 string relationship = isAdmin
-                    ? "Org"
+                    ? "Other team"
                     : e.L1ManagerId == actorId
                         ? "Direct (L1)"
                         : "Skip-Level (L2+)";

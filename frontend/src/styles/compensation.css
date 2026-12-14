@@ -1,0 +1,25 @@
+@layer utilities {
+  .pp-comp-row {
+    @apply gap-3 p-4;
+  }
+
+  .pp-comp-decision {
+    @apply grid gap-3 rounded-lg bg-zinc-50 p-3 text-sm md:grid-cols-[1fr_1fr_2fr_auto] md:items-center;
+  }
+
+  .pp-comp-form {
+    @apply grid gap-2 rounded-lg border border-zinc-200 p-3 md:grid-cols-[0.7fr_auto_2fr_auto] md:items-center;
+  }
+
+  .pp-comp-warning {
+    @apply text-xs text-amber-700;
+  }
+
+  .pp-comp-stats {
+    @apply !grid-cols-2 lg:!grid-cols-3;
+  }
+
+  .pp-comp-list {
+    @apply divide-y divide-zinc-100;
+  }
+}

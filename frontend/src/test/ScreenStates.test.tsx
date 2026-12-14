@@ -1,3 +1,4 @@
+import { chooseOption } from '@/test/selectHelpers';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
@@ -108,6 +109,7 @@ describe('screen states', () => {
     renderAs(UserRole.Admin, <Feedback360Page />);
 
     await user.type(await screen.findByLabelText('Feedback comment for Asha'), 'Helpful');
+    await chooseOption(user, screen.getByLabelText('Rating for Asha'), '3 / 5');
     await user.click(screen.getByRole('button', { name: 'Submit Feedback' }));
     expect(await screen.findByText(/submit failed/i)).toBeInTheDocument();
 
@@ -139,7 +141,7 @@ describe('screen states', () => {
     jest.spyOn(api, 'getGoalsAnalytics').mockRejectedValue(new Error('down'));
     jest.spyOn(api, 'getPeopleAnalytics').mockRejectedValue(new Error('down'));
     renderAs(UserRole.Manager, <AnalyticsPage />);
-    expect(await screen.findByText(/Unable to load Python AnalyticsService/)).toBeInTheDocument();
+    expect(await screen.findByText(/Unable to load analytics right now/)).toBeInTheDocument();
   });
 
   it.each([
@@ -174,6 +176,7 @@ describe('screen states', () => {
 
     await user.click((await screen.findAllByRole('button', { name: 'Review' }))[0]);
     await user.click(await screen.findByRole('button', { name: /Approve All/ }));
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(await screen.findByText(/approve failed/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Request Changes/ }));
     const modal = await screen.findByRole('dialog', { name: 'Request Changes on Goal Plan' });
@@ -303,6 +306,7 @@ describe('screen states', () => {
 
     await user.click((await screen.findAllByRole('button', { name: 'Review' }))[0]);
     await user.click(await screen.findByRole('button', { name: /Approve All/ }));
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() =>
       expect(review).toHaveBeenCalledWith('c1', 'e1', GoalStatus.Approved, 'Approved after review.'),
     );

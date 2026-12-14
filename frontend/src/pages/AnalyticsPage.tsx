@@ -135,11 +135,7 @@ export function AnalyticsPage() {
   }
 
   if (analyticsQuery.isError || peopleQuery.isError || !data || !people) {
-    return (
-      <AlertBanner tone="error">
-        Unable to load Python AnalyticsService summary. Verify the gateway and analytics service are running.
-      </AlertBanner>
-    );
+    return <AlertBanner tone="error">Unable to load analytics right now. Please try again.</AlertBanner>;
   }
 
   if (!data) return null;
@@ -148,12 +144,12 @@ export function AnalyticsPage() {
     <PageShell data-testid="people-analytics-page">
       <PageHeader
         title="People Analytics & Org Pulse"
-        subtitle="Cycle-scoped workflow and people metrics powered by the Python analytics service."
+        subtitle="Progress and rating patterns for this cycle."
         actions={<Badge tone={BadgeTone.Emerald}>{activeCycle?.fiscalYear ?? 'FY 2026-27'} · Active</Badge>}
       />
 
       {/* 4 Bento KPI Cards */}
-      <Grid cols="1-sm-2" gap="4" className="lg:grid-cols-4">
+      <Grid cols="1-sm-2" gap="4" className="pp-stat-grid">
         <BentoStatCard
           label="Cycle Completion"
           value={`${data.completionRatePct}%`}
@@ -165,12 +161,6 @@ export function AnalyticsPage() {
           value={`${data.approvedOrLockedCount} / ${data.totalEmployees}`}
           subtext={`${Math.round((data.approvedOrLockedCount / Math.max(1, data.totalEmployees)) * 100)}% complete`}
           accent="cobalt"
-        />
-        <BentoStatCard
-          label="Data Source"
-          value={'Live APIs'}
-          subtext={'Goals + people analytics'}
-          accent="crimson"
         />
         <BentoStatCard
           label="Avg KRAs / Person"
@@ -239,7 +229,7 @@ export function AnalyticsPage() {
       </Grid>
 
       <Grid cols="1" gap="6" className="lg:grid-cols-12">
-        <Card className="lg:col-span-7">
+        <Card className="lg:col-span-12">
           <CardHeader>
             <CardTitle>Department Completion Progress</CardTitle>
             <CardDescription>Approved/Locked vs. Submitted vs. Pending across departments.</CardDescription>
@@ -250,7 +240,7 @@ export function AnalyticsPage() {
         </Card>
       </Grid>
       {people && (
-        <Grid cols="1-sm-2" gap="4" className="lg:grid-cols-4">
+        <Grid cols="1-sm-2" gap="4" className="pp-stat-grid">
           <BentoStatCard
             label="Manager Calibration"
             value={`${people.managerCalibration.eligibleManagerCount} / ${people.managerCalibration.managerCount}`}
@@ -290,8 +280,8 @@ export function AnalyticsPage() {
                 : `Your score is shown only when your sample meets the ${people.managerCalibration.minimumEmployeesPerManager}-employee minimum.`}
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-3 sm:grid-cols-2">
-            <Flex direction="row" className="rounded-xl border border-zinc-200 p-3 text-sm">
+          <CardContent className="pp-analytics-grid">
+            <Flex direction="row" className="pp-tile">
               Your leniency z-score:{' '}
               <strong>
                 {people.managerCalibration.actorLeniencyZScore == null
@@ -299,7 +289,7 @@ export function AnalyticsPage() {
                   : people.managerCalibration.actorLeniencyZScore.toFixed(3)}
               </strong>
             </Flex>
-            <Flex direction="row" className="rounded-xl border border-zinc-200 p-3 text-sm">
+            <Flex direction="row" className="pp-tile">
               Your severity z-score:{' '}
               <strong>
                 {people.managerCalibration.actorSeverityZScore == null

@@ -208,6 +208,10 @@ export const api = {
     get<{ goalPlans: number; reviews: number; feedback: number; compensation: number }>(
       `/api/appraisals/cycles/${id}/pending`,
     ),
+  getFeedbackSent: (cycleId: string) =>
+    get<Array<{ employeeId: string; employeeName: string; asked: number; answered: number }>>(
+      `/api/appraisals/cycles/${cycleId}/feedback/sent`,
+    ),
   deleteCycle: (id: string, reason: string) =>
     del<void>(`/api/org/cycles/${id}?reason=${encodeURIComponent(reason)}`),
   updateCompetencyFramework: (

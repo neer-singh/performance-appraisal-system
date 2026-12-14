@@ -51,11 +51,7 @@ export function PasswordLoginGate({ children }: { children: React.ReactNode }) {
   }, [queryClient]);
 
   if (state.status === 'checking') {
-    return (
-      <Flex className="min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">
-        Loading…
-      </Flex>
-    );
+    return <Flex className="pp-login-loading">Loading…</Flex>;
   }
 
   const handleSignedIn = (user: SessionUser) => {
@@ -113,40 +109,31 @@ export function LoginPage({
   };
 
   return (
-    <Flex direction="row" className="min-h-screen bg-background">
-      <Flex
-        direction="col"
-        justify="between"
-        className="hidden w-[46%] bg-sidebar-deep p-12 text-white lg:flex"
-        aria-hidden="true"
-      >
-        <span className="font-mono text-[11px] font-semibold tracking-[0.2em] text-zinc-400 uppercase">
-          PeoplePulse
-        </span>
+    <Flex direction="row" className="pp-login-screen">
+      <Flex direction="col" justify="between" className="pp-login-aside" aria-hidden="true">
+        <span className="pp-login-aside-eyebrow">PeoplePulse</span>
         <Flex direction="col" gap="4">
-          <h2 className="font-display text-3xl font-semibold leading-tight tracking-tight">
+          <h2 className="pp-login-aside-title">
             Goals, reviews and growth
             <br />
             in one place.
           </h2>
-          <p className="max-w-sm text-sm leading-relaxed text-zinc-400">
+          <p className="pp-login-aside-text">
             Set goals with your manager, track progress through the year and complete your appraisal on time.
           </p>
         </Flex>
-        <span className="text-xs text-zinc-500">© AndorTech · Performance Appraisal</span>
+        <span className="pp-muted-xs">© AndorTech · Performance Appraisal</span>
       </Flex>
 
-      <Flex direction="col" align="center" justify="center" className="flex-1 p-6">
-        <Flex direction="col" gap="6" className="w-full max-w-sm">
+      <Flex direction="col" align="center" justify="center" className="pp-login-main">
+        <Flex direction="col" gap="6" className="pp-login-form">
           <Flex direction="col" gap="2">
-            <AndorTechLogo className="h-7 w-auto self-start" />
-            <span className="font-mono text-[10px] font-semibold tracking-[0.2em] text-muted-foreground uppercase">
-              PeoplePulse
-            </span>
+            <AndorTechLogo className="pp-login-logo" />
+            <span className="pp-login-eyebrow">PeoplePulse</span>
           </Flex>
           <Flex direction="col" gap="1">
-            <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Sign in</h1>
-            <p className="text-sm text-muted-foreground">Use your AndorTech username, for example rakesh.</p>
+            <h1 className="pp-login-title">Sign in</h1>
+            <p className="pp-hint-sm">Use your AndorTech username, for example rakesh.</p>
           </Flex>
           {notice && !error && <AlertBanner tone="info">{notice}</AlertBanner>}
           {error && <AlertBanner tone="error">{error}</AlertBanner>}
@@ -179,7 +166,7 @@ export function LoginPage({
               </Button>
             </Flex>
           </form>
-          <p className="text-xs text-muted-foreground">Forgot your password? Contact your administrator.</p>
+          <p className="pp-hint-xs">Forgot your password? Contact your administrator.</p>
         </Flex>
       </Flex>
     </Flex>

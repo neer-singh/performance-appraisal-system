@@ -32,6 +32,7 @@ string authMode = builder.Configuration["AuthMode"] ?? "HardcodedSwitcher";
 var tokenService = new JwtSessionTokenService(builder.Configuration, builder.Environment);
 var revocationCache = new SessionRevocationCache();
 builder.Services.AddSingleton(tokenService);
+builder.Services.AddSingleton<LoginThrottle>();
 builder.Services.AddSingleton(revocationCache);
 builder.Services.AddScoped<ISessionStore, OrgHttpSessionStore>();
 

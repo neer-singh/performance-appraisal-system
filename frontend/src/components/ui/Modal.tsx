@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Flex } from '@/components/ui/Layout';
+import { Button } from '@/components/ui/Button';
 
 interface ModalProps {
   open: boolean;
@@ -11,6 +12,8 @@ interface ModalProps {
   description?: string;
   children: React.ReactNode;
   maxWidthClass?: string;
+  /** Set while the dialog holds typed input, so closing it asks first. */
+  dirty?: boolean;
 }
 
 /**
@@ -24,47 +27,66 @@ export function Modal({
   description,
   children,
   maxWidthClass = 'max-w-lg',
+  dirty = false,
 }: ModalProps) {
+  const [asking, setAsking] = useState(false);
   const handleModalOpenChange = (next: boolean) => {
-    if (!next) onClose();
+    if (next) return;
+    if (dirty && !asking) setAsking(true);
+    else {
+      setAsking(false);
+      onClose();
+    }
+  };
+  const handleKeepEditing = () => setAsking(false);
+  const handleDiscardInput = () => {
+    setAsking(false);
+    onClose();
   };
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={handleModalOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-overlay/40 backdrop-blur-[1px]" />
+        <DialogPrimitive.Overlay className="pp-modal-overlay" />
         <DialogPrimitive.Content
-          className={cn(
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-border bg-card shadow-xl focus:outline-none',
-            maxWidthClass,
-          )}
+          className={cn('pp-modal', maxWidthClass)}
           {...(description ? {} : { 'aria-describedby': undefined })}
         >
-          <Flex
-            direction="row"
-            align="start"
-            justify="between"
-            gap="3"
-            className="border-b border-border px-6 py-4"
-          >
+          <Flex direction="row" align="start" justify="between" gap="3" className="pp-panel-head">
             <Flex direction="col" gap="1">
-              <DialogPrimitive.Title className="font-display text-base font-semibold text-foreground">
-                {title}
-              </DialogPrimitive.Title>
+              <DialogPrimitive.Title className="pp-card-title">{title}</DialogPrimitive.Title>
               {description && (
-                <DialogPrimitive.Description className="text-sm text-muted-foreground">
+                <DialogPrimitive.Description className="pp-hint-sm">
                   {description}
                 </DialogPrimitive.Description>
               )}
             </Flex>
-            <DialogPrimitive.Close
-              aria-label="Close modal"
-              className="rounded-lg p-1 text-subtle-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
-            >
-              <X className="h-5 w-5" />
+            <DialogPrimitive.Close aria-label="Close modal" className="pp-panel-close">
+              <X className="pp-icon-lg" />
             </DialogPrimitive.Close>
           </Flex>
-          <Flex direction="col" className="overflow-y-auto px-6 py-5">
+          {asking && open && (
+            <Flex
+              role="alert"
+              direction="row"
+              wrap="wrap"
+              align="center"
+              justify="between"
+              gap="2"
+              className="pp-modal-warning"
+            >
+              Discard what you typed?
+              <Flex direction="row" gap="2">
+                <Button type="button" size="sm" variant="secondary" onClick={handleKeepEditing}>
+                  Keep editing
+                </Button>
+                <Button type="button" size="sm" onClick={handleDiscardInput}>
+                  Discard
+                </Button>
+              </Flex>
+            </Flex>
+          )}
+          <Flex direction="col" className="pp-modal-body">
             {children}
           </Flex>
         </DialogPrimitive.Content>

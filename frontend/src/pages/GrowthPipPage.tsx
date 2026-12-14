@@ -1,3 +1,4 @@
+import { formatStatus } from '@/lib/utils';
 import { PageShell } from '@/components/ui/Shell';
 import { FormField } from '@/components/ui/Form';
 import { Input, Label, Textarea } from '@/components/ui/Form';
@@ -85,11 +86,11 @@ function PipMilestoneRow({
   };
 
   return (
-    <Grid className="grid gap-2 rounded-xl border border-zinc-200 p-3 md:grid-cols-[auto_1fr_auto] md:items-center">
+    <Grid className="pp-pip-row">
       <Badge tone={BadgeTone.Slate}>Day {milestone.dayNumber}</Badge>
       <Flex direction="col">
-        <Flex className="text-sm font-medium">{milestone.objective}</Flex>
-        <Flex className="text-xs text-zinc-500">Due {formatShortDate(milestone.dueAtUtc)}</Flex>
+        <Flex className="pp-label-sm">{milestone.objective}</Flex>
+        <Flex className="pp-muted-xs">Due {formatShortDate(milestone.dueAtUtc)}</Flex>
       </Flex>
       <Select
         value={milestone.status}
@@ -113,6 +114,7 @@ function LivePipPlanCard({
   plan,
   employeeName,
   currentUserId,
+  authorNames,
   canCosign,
   canClose,
   acknowledgement,
@@ -132,6 +134,7 @@ function LivePipPlanCard({
   plan: PipPlanDto;
   employeeName: string;
   currentUserId?: string;
+  authorNames: Map<string, string>;
   canCosign: boolean;
   canClose: boolean;
   acknowledgement: string;
@@ -197,16 +200,16 @@ function LivePipPlanCard({
                   : BadgeTone.Slate
             }
           >
-            {plan.status}
+            {formatStatus(plan.status)}
           </Badge>
         </Flex>
       </CardHeader>
       <CardContent className="gap-5">
-        <Flex direction="row" className="rounded-xl bg-zinc-50 p-3 text-sm">
+        <Flex direction="row" className="pp-pip-panel">
           <strong>Success criteria:</strong> {plan.successCriteria}
         </Flex>
         {plan.status === PipStatus.PendingApprovals && (
-          <Grid cols="1-md-2" gap="3" className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+          <Grid cols="1-md-2" gap="3" className="pp-pip-alert">
             <Flex direction="col" className="text-sm">
               <Flex className="font-semibold">Employee acknowledgement</Flex>
               <Flex className="text-xs">{plan.employeeAcknowledgedAtUtc ? 'Acknowledged' : 'Pending'}</Flex>
@@ -217,7 +220,7 @@ function LivePipPlanCard({
                     value={acknowledgement}
                     onChange={handleAcknowledgementInput}
                     placeholder="I acknowledge receipt"
-                    className="min-w-0 flex-1"
+                    className="pp-grow"
                     size="sm"
                   />
                   <Button
@@ -242,7 +245,7 @@ function LivePipPlanCard({
           </Grid>
         )}
         <Flex direction="col">
-          <h3 className="mb-2 text-sm font-semibold">Milestones</h3>
+          <h3 className="pp-pip-heading">Milestones</h3>
           <Flex className="gap-2" direction="col">
             {plan.milestones.map((milestone) => (
               <PipMilestoneRow
@@ -259,38 +262,38 @@ function LivePipPlanCard({
         {plan.status === PipStatus.Active && (
           <Flex direction="col">
             <Flex direction="row" align="center" justify="between" wrap="wrap" gap="2">
-              <h3 className="text-sm font-semibold">Coaching Check-Ins</h3>
+              <h3 className="pp-heading-sm">Coaching Check-Ins</h3>
               <Button size="sm" variant="secondary" onClick={handleOpenPlanCheckIn}>
-                <Plus className="h-4 w-4" />
+                <Plus className="pp-icon" />
                 Log Check-In
               </Button>
             </Flex>
-            <Flex className="mt-2 gap-2" direction="col">
+            <Flex className="pp-pip-actions" direction="col">
               {plan.checkIns.map((entry) => (
-                <Flex
-                  direction="col"
-                  key={entry.id}
-                  className="rounded-xl border border-zinc-200 p-3 text-sm"
-                >
-                  <Flex direction="row" justify="between" className="mb-1 text-xs text-zinc-500">
-                    <span>{entry.authorId === currentUserId ? 'You' : 'Authorized participant'}</span>
+                <Flex direction="col" key={entry.id} className="pp-tile">
+                  <Flex direction="row" justify="between" className="pp-pip-label">
+                    <span>
+                      {entry.authorId === currentUserId
+                        ? 'You'
+                        : (authorNames.get(entry.authorId) ?? 'Manager or HR')}
+                    </span>
                     <span>{formatDateTime(entry.createdAtUtc)}</span>
                   </Flex>
                   <p>{entry.note}</p>
                 </Flex>
               ))}
-              {plan.checkIns.length === 0 && <p className="text-xs text-zinc-500">No check-ins recorded.</p>}
+              {plan.checkIns.length === 0 && <p className="pp-muted-xs">No check-ins recorded.</p>}
             </Flex>
           </Flex>
         )}
         {canClose && (
-          <Flex direction="row" align="center" wrap="wrap" gap="2" className="border-t border-zinc-100 pt-3">
+          <Flex direction="row" align="center" wrap="wrap" gap="2" className="pp-pip-section">
             <Input
               aria-label="PIP close reason"
               value={closeReason}
               onChange={handleCloseReasonInput}
               placeholder="Reason to close PIP"
-              className="min-w-56 flex-1"
+              className="pp-pip-field"
               size="sm"
             />
             <Button
@@ -485,8 +488,8 @@ function LiveGrowthPipPage() {
   }
 
   const plans = plansQuery.data ?? [];
+  const authorNames = new Map((teamQuery.data ?? []).map((person) => [person.employeeId, person.fullName]));
   const mutationError = [
-    createMutation.error,
     acknowledgeMutation.error,
     cosignMutation.error,
     milestoneMutation.error,
@@ -509,7 +512,7 @@ function LiveGrowthPipPage() {
             <Badge tone={BadgeTone.Amber}>Confidential</Badge>
             {canManagePips && (
               <Button onClick={handleOpenCreatePipModal}>
-                <Plus className="h-4 w-4" />
+                <Plus className="pp-icon" />
                 <span>Create PIP</span>
               </Button>
             )}
@@ -518,7 +521,7 @@ function LiveGrowthPipPage() {
       />
 
       {canManagePips && (
-        <Label className="flex flex-col gap-1.5 max-w-lg">
+        <Label className="pp-narrow-form">
           Employee in your authorized scope
           <Select
             value={employeeId}
@@ -553,6 +556,7 @@ function LiveGrowthPipPage() {
           plan={plan}
           employeeName={employeeName}
           currentUserId={currentUser?.id}
+          authorNames={authorNames}
           canCosign={
             currentUser?.role === UserRole.Admin && currentUser.id !== plan.createdById && !plan.cosignedAtUtc
           }
@@ -574,11 +578,11 @@ function LiveGrowthPipPage() {
       ))}
 
       <Card>
-        <CardContent className="flex items-start gap-3">
-          <Lock className="mt-1 h-4 w-4 text-amber-700" />
+        <CardContent className="pp-pip-item">
+          <Lock className="pp-pip-item-icon" />
           <Flex direction="col">
-            <Flex className="text-xs font-bold">Privacy &amp; Access Notice</Flex>
-            <p className="mt-1 text-xs text-zinc-600">
+            <Flex className="pp-bold-xs">Privacy &amp; Access Notice</Flex>
+            <p className="pp-pip-item-note">
               PIP records are available only to the employee, assigned L1/L2 managers, and HR/Admin. Access is
               enforced by the service.
             </p>
@@ -611,13 +615,18 @@ function LiveGrowthPipPage() {
             const key = `day${day}Objective` as const;
             const fieldError = createForm.formState.errors[key];
             return (
-              <Label key={day} className="flex flex-col gap-1.5">
+              <Label key={day} className="pp-stack">
                 Day {day} Objective
                 <Input {...createForm.register(key)} />
                 <FieldError message={fieldError?.message} />
               </Label>
             );
           })}
+          {createMutation.isError && (
+            <AlertBanner tone="error">
+              {getErrorMessage(createMutation.error, 'Unable to create the plan.')}
+            </AlertBanner>
+          )}
           <Flex direction="row" justify="end" gap="2">
             <Button type="button" variant="secondary" onClick={handleCloseCreatePipModal}>
               Cancel

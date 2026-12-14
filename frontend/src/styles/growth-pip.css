@@ -1,0 +1,49 @@
+@layer utilities {
+  .pp-pip-row {
+    @apply grid gap-2 rounded-xl border border-zinc-200 p-3 md:grid-cols-[auto_1fr_auto] md:items-center;
+  }
+
+  .pp-label-sm {
+    @apply text-sm font-medium;
+  }
+
+  .pp-pip-panel {
+    @apply rounded-xl bg-zinc-50 p-3 text-sm;
+  }
+
+  .pp-pip-alert {
+    @apply rounded-xl border border-amber-200 bg-amber-50 p-3;
+  }
+
+  .pp-pip-heading {
+    @apply mb-2 text-sm font-semibold;
+  }
+
+  .pp-pip-actions {
+    @apply mt-2 gap-2;
+  }
+
+  .pp-pip-label {
+    @apply mb-1 text-xs text-zinc-500;
+  }
+
+  .pp-pip-section {
+    @apply border-t border-zinc-100 pt-3;
+  }
+
+  .pp-pip-field {
+    @apply min-w-56 flex-1;
+  }
+
+  .pp-pip-item {
+    @apply flex items-start gap-3;
+  }
+
+  .pp-pip-item-icon {
+    @apply mt-1 h-4 w-4 text-amber-700;
+  }
+
+  .pp-pip-item-note {
+    @apply mt-1 text-xs text-zinc-600;
+  }
+}

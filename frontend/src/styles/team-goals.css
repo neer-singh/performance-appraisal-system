@@ -1,0 +1,121 @@
+@layer utilities {
+  .pp-team-tag {
+    @apply rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold text-indigo-700;
+  }
+
+  .pp-tone-red {
+    @apply bg-red-50 text-primary-strong;
+  }
+
+  .pp-tone-indigo {
+    @apply bg-indigo-50 text-indigo-700;
+  }
+
+  .pp-team-meta {
+    @apply mt-0.5 text-[11px] text-zinc-500;
+  }
+
+  .pp-numeric {
+    @apply tabular-nums font-medium;
+  }
+
+  .pp-tile-blue {
+    @apply rounded-xl border border-blue-200 bg-blue-50/40 p-4;
+  }
+
+  .pp-tile-blue-label {
+    @apply text-xs font-medium text-blue-700;
+  }
+
+  .pp-metric-blue {
+    @apply text-metric mt-1 text-blue-700;
+  }
+
+  .pp-tile-amber {
+    @apply rounded-xl border border-amber-200 bg-amber-50/40 p-4;
+  }
+
+  .pp-tile-amber-label {
+    @apply text-xs font-medium text-amber-700;
+  }
+
+  .pp-metric-amber {
+    @apply text-metric mt-1 text-amber-700;
+  }
+
+  .pp-tile-emerald {
+    @apply rounded-xl border border-emerald-200 bg-emerald-50/40 p-4;
+  }
+
+  .pp-tile-emerald-label {
+    @apply text-xs font-medium text-emerald-700;
+  }
+
+  .pp-metric-emerald {
+    @apply text-metric mt-1 text-emerald-700;
+  }
+
+  .pp-team-head {
+    @apply border-b border-zinc-200 px-4 py-3;
+  }
+
+  .pp-team-search {
+    @apply relative w-full sm:w-72;
+  }
+
+  .pp-team-search-icon {
+    @apply absolute top-2.5 left-3 h-4 w-4 text-zinc-500;
+  }
+
+  .pp-team-count {
+    @apply rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-600;
+  }
+
+  .pp-team-cell {
+    @apply px-4 py-3;
+  }
+
+  .pp-team-cell-tall {
+    @apply px-4 py-3.5;
+  }
+
+  .pp-team-skeleton {
+    @apply h-40 rounded-lg bg-zinc-100;
+  }
+
+  .pp-team-goal {
+    @apply rounded-xl border border-border bg-muted p-3.5;
+  }
+
+  .pp-team-goal-figure {
+    @apply font-mono text-xs font-medium text-muted-foreground tabular-nums;
+  }
+
+  .pp-pad-xs {
+    @apply p-3 text-xs;
+  }
+
+  .pp-team-goal-title {
+    @apply text-sm font-semibold text-foreground;
+  }
+
+  .pp-team-goal-note {
+    @apply mt-1 text-xs text-muted-foreground;
+  }
+
+  .pp-team-goal-weight {
+    @apply shrink-0 rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-semibold tabular-nums;
+  }
+
+  .pp-team-kpis {
+    @apply mt-3 gap-1.5 border-t border-zinc-100 pt-2.5;
+  }
+
+  .pp-team-kpi-value {
+    @apply font-mono font-medium text-foreground;
+  }
+
+  .pp-level-pill {
+    @apply inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium;
+  }
+}

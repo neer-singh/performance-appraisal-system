@@ -5,15 +5,15 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 import { Flex } from '@/components/ui/Layout';
 
-const sheetVariants = cva('fixed inset-y-0 z-50 flex h-full flex-col shadow-2xl focus:outline-none', {
+const sheetVariants = cva('pp-drawer', {
   variants: {
     side: {
-      right: 'right-0 w-full max-w-xl border-l',
-      left: 'left-0 w-72 max-w-[85vw] border-r',
+      right: 'pp-drawer-right',
+      left: 'pp-drawer-left',
     },
     tone: {
-      default: 'border-border bg-card text-foreground',
-      sidebar: 'border-sidebar-hover bg-sidebar text-white',
+      default: 'pp-drawer-light',
+      sidebar: 'pp-drawer-dark',
     },
   },
   defaultVariants: { side: 'right', tone: 'default' },
@@ -50,7 +50,7 @@ export function Sheet({
   return (
     <DialogPrimitive.Root open={open} onOpenChange={handleSheetOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-overlay/40" />
+        <DialogPrimitive.Overlay className="pp-drawer-overlay" />
         <DialogPrimitive.Content
           className={cn(sheetVariants({ side, tone }), className)}
           aria-describedby={undefined}
@@ -79,25 +79,16 @@ export function Drawer({ open, onClose, title, subtitle, children }: DrawerProps
 
   return (
     <Sheet open={open} onClose={handleCloseDrawer} title={title}>
-      <Flex
-        direction="row"
-        align="start"
-        justify="between"
-        gap="3"
-        className="border-b border-border px-6 py-4"
-      >
+      <Flex direction="row" align="start" justify="between" gap="3" className="pp-panel-head">
         <Flex direction="col" gap="1">
-          <SheetTitle className="font-display text-base font-semibold text-foreground">{title}</SheetTitle>
-          {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
+          <SheetTitle className="pp-card-title">{title}</SheetTitle>
+          {subtitle && <p className="pp-hint-xs">{subtitle}</p>}
         </Flex>
-        <SheetClose
-          aria-label="Close drawer"
-          className="rounded-lg p-1 text-subtle-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
-        >
-          <X className="h-5 w-5" />
+        <SheetClose aria-label="Close drawer" className="pp-panel-close">
+          <X className="pp-icon-lg" />
         </SheetClose>
       </Flex>
-      <Flex direction="col" className="flex-1 overflow-y-auto px-6 py-5">
+      <Flex direction="col" className="pp-drawer-body">
         {children}
       </Flex>
     </Sheet>

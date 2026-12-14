@@ -97,21 +97,17 @@ export function AccessRequestView({
   };
 
   return (
-    <Flex data-testid="access-request-view" direction="col" gap="6" className="mx-auto max-w-2xl">
+    <Flex data-testid="access-request-view" direction="col" gap="6" className="pp-access-shell">
       <Card>
         <CardHeader>
           <Flex direction="row" align="center" justify="between" wrap="wrap" gap="3">
             <Flex direction="row" align="center" gap="3">
-              <Flex
-                align="center"
-                justify="center"
-                className="h-10 w-10 rounded-xl bg-amber-50 text-amber-600"
-              >
-                <ShieldAlert className="h-5 w-5" />
+              <Flex align="center" justify="center" className="pp-access-icon">
+                <ShieldAlert className="pp-icon-lg" />
               </Flex>
               <Flex direction="col">
                 <CardTitle>Workspace Access Approval Required</CardTitle>
-                <p className="mt-0.5 text-xs text-zinc-500">
+                <p className="pp-subline">
                   Signed in via Cloudflare Access as <strong>{status.fullName}</strong> ({status.email})
                 </p>
               </Flex>
@@ -123,7 +119,7 @@ export function AccessRequestView({
               onClick={handleRefreshAccessStatus}
               className="gap-1.5"
             >
-              <RefreshCw className="h-3.5 w-3.5" /> Refresh Status
+              <RefreshCw className="pp-icon-sm" /> Refresh Status
             </Button>
           </Flex>
         </CardHeader>
@@ -132,28 +128,24 @@ export function AccessRequestView({
           {successMsg && <AlertBanner tone="success">{successMsg}</AlertBanner>}
 
           {pendingRequest ? (
-            <Flex
-              direction="col"
-              gap="2"
-              className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-950"
-            >
+            <Flex direction="col" gap="2" className="pp-access-alert">
               <Flex direction="row" align="center" justify="between" wrap="wrap" gap="2">
                 <Flex direction="row" align="center" gap="2" className="font-semibold">
-                  <Clock className="h-4 w-4 text-amber-600" />
+                  <Clock className="pp-access-alert-icon" />
                   <span>Request Pending Administrator Review</span>
                 </Flex>
                 <Badge tone={BadgeTone.Amber}>{pendingRequest.status}</Badge>
               </Flex>
-              <p className="text-xs text-amber-900">
+              <p className="pp-access-alert-text">
                 Requested Role: <strong>{pendingRequest.requestedRole}</strong> &bull; Submitted{' '}
                 {new Date(pendingRequest.submittedAtUtc).toLocaleString()}
               </p>
-              <p className="text-xs text-amber-900">Reason: {pendingRequest.reason}</p>
+              <p className="pp-access-alert-text">Reason: {pendingRequest.reason}</p>
             </Flex>
           ) : (
             <form onSubmit={form.handleSubmit(handleSubmitAccessRequest)} noValidate>
               <Stack>
-                <p className="text-xs text-muted-foreground">
+                <p className="pp-hint-xs">
                   Your verified email is not linked to an active employee record yet. Submit a request below
                   so an administrator can assign your department, reporting manager, and role.
                 </p>
@@ -191,17 +183,12 @@ export function AccessRequestView({
           )}
 
           {status.requests.length > 0 && (
-            <Flex direction="col" gap="2" className="border-t border-zinc-200 pt-4">
+            <Flex direction="col" gap="2" className="pp-divider-top">
               <h2 className="text-eyebrow">Request History</h2>
               {status.requests.map((req) => (
-                <Flex
-                  key={req.id}
-                  direction="col"
-                  gap="1"
-                  className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs text-zinc-700"
-                >
+                <Flex key={req.id} direction="col" gap="1" className="pp-access-note">
                   <Flex direction="row" align="center" justify="between" gap="2">
-                    <span className="font-semibold text-zinc-900">
+                    <span className="pp-strong">
                       Requested {req.requestedRole}
                       {req.assignedRole ? ` (Assigned: ${req.assignedRole})` : ''}
                     </span>

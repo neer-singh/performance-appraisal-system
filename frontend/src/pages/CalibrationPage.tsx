@@ -1,3 +1,6 @@
+import { formatStatus } from '@/lib/utils';
+import { ConfirmButton } from '@/components/ui/ConfirmButton';
+import { RowDetails } from '@/components/ui/RowDetails';
 import { useCycleClosed } from '@/context/useCycleClosed';
 import { PageShell } from '@/components/ui/Shell';
 import { Input, Label } from '@/components/ui/Form';
@@ -47,8 +50,9 @@ interface LiveCalibrationRow {
   potential: number;
 }
 
-const TARGET_DISTRIBUTION = [10, 15, 45, 20, 10];
-const BAND_SHORT = ['1 Developing', '2 Emerging', '3 Proficient', '4 Strong', '5 Role model'];
+// Same curve as RATING_GUIDELINE in the analytics service.
+const TARGET_DISTRIBUTION = [5, 15, 60, 15, 5];
+const BAND_SHORT = ['1\nDeveloping', '2\nEmerging', '3\nProficient', '4\nStrong', '5\nRole model'];
 
 export function CalibrationPage() {
   return <LiveCalibrationPage />;
@@ -128,78 +132,91 @@ function LiveCalibrationRosterRow({
   };
 
   return (
-    <Grid className="grid gap-3 rounded-xl border border-zinc-200 p-3 md:grid-cols-[1.4fr_1fr_1fr_1fr_2fr_auto] md:items-center">
+    <Grid className="pp-calibration-row">
       <Flex direction="col">
         <Flex className="font-semibold">{person.name}</Flex>
-        <Flex className="text-xs text-zinc-500">
-          {person.title} · {review?.status ?? 'Review unavailable'}
+        <Flex className="pp-muted-xs">
+          {person.title} · {review ? formatStatus(review.status) : 'Review unavailable'}
         </Flex>
       </Flex>
       <Badge tone={BadgeTone.Slate}>Composite {person.l1Score ? person.l1Score.toFixed(2) : '—'}</Badge>
-      <Select
-        value={String(performance)}
-        onValueChange={handleSelectPerformanceLevel}
-        aria-label={`Performance for ${person.name}`}
-        disabled={cycleClosed || !sessionId || isAdjustmentPending}
-        data-testid="performance-level-select"
-        size="sm"
-        className="w-auto"
-        options={[
-          { value: '1', label: 'Performance 1 · Low' },
-          { value: '2', label: 'Performance 2 · Medium' },
-          { value: '3', label: 'Performance 3 · High' },
-        ]}
-      />
-      <Select
-        value={String(potential)}
-        onValueChange={handleSelectPotentialLevel}
-        aria-label={`Potential for ${person.name}`}
-        disabled={cycleClosed || !sessionId || isAdjustmentPending}
-        data-testid="potential-level-select"
-        size="sm"
-        className="w-auto"
-        options={[
-          { value: '1', label: 'Potential 1 · Low' },
-          { value: '2', label: 'Potential 2 · Medium' },
-          { value: '3', label: 'Potential 3 · High' },
-        ]}
-      />
-      <Input
-        aria-label={`Calibration reason for ${person.name}`}
-        value={reason}
-        disabled={cycleClosed}
-        onChange={handleOverrideReasonChange}
-        placeholder="Reason for override *"
-        size="sm"
-      />
-      <Flex align="center" wrap="wrap" gap="2">
-        {!cycleClosed && (
-          <Button
-            size="sm"
-            disabled={!sessionId || !reason.trim() || isAdjustmentPending}
-            onClick={handleSaveCalibrationRow}
-          >
-            Save
-          </Button>
-        )}
-        {sessionId && (
-          <Button size="sm" variant="secondary" onClick={handleOpenCalibrationAudit}>
-            <History className="h-3.5 w-3.5" />
-            <span>Audit</span>
-          </Button>
-        )}
-        {!cycleClosed && isAdmin && review?.status === AppraisalReviewStatus.L2Submitted && (
-          <Button size="sm" disabled={isFinalizePending} onClick={handleFinalizeEmployeeReview}>
-            Finalize Review
-          </Button>
-        )}
-      </Flex>
+      <RowDetails name={person.name}>
+        <Select
+          value={performance ? String(performance) : ''}
+          placeholder="Select performance"
+          onValueChange={handleSelectPerformanceLevel}
+          aria-label={`Performance for ${person.name}`}
+          disabled={cycleClosed || !sessionId || isAdjustmentPending}
+          data-testid="performance-level-select"
+          size="sm"
+          className="w-auto"
+          options={[
+            { value: '1', label: 'Performance 1 · Low' },
+            { value: '2', label: 'Performance 2 · Medium' },
+            { value: '3', label: 'Performance 3 · High' },
+          ]}
+        />
+        <Select
+          value={potential ? String(potential) : ''}
+          placeholder="Select potential"
+          onValueChange={handleSelectPotentialLevel}
+          aria-label={`Potential for ${person.name}`}
+          disabled={cycleClosed || !sessionId || isAdjustmentPending}
+          data-testid="potential-level-select"
+          size="sm"
+          className="w-auto"
+          options={[
+            { value: '1', label: 'Potential 1 · Low' },
+            { value: '2', label: 'Potential 2 · Medium' },
+            { value: '3', label: 'Potential 3 · High' },
+          ]}
+        />
+        <Input
+          aria-label={`Calibration reason for ${person.name}`}
+          value={reason}
+          disabled={cycleClosed}
+          onChange={handleOverrideReasonChange}
+          placeholder="Reason for override *"
+          size="sm"
+        />
+        <Flex align="center" wrap="wrap" gap="2">
+          {!cycleClosed && sessionId && (
+            <Button
+              size="sm"
+              disabled={!performance || !potential || !reason.trim() || isAdjustmentPending}
+              onClick={handleSaveCalibrationRow}
+            >
+              Save
+            </Button>
+          )}
+          {sessionId && (
+            <Button size="sm" variant="secondary" onClick={handleOpenCalibrationAudit}>
+              <History className="pp-icon-sm" />
+              <span>Audit</span>
+            </Button>
+          )}
+          {!cycleClosed && isAdmin && review?.status === AppraisalReviewStatus.L2Submitted && (
+            <ConfirmButton
+              size="sm"
+              disabled={isFinalizePending}
+              question="Finalize this review?"
+              detail="The final score is released to the employee. This cannot be undone."
+              onConfirm={handleFinalizeEmployeeReview}
+            >
+              Finalize Review
+            </ConfirmButton>
+          )}
+        </Flex>
+      </RowDetails>
     </Grid>
   );
 }
 
 function LiveCalibrationPage() {
   const { currentUser, activeCycle, selectedUserId } = useAuth();
+  const [nameFilter, setNameFilter] = useState('');
+  const handleNameFilterChange = (event: React.ChangeEvent<HTMLInputElement>) =>
+    setNameFilter(event.target.value);
   const cycleClosed = useCycleClosed();
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
@@ -353,8 +370,10 @@ function LiveCalibrationPage() {
     const adjustment = latest.get(person.employeeId);
     const score = review?.compositeScore ?? 0;
     const { band, label: bandLabel } = getPerformanceBand(score);
-    const performance = adjustment?.performance ?? Math.max(1, Math.min(3, Math.round(score) - 2 || 2));
-    const potential = adjustment?.potential ?? 2;
+    // Nobody is placed in the matrix until they have a score or a saved adjustment.
+    const suggested = score > 0 ? Math.max(1, Math.min(3, Math.round(score) - 2 || 2)) : 0;
+    const performance = adjustment?.performance ?? suggested;
+    const potential = adjustment?.potential ?? (score > 0 ? 2 : 0);
     return {
       id: person.employeeId,
       name: person.fullName,
@@ -362,7 +381,7 @@ function LiveCalibrationPage() {
       l1Score: score,
       band,
       bandLabel,
-      nineBox: getNineBoxPlacement(performance, potential),
+      nineBox: performance && potential ? getNineBoxPlacement(performance, potential) : '',
       status: adjustment ? ('Calibrated' as const) : ('Pending' as const),
       performance,
       potential,
@@ -395,7 +414,7 @@ function LiveCalibrationPage() {
     tooltip: { trigger: 'axis' },
     legend: { top: 0, right: 0 },
     grid: { left: 36, right: 16, top: 32, bottom: 28 },
-    xAxis: { type: 'category', data: BAND_SHORT },
+    xAxis: { type: 'category', data: BAND_SHORT, axisLabel: { interval: 0, fontSize: 11 } },
     yAxis: { type: 'value', max: 100, axisLabel: { formatter: '{value}%' } },
     series: [
       { name: 'Actual %', type: 'bar', data: distributions, itemStyle: { color: themeColor('primary') } },
@@ -416,20 +435,20 @@ function LiveCalibrationPage() {
         actions={
           !cycleClosed && currentUser?.role === UserRole.Admin ? (
             <Button disabled={createSessionMutation.isPending} onClick={handleOpenCreateSessionModal}>
-              <Plus className="h-4 w-4" />
+              <Plus className="pp-icon" />
               <span>New Calibration Session</span>
             </Button>
           ) : undefined
         }
       />
-      {sessionsQuery.isLoading && <LoadingSkeleton className="h-10 rounded-xl bg-zinc-100" />}
+      {sessionsQuery.isLoading && <LoadingSkeleton className="pp-calibration-skeleton" />}
       {sessionsQuery.isError && (
         <AlertBanner tone="error" className="text-sm">
           Unable to load calibration sessions.
         </AlertBanner>
       )}
       {!!sessionsQuery.data?.length && (
-        <Label className="flex flex-col gap-1.5 max-w-lg">
+        <Label className="pp-narrow-form">
           Calibration session
           <Select
             value={sessionId}
@@ -439,7 +458,7 @@ function LiveCalibrationPage() {
             options={[
               ...sessionsQuery.data.map((session) => ({
                 value: session.id,
-                label: `${session.name} · ${new Date(session.createdAtUtc).toLocaleDateString()}`,
+                label: `${session.name} · ${new Date(session.createdAtUtc).toLocaleDateString('en-IN', { dateStyle: 'medium' })}`,
               })),
             ]}
           />
@@ -477,25 +496,24 @@ function LiveCalibrationPage() {
           </CardHeader>
           <CardContent>
             <EChartBox option={chartOption} height={260} />
+            {roster.filter((row) => row.l1Score > 0).length < 5 && (
+              <p className="pp-hint-xs">Fewer than 5 rated people: too few to compare with the guideline.</p>
+            )}
           </CardContent>
         </Card>
         <Card>
           <CardHeader>
             <CardTitle>3×3 9-Box Talent Matrix</CardTitle>
-            <CardDescription>Potential vs. performance from persisted adjustments.</CardDescription>
+            <CardDescription>Potential vs. performance from saved adjustments.</CardDescription>
           </CardHeader>
           <CardContent>
             <Grid cols="3" gap="2">
               {nineBoxCells.flat().map((cell) => {
                 const members = roster.filter((row) => row.nineBox === cell);
                 return (
-                  <Flex
-                    direction="col"
-                    key={cell}
-                    className="min-h-24 rounded-xl border border-zinc-200 bg-zinc-50 p-2 text-xs"
-                  >
+                  <Flex direction="col" key={cell} className="pp-nine-box-cell">
                     <Flex className="font-semibold">{cell}</Flex>
-                    <Flex className="mt-2 gap-1" direction="col">
+                    <Flex className="pp-nav-group" direction="col">
                       {members.map((member) => (
                         <Flex key={member.id}>{member.name}</Flex>
                       ))}
@@ -504,6 +522,15 @@ function LiveCalibrationPage() {
                 );
               })}
             </Grid>
+            {roster.some((row) => !row.nineBox) && (
+              <p className="pp-calibration-footnote">
+                Not rated yet ({roster.filter((row) => !row.nineBox).length}):{' '}
+                {roster
+                  .filter((row) => !row.nineBox)
+                  .map((row) => row.name)
+                  .join(', ')}
+              </p>
+            )}
           </CardContent>
         </Card>
       </Grid>
@@ -516,29 +543,36 @@ function LiveCalibrationPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="gap-3">
-          {roster.map((person) => (
-            <LiveCalibrationRosterRow
-              key={person.id}
-              person={person}
-              review={reviews.get(person.id)}
-              sessionId={sessionId}
-              performance={performances[person.id] ?? person.performance}
-              potential={potentials[person.id] ?? person.potential}
-              reason={reasons[person.id] ?? ''}
-              isAdmin={currentUser?.role === UserRole.Admin}
-              isAdjustmentPending={adjustmentMutation.isPending}
-              isFinalizePending={finalizeMutation.isPending}
-              onPerformanceChange={handleUpdatePerformanceLevel}
-              onPotentialChange={handleUpdatePotentialLevel}
-              onReasonChange={handleUpdateOverrideReason}
-              onSaveAdjustment={handleSaveCalibrationAdjustment}
-              onOpenAudit={handleOpenAuditModal}
-              onFinalizeReview={handleFinalizeReviewCalibration}
-            />
-          ))}
-          {!roster.length && (
-            <Flex className="text-sm text-zinc-500">No employees in your calibration scope.</Flex>
-          )}
+          <Input
+            aria-label="Search people"
+            placeholder="Search by name"
+            value={nameFilter}
+            onChange={handleNameFilterChange}
+            className="max-w-sm"
+          />
+          {roster
+            .filter((row) => row.name.toLowerCase().includes(nameFilter.trim().toLowerCase()))
+            .map((person) => (
+              <LiveCalibrationRosterRow
+                key={person.id}
+                person={person}
+                review={reviews.get(person.id)}
+                sessionId={sessionId}
+                performance={performances[person.id] ?? person.performance}
+                potential={potentials[person.id] ?? person.potential}
+                reason={reasons[person.id] ?? ''}
+                isAdmin={currentUser?.role === UserRole.Admin}
+                isAdjustmentPending={adjustmentMutation.isPending}
+                isFinalizePending={finalizeMutation.isPending}
+                onPerformanceChange={handleUpdatePerformanceLevel}
+                onPotentialChange={handleUpdatePotentialLevel}
+                onReasonChange={handleUpdateOverrideReason}
+                onSaveAdjustment={handleSaveCalibrationAdjustment}
+                onOpenAudit={handleOpenAuditModal}
+                onFinalizeReview={handleFinalizeReviewCalibration}
+              />
+            ))}
+          {!roster.length && <Flex className="pp-hint-sm">No employees in your calibration scope.</Flex>}
         </CardContent>
       </Card>
 
@@ -549,7 +583,7 @@ function LiveCalibrationPage() {
         description="Start a new committee calibration session for the active cycle."
       >
         <form className="space-y-3" onSubmit={handleCreateSessionSubmit}>
-          <Label className="flex flex-col gap-1.5">
+          <Label className="pp-stack">
             Session Name *
             <Input {...registerSession('name')} placeholder="e.g., Engineering Q4 Calibration" />
             <FieldError message={sessionErrors.name?.message} />
@@ -571,23 +605,19 @@ function LiveCalibrationPage() {
         title={`Calibration Audit — ${auditTarget?.name ?? ''}`}
         description="Immutable append-only log of 9-box placement changes and justifications."
       >
-        <Flex className="max-h-80 gap-2 overflow-y-auto" direction="col">
-          {auditQuery.isLoading && <LoadingSkeleton className="h-16 rounded-lg bg-zinc-100" />}
+        <Flex className="pp-audit-list" direction="col">
+          {auditQuery.isLoading && <LoadingSkeleton className="pp-audit-skeleton" />}
           {auditQuery.data?.map((entry, idx) => (
-            <Flex
-              direction="col"
-              key={idx}
-              className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs"
-            >
-              <Flex direction="row" align="center" justify="between" className="font-semibold text-zinc-900">
+            <Flex direction="col" key={idx} className="pp-info-box">
+              <Flex direction="row" align="center" justify="between" className="pp-strong">
                 <span>{entry.action}</span>
                 <span className="text-zinc-500">{formatDateTime(entry.createdAtUtc)}</span>
               </Flex>
-              <Flex className="mt-1 text-zinc-700">{entry.reason}</Flex>
+              <Flex className="pp-top-note">{entry.reason}</Flex>
             </Flex>
           ))}
           {!auditQuery.isLoading && (auditQuery.data ?? []).length === 0 && (
-            <Flex className="text-xs text-zinc-500">No overrides logged yet in this session.</Flex>
+            <Flex className="pp-muted-xs">No overrides logged yet in this session.</Flex>
           )}
         </Flex>
       </Modal>

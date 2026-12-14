@@ -10,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
  * - Stack: generic vertical rhythm, gap-4 by default
  */
 export function PageShell({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <Flex direction="col" gap="6" className={cn('w-full min-w-0', className)} {...props} />;
+  return <Flex direction="col" gap="6" className={cn('pp-page-shell', className)} {...props} />;
 }
 
 interface SectionProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'title'> {
@@ -35,7 +35,7 @@ export function Section({
   return (
     <Card className={className} {...props}>
       {(title || actions) && (
-        <CardHeader className="flex-row items-start justify-between gap-3">
+        <CardHeader className="pp-section-head">
           <Flex direction="col" gap="1" className="min-w-0">
             {title && <CardTitle>{title}</CardTitle>}
             {description && <CardDescription>{description}</CardDescription>}

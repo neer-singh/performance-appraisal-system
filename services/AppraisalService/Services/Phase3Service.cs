@@ -416,27 +416,22 @@ public sealed class Phase3Service(
     public async Task<ServiceResult<CompensationRecommendationDto>> GetCompensationAsync(
         Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> roles, CancellationToken ct)
     {
-        bool employeeOnlyView = false;
-        if (!HasRole(roles, AppRoles.Admin))
+        // Your own record, whatever your role: only once it is approved.
+        bool employeeOnlyView = actorId == employeeId;
+        if (employeeOnlyView && !HasRole(roles, AppRoles.Employee) && !HasRole(roles, AppRoles.Manager) && !HasRole(roles, AppRoles.Admin))
         {
-            if (actorId == employeeId)
-            {
-                if (!HasRole(roles, AppRoles.Employee))
-                {
-                    return Forbidden<CompensationRecommendationDto>("Employee role required.");
-                }
+            return Forbidden<CompensationRecommendationDto>("Employee role required.");
+        }
 
-                employeeOnlyView = true;
-            }
-            else
+        if (!employeeOnlyView && !HasRole(roles, AppRoles.Admin))
+        {
+            ServiceResult<CompensationRecommendationDto>? auth = await CheckManager<CompensationRecommendationDto>(actorId, employeeId, cycleId, roles, ct);
+            if (auth is not null)
             {
-                ServiceResult<CompensationRecommendationDto>? auth = await CheckManager<CompensationRecommendationDto>(actorId, employeeId, cycleId, roles, ct);
-                if (auth is not null)
-                {
-                    return auth;
-                }
+                return auth;
             }
         }
+
         CompensationRecommendation? item = await db.CompensationRecommendations.FirstOrDefaultAsync(x => x.CycleId == cycleId && x.EmployeeId == employeeId, ct);
         if (item is null || (employeeOnlyView && item.Status != CompensationStatus.Approved))
         {

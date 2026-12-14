@@ -16,22 +16,19 @@ export interface SelectOption {
   disabled?: boolean;
 }
 
-const selectTriggerVariants = cva(
-  'inline-flex w-full items-center justify-between gap-2 rounded-xl border bg-white text-left text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-subtle-foreground aria-[invalid=true]:border-red-400',
-  {
-    variants: {
-      size: {
-        default: 'min-h-10 px-3 text-sm',
-        sm: 'min-h-[34px] px-2.5 text-xs font-semibold',
-      },
-      tone: {
-        default: 'border-border hover:border-border-strong',
-        ghost: 'border-transparent bg-transparent px-1 hover:bg-accent',
-      },
+const selectTriggerVariants = cva('pp-select', {
+  variants: {
+    size: {
+      default: 'pp-control-md',
+      sm: 'pp-select-sm',
     },
-    defaultVariants: { size: 'default', tone: 'default' },
+    tone: {
+      default: 'pp-select-outline',
+      ghost: 'pp-select-ghost',
+    },
   },
-);
+  defaultVariants: { size: 'default', tone: 'default' },
+});
 
 export interface SelectProps extends VariantProps<typeof selectTriggerVariants> {
   options: SelectOption[];
@@ -87,26 +84,22 @@ export const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
         >
           <SelectPrimitive.Value placeholder={placeholder ?? 'Select…'} />
           <SelectPrimitive.Icon asChild>
-            <ChevronDown className="h-4 w-4 shrink-0 text-subtle-foreground" aria-hidden />
+            <ChevronDown className="pp-select-chevron" aria-hidden />
           </SelectPrimitive.Icon>
         </SelectPrimitive.Trigger>
         <SelectPrimitive.Portal>
-          <SelectPrimitive.Content
-            position="popper"
-            sideOffset={4}
-            className="z-[60] max-h-72 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-xl border border-border bg-white shadow-lg"
-          >
+          <SelectPrimitive.Content position="popper" sideOffset={4} className="pp-select-menu">
             <SelectPrimitive.Viewport className="p-1">
               {options.map((option) => (
                 <SelectPrimitive.Item
                   key={option.value}
                   value={toRadixValue(option.value)}
                   disabled={option.disabled}
-                  className="relative flex cursor-pointer items-center rounded-lg py-2 pr-8 pl-2.5 text-sm text-foreground outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-muted"
+                  className="pp-select-item"
                 >
                   <SelectPrimitive.ItemText>{option.label}</SelectPrimitive.ItemText>
-                  <SelectPrimitive.ItemIndicator className="absolute right-2 inline-flex items-center">
-                    <Check className="h-4 w-4 text-primary" aria-hidden />
+                  <SelectPrimitive.ItemIndicator className="pp-select-check">
+                    <Check className="pp-icon-primary" aria-hidden />
                   </SelectPrimitive.ItemIndicator>
                 </SelectPrimitive.Item>
               ))}

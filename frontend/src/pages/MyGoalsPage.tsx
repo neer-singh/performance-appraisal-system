@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Clock, History, Plus, Save, Send, Target, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { setUnsaved } from '@/lib/unsaved';
 import { useAuth } from '@/context/AuthContext';
 import { getGoalNextStep, isGoalEditable } from '@/lib/appraisalUtils';
 import { formatDateTime, formatPercent, getErrorMessage, roundTo } from '@/lib/utils';
@@ -77,7 +78,7 @@ function RemoveKpiButton({ index, onRemove }: { index: number; onRemove: (idx: n
       variant="danger-ghost"
       size="icon"
     >
-      <Trash2 className="h-3.5 w-3.5" />
+      <Trash2 className="pp-icon-sm" />
     </Button>
   );
 }
@@ -96,7 +97,7 @@ function RemoveKraButton({ index, onRemove }: { index: number; onRemove: (idx: n
       size="icon"
       className="mt-5"
     >
-      <Trash2 className="h-4 w-4" />
+      <Trash2 className="pp-icon" />
     </Button>
   );
 }
@@ -131,26 +132,28 @@ function KpiRows({
   };
 
   return (
-    <Flex direction="col" className="mt-4 rounded-lg border border-zinc-200 bg-zinc-50/70 p-3.5">
+    <Flex direction="col" className="pp-goal-activity">
       <Flex align="center" justify="between" className="mb-2.5">
         <span className="text-eyebrow">Measurable KPIs ({fields.length})</span>
         {!readOnly && (
           <Button type="button" onClick={handleAppendKpiRow} variant="danger-ghost" size="sm">
-            <Plus className="h-3.5 w-3.5" /> Add KPI
+            <Plus className="pp-icon-sm" /> Add KPI
           </Button>
         )}
       </Flex>
+
+      <Grid cols="1" gap="2" className="pp-kpi-columns">
+        <span className="sm:col-span-4">Metric</span>
+        <span className="sm:col-span-2">Target</span>
+        <span className="sm:col-span-2">Unit</span>
+        <span className="sm:col-span-4">Measured by</span>
+      </Grid>
 
       <Flex className="gap-2.5" direction="col">
         {fields.map((kpiField, kpiIdx) => {
           const kpiErr = kraErrors?.kpis?.[kpiIdx];
           return (
-            <Grid
-              key={kpiField.id}
-              cols="1"
-              gap="2"
-              className="items-start rounded-lg border border-zinc-200 bg-white p-2.5 sm:grid-cols-12"
-            >
+            <Grid key={kpiField.id} cols="1" gap="2" className="pp-kpi-row">
               <Flex direction="col" gap="1" className="sm:col-span-4">
                 <Input
                   {...register(`kras.${kraIndex}.kpis.${kpiIdx}.metricName`)}
@@ -169,7 +172,7 @@ function KpiRows({
                   step="any"
                   inputMode="decimal"
                   disabled={readOnly}
-                  placeholder="99.95"
+                  placeholder="e.g. 99.95"
                   suffix={watchedUnits?.[kpiIdx]?.unit || undefined}
                   aria-label={`KRA ${kraIndex + 1} KPI ${kpiIdx + 1} target`}
                   aria-invalid={Boolean(kpiErr?.targetValue)}
@@ -262,6 +265,19 @@ export function MyGoalsEditor({
       })),
     },
   });
+
+  useEffect(() => {
+    const dirty = canEdit && isDirty;
+    setUnsaved(dirty);
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (dirty) event.preventDefault();
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      setUnsaved(false);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, [canEdit, isDirty]);
 
   useEffect(() => {
     reset({
@@ -360,22 +376,22 @@ export function MyGoalsEditor({
       {/* Header */}
       <Flex direction="row" align="center" justify="between" wrap="wrap" gap="3">
         <Flex direction="col">
-          <h1 className="text-xl font-semibold tracking-tight text-zinc-900">My Goals (KRA / KPI)</h1>
-          <p className="mt-1 text-sm text-zinc-500">
+          <h1 className="pp-goals-title">My Goals (KRA / KPI)</h1>
+          <p className="pp-goals-subtitle">
             {cycleName} &bull; Define measurable outcomes totaling exactly 100.00% weightage.
           </p>
         </Flex>
 
         <Button type="button" onClick={handleOpenTimelineDrawer} variant="secondary">
-          <History className="h-4 w-4 text-zinc-500" />
+          <History className="pp-goals-icon" />
           Activity &amp; Feedback ({initialPlan.reviews.length})
         </Button>
       </Flex>
 
       {/* Feedback Banner if Changes Requested / Unlocked */}
       {initialPlan.status === GoalStatus.ChangesRequested && latestChangeRequest && (
-        <AlertBanner tone="warning" className="flex items-start gap-3 p-4">
-          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+        <AlertBanner tone="warning" className="pp-goals-alert">
+          <AlertCircle className="pp-goals-alert-icon" />
           <Flex direction="col">
             <Flex direction="row" className="font-semibold">
               {latestChangeRequest.decision === 'Unlocked'
@@ -383,20 +399,20 @@ export function MyGoalsEditor({
                 : 'Changes Requested by Manager'}{' '}
               ({latestChangeRequest.reviewerName})
             </Flex>
-            <p className="mt-0.5 text-amber-800">{latestChangeRequest.comment}</p>
+            <p className="pp-goals-alert-text">{latestChangeRequest.comment}</p>
           </Flex>
         </AlertBanner>
       )}
 
       {savedNotice && (
-        <AlertBanner tone="success" className="flex items-center gap-2 p-3">
-          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+        <AlertBanner tone="success" className="pp-goals-success">
+          <CheckCircle2 className="pp-success-icon" />
           {savedNotice}
         </AlertBanner>
       )}
 
       {/* Plan summary (Stitch 01: KRAs · KPIs · weightage · status) */}
-      <Grid cols="1-sm-2" gap="4" className="lg:grid-cols-4">
+      <Grid cols="1-sm-2" gap="4" className="pp-stat-grid">
         <BentoStatCard label="Total KRAs" value={watchedKras.length} subtext="Key result areas" />
         <BentoStatCard
           label="KPI Count"
@@ -418,10 +434,10 @@ export function MyGoalsEditor({
       </Grid>
 
       {/* Sticky 100% Weightage Progress Bar */}
-      <Flex className="sticky top-16 z-20 rounded-xl border border-zinc-200 bg-white/95 p-4 shadow-sm backdrop-blur">
-        <Flex direction="col-lg-row" gap="4" className="lg:items-center lg:justify-between">
-          <Flex direction="col" className="min-w-0 flex-1">
-            <Flex direction="row" align="center" justify="between" className="text-xs font-medium">
+      <Flex className="pp-weight-bar">
+        <Flex direction="col-lg-row" gap="4" className="pp-weight-bar-layout">
+          <Flex direction="col" className="pp-grow">
+            <Flex direction="row" align="center" justify="between" className="pp-medium-xs">
               <Flex direction="row" align="center" gap="2">
                 <span className="text-zinc-600">Total KRA Weightage Allocation</span>
                 <StatusPill status={initialPlan.status} />
@@ -438,7 +454,7 @@ export function MyGoalsEditor({
                 {formatPercent(totalWeightage)} / 100.00%
               </span>
             </Flex>
-            <Flex className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-zinc-100">
+            <Flex className="pp-weight-track">
               <Flex
                 className={`h-full transition-all duration-300 ${
                   isWeightage100 ? 'bg-emerald-500' : totalWeightage > 100 ? 'bg-red-500' : 'bg-amber-500'
@@ -446,11 +462,13 @@ export function MyGoalsEditor({
                 style={{ width: `${Math.min(Math.max(totalWeightage, 0), 100)}%` }}
               />
             </Flex>
-            <p className="mt-1.5 text-xs text-zinc-500">
+            <p className="pp-weight-note">
               {cycleClosed
                 ? 'The cycle is closed, so this plan can no longer change.'
                 : isWeightage100
-                  ? 'Weightage is balanced at 100.00% and ready for manager approval.'
+                  ? canEdit
+                    ? 'Weightage is balanced at 100.00%. You can submit it.'
+                    : 'Weightage is balanced at 100.00%.'
                   : remaining > 0
                     ? `Add ${formatPercent(remaining)} more weightage to enable goal submission.`
                     : `Reduce weightage by ${formatPercent(Math.abs(remaining))} to match 100.00%.`}
@@ -458,9 +476,9 @@ export function MyGoalsEditor({
           </Flex>
 
           {canEdit && (
-            <Grid className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+            <Grid className="pp-goals-actions">
               <Button type="button" onClick={handleAppendKraCard} variant="secondary">
-                <Plus className="h-3.5 w-3.5" /> Add KRA
+                <Plus className="pp-icon-sm" /> Add KRA
               </Button>
 
               <Button
@@ -469,16 +487,16 @@ export function MyGoalsEditor({
                 disabled={isSaving || isSubmitting}
                 variant="secondary"
               >
-                <Save className="h-3.5 w-3.5" /> {isSaving ? 'Saving...' : 'Save Draft'}
+                <Save className="pp-icon-sm" /> {isSaving ? 'Saving...' : 'Save Draft'}
               </Button>
 
               <Button
                 type="button"
                 onClick={handleSubmit(handleOpenSubmitConfirmModal)}
                 disabled={!isWeightage100 || isSaving || isSubmitting}
-                className="col-span-2 sm:col-span-1"
+                className="pp-goals-submit"
               >
-                <Send className="h-3.5 w-3.5" />
+                <Send className="pp-icon-sm" />
                 {isSubmitting ? 'Submitting...' : 'Submit for Approval'}
               </Button>
             </Grid>
@@ -490,23 +508,18 @@ export function MyGoalsEditor({
 
       {/* Empty State or KRA Cards */}
       {kraFields.length === 0 ? (
-        <Flex
-          direction="col"
-          align="center"
-          justify="center"
-          className="rounded-xl border border-dashed border-zinc-300 bg-white px-6 py-14 text-center"
-        >
-          <Flex align="center" justify="center" className="h-12 w-12 rounded-full bg-red-50 text-primary">
-            <Target className="h-6 w-6" />
+        <Flex direction="col" align="center" justify="center" className="pp-goals-empty">
+          <Flex align="center" justify="center" className="pp-goals-empty-icon">
+            <Target className="pp-icon-xl" />
           </Flex>
-          <h3 className="mt-4 text-base font-semibold text-zinc-900">Start setting your cycle goals</h3>
-          <p className="mt-1.5 max-w-md text-sm text-zinc-500">
+          <h3 className="pp-goals-empty-title">Start setting your cycle goals</h3>
+          <p className="pp-goals-empty-text">
             Break your role responsibilities into 3–5 Key Result Areas (KRAs) with measurable KPIs totaling
             100%.
           </p>
           {canEdit && (
             <Button type="button" onClick={handleAppendFirstKraCard} size="lg" className="mt-5">
-              <Plus className="h-4 w-4" /> Add First KRA
+              <Plus className="pp-icon" /> Add First KRA
             </Button>
           )}
         </Flex>
@@ -517,11 +530,9 @@ export function MyGoalsEditor({
             return (
               <Card direction="col" key={kraField.id} className="p-5">
                 <Flex direction="row" align="start" justify="between" wrap="wrap" gap="4">
-                  <Flex className="min-w-[240px] flex-1 gap-3" direction="col">
+                  <Flex className="pp-kra-head" direction="col">
                     <Flex direction="row" align="center" gap="2">
-                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-zinc-100 text-xs font-semibold text-zinc-600">
-                        {idx + 1}
-                      </span>
+                      <span className="pp-kra-index">{idx + 1}</span>
                       <Input
                         {...register(`kras.${idx}.title`)}
                         disabled={readOnly}
@@ -532,7 +543,7 @@ export function MyGoalsEditor({
                       />
                     </Flex>
                     {kraErr?.title?.message && (
-                      <Flex className="-mt-2 pl-8">
+                      <Flex className="pp-kra-sub">
                         <FieldError message={kraErr.title.message} />
                       </Flex>
                     )}
@@ -566,7 +577,7 @@ export function MyGoalsEditor({
                         disabled={readOnly}
                         aria-label={`KRA ${idx + 1} weightage`}
                         aria-invalid={Boolean(kraErr?.weightage)}
-                        className="text-right font-semibold tabular-nums"
+                        className="pp-kra-weight"
                       />
                     </FormField>
                     {!readOnly && <RemoveKraButton index={idx} onRemove={handleRemoveKraAt} />}
@@ -594,21 +605,17 @@ export function MyGoalsEditor({
         description="Once submitted, your KRAs become read-only until your manager approves them or requests changes."
       >
         <Flex className="gap-4" direction="col">
-          <Flex direction="col" className="rounded-lg border border-zinc-200 bg-zinc-50 p-3.5 text-sm">
+          <Flex direction="col" className="pp-goals-feedback">
             <Flex direction="row" justify="between">
               <span className="text-zinc-600">KRAs Defined</span>
-              <span className="font-semibold text-zinc-900">{watchedKras.length}</span>
+              <span className="pp-strong">{watchedKras.length}</span>
             </Flex>
             <Flex direction="row" justify="between" className="mt-1.5">
               <span className="text-zinc-600">Total Weightage</span>
-              <span className="font-semibold text-emerald-700 tabular-nums">
-                {formatPercent(totalWeightage)}
-              </span>
+              <span className="pp-goals-approved">{formatPercent(totalWeightage)}</span>
             </Flex>
             {isDirty && (
-              <p className="mt-2 text-xs text-blue-700">
-                Unsaved edits will be saved automatically before submission.
-              </p>
+              <p className="pp-goals-info">Unsaved edits will be saved automatically before submission.</p>
             )}
           </Flex>
 
@@ -634,25 +641,19 @@ export function MyGoalsEditor({
           <Flex>
             <h3 className="text-eyebrow">Manager &amp; HR Reviews</h3>
             {initialPlan.reviews.length === 0 ? (
-              <p className="mt-2 text-sm text-zinc-500">No review comments recorded yet.</p>
+              <p className="pp-goals-muted">No review comments recorded yet.</p>
             ) : (
-              <Flex className="mt-3 gap-3" direction="col">
+              <Flex className="pp-goals-thread" direction="col">
                 {initialPlan.reviews.map((rev) => (
-                  <Flex
-                    direction="col"
-                    key={rev.id}
-                    className="rounded-lg border border-zinc-200 p-3.5 text-sm"
-                  >
+                  <Flex direction="col" key={rev.id} className="pp-goals-comment">
                     <Flex direction="row" align="center" justify="between">
-                      <span className="font-medium text-zinc-900">
+                      <span className="pp-name">
                         {rev.reviewerName} ({rev.reviewerRole})
                       </span>
-                      <span className="text-xs font-semibold text-blue-700">{rev.decision}</span>
+                      <span className="pp-goals-comment-author">{rev.decision}</span>
                     </Flex>
-                    {rev.comment && <p className="mt-1.5 text-zinc-600">{rev.comment}</p>}
-                    <Flex className="mt-1.5 text-[11px] text-zinc-400">
-                      {formatDateTime(rev.createdAtUtc)}
-                    </Flex>
+                    {rev.comment && <p className="pp-goals-comment-body">{rev.comment}</p>}
+                    <Flex className="pp-goals-comment-time">{formatDateTime(rev.createdAtUtc)}</Flex>
                   </Flex>
                 ))}
               </Flex>
@@ -662,17 +663,17 @@ export function MyGoalsEditor({
           <Flex direction="col">
             <h3 className="text-eyebrow">Audit Trail</h3>
             {timelineQuery.isLoading ? (
-              <p className="mt-2 text-xs text-zinc-500">Loading audit events...</p>
+              <p className="pp-top-meta">Loading audit events...</p>
             ) : (
-              <Flex className="mt-3 gap-2.5" direction="col">
+              <Flex className="pp-actions-row" direction="col">
                 {(timelineQuery.data ?? []).map((ev) => (
                   <Flex direction="row" key={ev.id} align="start" gap="2.5" className="text-xs">
-                    <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                    <Clock className="pp-goals-audit-icon" />
                     <Flex direction="col">
-                      <span className="font-semibold text-zinc-800">{ev.action}</span>{' '}
+                      <span className="pp-emphasis">{ev.action}</span>{' '}
                       <span className="text-zinc-500">by {ev.actorRole}</span>
-                      {ev.reason && <p className="mt-0.5 text-zinc-600">&ldquo;{ev.reason}&rdquo;</p>}
-                      <Flex className="text-[11px] text-zinc-400">{formatDateTime(ev.createdAtUtc)}</Flex>
+                      {ev.reason && <p className="pp-goals-audit-text">&ldquo;{ev.reason}&rdquo;</p>}
+                      <Flex className="pp-meta">{formatDateTime(ev.createdAtUtc)}</Flex>
                     </Flex>
                   </Flex>
                 ))}

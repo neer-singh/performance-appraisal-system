@@ -1,0 +1,163 @@
+@layer components {
+  .pp-loading-block {
+    @apply h-80 rounded-2xl bg-zinc-200/70;
+  }
+}
+
+@layer utilities {
+  .pp-muted-xs {
+    @apply text-xs text-zinc-500;
+  }
+
+  .pp-hint-sm {
+    @apply text-sm text-muted-foreground;
+  }
+
+  .pp-hint-xs {
+    @apply text-xs text-muted-foreground;
+  }
+
+  .pp-icon-lg {
+    @apply h-5 w-5;
+  }
+
+  .pp-subline {
+    @apply mt-0.5 text-xs text-zinc-500;
+  }
+
+  .pp-icon-sm {
+    @apply h-3.5 w-3.5;
+  }
+
+  .pp-strong {
+    @apply font-semibold text-zinc-900;
+  }
+
+  .pp-nav-group {
+    @apply mt-2 gap-1;
+  }
+
+  .pp-card-plain {
+    @apply border-border bg-white text-muted-foreground;
+  }
+
+  .pp-bold-xs {
+    @apply text-xs font-bold;
+  }
+
+  .pp-grow {
+    @apply min-w-0 flex-1;
+  }
+
+  .pp-icon {
+    @apply h-4 w-4;
+  }
+
+  .pp-error-xs {
+    @apply text-xs text-red-700;
+  }
+
+  .pp-icon-primary {
+    @apply h-4 w-4 text-primary;
+  }
+
+  .pp-card-stack {
+    @apply gap-2.5 p-4;
+  }
+
+  .pp-name {
+    @apply font-medium text-zinc-900;
+  }
+
+  .pp-meta {
+    @apply text-[11px] text-zinc-500;
+  }
+
+  .pp-note {
+    @apply text-xs text-zinc-600;
+  }
+
+  .pp-tone-neutral {
+    @apply bg-zinc-100 text-zinc-600;
+  }
+
+  .pp-label-muted {
+    @apply text-xs font-medium text-zinc-500;
+  }
+
+  .pp-metric {
+    @apply text-metric mt-1;
+  }
+
+  .pp-mobile-list {
+    @apply divide-y divide-zinc-200 md:hidden;
+  }
+
+  .pp-desktop-table {
+    @apply hidden overflow-x-auto md:block;
+  }
+
+  .pp-data-table {
+    @apply w-full text-left text-sm;
+  }
+
+  .pp-rows {
+    @apply divide-y divide-zinc-200;
+  }
+
+  .pp-empty-row {
+    @apply p-5 text-sm text-muted-foreground;
+  }
+
+  .pp-actions-row {
+    @apply mt-3 gap-2.5;
+  }
+
+  .pp-info-box {
+    @apply rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs;
+  }
+
+  .pp-emphasis {
+    @apply font-semibold text-zinc-800;
+  }
+
+  .pp-inline-row {
+    @apply flex items-center gap-2;
+  }
+
+  .pp-stat-grid {
+    @apply !grid-cols-2 lg:!grid-cols-4;
+  }
+
+  .pp-tile {
+    @apply rounded-xl border border-zinc-200 p-3 text-sm;
+  }
+
+  .pp-narrow-form {
+    @apply flex flex-col gap-1.5 max-w-lg;
+  }
+
+  .pp-stack {
+    @apply flex flex-col gap-1.5;
+  }
+
+  .pp-top-note {
+    @apply mt-1 text-zinc-700;
+  }
+
+  .pp-icon-xs {
+    @apply h-3 w-3;
+  }
+
+  .pp-heading-sm {
+    @apply text-sm font-semibold;
+  }
+
+  .pp-heading-xs {
+    @apply text-xs font-semibold;
+  }
+
+  .pp-top-meta {
+    @apply mt-2 text-xs text-zinc-500;
+  }
+}

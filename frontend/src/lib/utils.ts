@@ -42,17 +42,25 @@ export function clampNumber(value: number, min: number, max: number): number {
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return '—';
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
+  return Number.isNaN(parsed.getTime())
+    ? value
+    : parsed.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 /** Formats an ISO timestamp into a short date string. */
 export function formatShortDate(value: string | null | undefined): string {
   if (!value) return '—';
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString();
+  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString('en-IN', { dateStyle: 'medium' });
 }
 
 /** Safely extracts a user-facing message from an unknown error instance. */
 export function getErrorMessage(error: unknown, fallback = 'Something went wrong.'): string {
   return error instanceof Error && error.message ? error.message : fallback;
+}
+
+/** "SelfSubmitted" → "Self submitted". */
+export function formatStatus(status: string): string {
+  const words = status.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }

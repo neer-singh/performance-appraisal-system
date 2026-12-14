@@ -1,6 +1,19 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss/base';
+@import 'tailwindcss/components';
+@import 'tailwindcss/utilities';
+@import './styles/ui.css';
+@import './styles/shared.css';
+@import './styles/admin-portal.css';
+@import './styles/analytics.css';
+@import './styles/calibration.css';
+@import './styles/compensation.css';
+@import './styles/feedback360.css';
+@import './styles/growth-pip.css';
+@import './styles/manager-reviews.css';
+@import './styles/my-goals.css';
+@import './styles/self-review.css';
+@import './styles/shell.css';
+@import './styles/team-goals.css';
 
 /*
  * Design tokens (shadcn/ui convention). Values are RGB channels so Tailwind opacity
@@ -14,7 +27,7 @@
     --card-foreground: 9 9 11;
     --popover: 255 255 255;
     --popover-foreground: 9 9 11;
-    --primary: 233 41 45; /* AndorTech crimson #E9292D */
+    --primary: 224 34 39; /* AndorTech crimson, a shade deeper (#E02227) so white text passes AA */
     --primary-hover: 220 38 38; /* #DC2626 */
     --primary-strong: 185 28 28; /* #B91C1C */
     --primary-foreground: 255 255 255;
@@ -23,7 +36,7 @@
     --secondary-foreground: 255 255 255;
     --muted: 244 245 247; /* #F4F5F7 */
     --muted-foreground: 82 82 91; /* #52525B */
-    --subtle-foreground: 113 113 122; /* #71717A */
+    --subtle-foreground: 100 100 109; /* #64646D, AA on the page background */
     --placeholder: 161 161 170; /* #A1A1AA */
     --accent: 236 238 242; /* well / hover #ECEEF2 */
     --accent-foreground: 9 9 11;
@@ -110,5 +123,20 @@
 
   .text-metric {
     @apply text-2xl font-semibold tabular-nums text-foreground;
+  }
+}
+
+/* A visible focus ring on every control for keyboard users. */
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid rgb(var(--primary));
+  outline-offset: 1px;
+}
+
+/* Finger-sized targets on touch screens. */
+@media (pointer: coarse) {
+  button:not([role='checkbox']) {
+    min-height: 40px;
+    min-width: 40px;
   }
 }

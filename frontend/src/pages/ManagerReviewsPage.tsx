@@ -1,3 +1,5 @@
+import { formatStatus } from '@/lib/utils';
+import { ConfirmButton } from '@/components/ui/ConfirmButton';
 import { useCycleClosed } from '@/context/useCycleClosed';
 import { PageShell } from '@/components/ui/Shell';
 import { Label, Textarea } from '@/components/ui/Form';
@@ -16,7 +18,6 @@ import { AppraisalReviewStatus, BadgeTone, ReviewLevel, UserRole } from '@/types
 import {
   AlertBanner,
   Badge,
-  Button,
   Card,
   CardContent,
   CardHeader,
@@ -67,25 +68,25 @@ function ManagerKraRatingCard({
       </CardHeader>
       <CardContent>
         <Grid cols="1-md-2" gap="4" className={reviewLevel === ReviewLevel.L2 ? 'md:grid-cols-3' : undefined}>
-          <Flex direction="col" className="rounded-xl bg-zinc-50 p-4">
-            <Flex direction="row" className="text-xs font-semibold">
+          <Flex direction="col" className="pp-review-panel">
+            <Flex direction="row" className="pp-heading-xs">
               Employee self · {selfRating?.score ?? '—'} / 5
             </Flex>
-            <p className="mt-2 text-sm text-zinc-600">
+            <p className="pp-review-text">
               {selfRating?.achievementSummary || 'No self-appraisal submitted.'}
             </p>
           </Flex>
           {reviewLevel === ReviewLevel.L2 && (
             <Card direction="col" className="p-4">
-              <Flex direction="row" className="text-xs font-semibold">
+              <Flex direction="row" className="pp-heading-xs">
                 L1 Manager rating · {l1KraRating?.score ?? '—'} / 5
               </Flex>
-              <p className="mt-2 text-xs text-zinc-500">
+              <p className="pp-top-meta">
                 {l1KraRating ? 'Verified by direct L1 manager.' : 'Awaiting L1 rating.'}
               </p>
             </Card>
           )}
-          <Label className="flex flex-col gap-1.5">
+          <Label className="pp-stack">
             Your {reviewLevel} rating
             <Select
               value={score ? String(score) : ''}
@@ -133,9 +134,9 @@ function ManagerCompetencyRatingCard({
       <Flex direction="row" align="center" justify="between" wrap="wrap" gap="3">
         <Flex direction="col">
           <Flex className="font-semibold">{item.name}</Flex>
-          <Flex className="text-xs text-zinc-500">{item.behavioralAnchors}</Flex>
+          <Flex className="pp-muted-xs">{item.behavioralAnchors}</Flex>
           {reviewLevel === ReviewLevel.L2 && l1Comp && (
-            <Flex direction="row" className="mt-1 text-xs font-medium text-emerald-700">
+            <Flex direction="row" className="pp-review-success">
               L1 rating: {l1Comp.score} / 5
             </Flex>
           )}
@@ -329,6 +330,9 @@ function LiveManagerReviewsPage() {
     goalsQuery.data?.kras.length &&
     frameworksQuery.data;
   const reviewStatus = reviewQuery.data?.status;
+  // Nothing to rate until the employee has submitted their own review.
+  const notStartedByEmployee =
+    reviewStatus === AppraisalReviewStatus.NotStarted || reviewStatus === AppraisalReviewStatus.SelfDraft;
   const statusBanner = (() => {
     if (ready || cycleClosed) return null;
     if (reviewStatus === AppraisalReviewStatus.L1Submitted && reviewLevel === ReviewLevel.L1) {
@@ -380,7 +384,7 @@ function LiveManagerReviewsPage() {
     <PageShell data-testid="manager-reviews-page">
       <PageHeader
         title="Manager Reviews (L1 & L2)"
-        subtitle={`Persisted sequential reviews · ${activeCycle?.fiscalYear ?? ''}`}
+        subtitle={`Direct manager first, then skip-level · ${activeCycle?.fiscalYear ?? ''}`}
         actions={
           <Select
             value={selectedEmployeeId}
@@ -412,20 +416,22 @@ function LiveManagerReviewsPage() {
             <CardContent>
               <Grid cols="1-md-3" gap="4">
                 <Flex direction="col">
-                  <Flex className="text-xs font-semibold text-zinc-500">Employee</Flex>
+                  <Flex className="pp-caption-strong">Employee</Flex>
                   <Flex className="font-semibold">{selectedEmployee.fullName}</Flex>
-                  <Badge tone={BadgeTone.Slate}>{reviewQuery.data.status}</Badge>
+                  <Badge tone={BadgeTone.Slate} className="self-start">
+                    {formatStatus(reviewQuery.data.status)}
+                  </Badge>
                 </Flex>
                 <Flex direction="col">
-                  <Flex className="text-xs font-semibold text-zinc-500">Review Stage</Flex>
+                  <Flex className="pp-caption-strong">Review Stage</Flex>
                   <Flex className="font-semibold">{reviewLevel} Manager</Flex>
-                  <Flex className="text-xs text-zinc-500">{selectedEmployee.relationship}</Flex>
+                  <Flex className="pp-muted-xs">{selectedEmployee.relationship}</Flex>
                 </Flex>
                 <Flex direction="col">
-                  <Flex className="text-xs font-semibold text-zinc-500">
+                  <Flex className="pp-caption-strong">
                     {livePreviewScore !== null ? 'Live Composite Preview' : 'Composite Score'}
                   </Flex>
-                  <Flex className="font-mono text-xl font-bold">
+                  <Flex className="pp-review-score">
                     {formatScore(livePreviewScore ?? reviewQuery.data.compositeScore)} / 5
                   </Flex>
                 </Flex>
@@ -435,112 +441,118 @@ function LiveManagerReviewsPage() {
 
           {statusBanner && <AlertBanner tone={statusBanner.tone}>{statusBanner.text}</AlertBanner>}
 
-          {goalsQuery.data.kras.map((kra) => (
-            <ManagerKraRatingCard
-              key={`${selectedEmployeeId}:${reviewLevel}:${kra.id}`}
-              kra={kra}
-              review={reviewQuery.data}
-              reviewLevel={reviewLevel}
-              score={kraScores[kra.id ?? ''] ?? 0}
-              ready={Boolean(ready)}
-              onSelectScore={handleSelectManagerKraScore}
-            />
-          ))}
+          {!notStartedByEmployee &&
+            goalsQuery.data.kras.map((kra) => (
+              <ManagerKraRatingCard
+                key={`${selectedEmployeeId}:${reviewLevel}:${kra.id}`}
+                kra={kra}
+                review={reviewQuery.data}
+                reviewLevel={reviewLevel}
+                score={kraScores[kra.id ?? ''] ?? 0}
+                ready={Boolean(ready)}
+                onSelectScore={handleSelectManagerKraScore}
+              />
+            ))}
 
-          {allCompItems.map((item) => (
-            <ManagerCompetencyRatingCard
-              key={`${selectedEmployeeId}:${reviewLevel}:${item.id}`}
-              item={item}
-              review={reviewQuery.data}
-              reviewLevel={reviewLevel}
-              score={competencyScores[item.id] ?? 0}
-              ready={Boolean(ready)}
-              onSelectScore={handleSelectManagerCompScore}
-            />
-          ))}
+          {!notStartedByEmployee &&
+            allCompItems.map((item) => (
+              <ManagerCompetencyRatingCard
+                key={`${selectedEmployeeId}:${reviewLevel}:${item.id}`}
+                item={item}
+                review={reviewQuery.data}
+                reviewLevel={reviewLevel}
+                score={competencyScores[item.id] ?? 0}
+                ready={Boolean(ready)}
+                onSelectScore={handleSelectManagerCompScore}
+              />
+            ))}
 
           {reviewLevel === ReviewLevel.L2 &&
             (reviewQuery.data.l1Strengths || reviewQuery.data.l1GrowthAreas) && (
               <Card className="p-4">
                 <CardContent>
                   <Grid cols="1-md-2" gap="3">
-                    <Flex direction="col" className="rounded-xl bg-zinc-50 p-3">
-                      <Flex className="text-xs font-semibold text-zinc-600">L1 Strengths Summary</Flex>
-                      <p className="mt-1 text-sm text-zinc-800">{reviewQuery.data.l1Strengths || '—'}</p>
+                    <Flex direction="col" className="pp-review-box">
+                      <Flex className="pp-subheading">L1 Strengths Summary</Flex>
+                      <p className="pp-review-answer">{reviewQuery.data.l1Strengths || '—'}</p>
                     </Flex>
-                    <Flex direction="col" className="rounded-xl bg-zinc-50 p-3">
-                      <Flex className="text-xs font-semibold text-zinc-600">L1 Growth Areas Summary</Flex>
-                      <p className="mt-1 text-sm text-zinc-800">{reviewQuery.data.l1GrowthAreas || '—'}</p>
+                    <Flex direction="col" className="pp-review-box">
+                      <Flex className="pp-subheading">L1 Growth Areas Summary</Flex>
+                      <p className="pp-review-answer">{reviewQuery.data.l1GrowthAreas || '—'}</p>
                     </Flex>
                   </Grid>
                 </CardContent>
               </Card>
             )}
 
-          <Card className="p-4">
-            <CardContent className="gap-3">
-              <Label className="flex flex-col gap-1.5">
-                Strengths
-                <Textarea disabled={!ready} value={strengths} onChange={handleStrengthsTextChange} rows={3} />
-              </Label>
-              <Label className="flex flex-col gap-1.5">
-                Growth areas
-                <Textarea
-                  disabled={!ready}
-                  value={growthAreas}
-                  onChange={handleGrowthAreasTextChange}
-                  rows={3}
-                />
-              </Label>
-              {reviewLevel === ReviewLevel.L2 && (
-                <Label className="flex flex-col gap-1.5">
-                  Private L2 note *{' '}
-                  <span className="font-normal text-indigo-700">
-                    (Required to submit L2 review; hidden from employee &amp; L1)
-                  </span>
+          {!notStartedByEmployee && (
+            <Card className="p-4">
+              <CardContent className="gap-3">
+                <Label className="pp-stack">
+                  Strengths
                   <Textarea
                     disabled={!ready}
-                    aria-label="L2 private note"
-                    value={privateNote}
-                    onChange={handlePrivateL2NoteChange}
+                    value={strengths}
+                    onChange={handleStrengthsTextChange}
                     rows={3}
                   />
                 </Label>
-              )}
-              {reviewLevel === ReviewLevel.L2 &&
-                privateNotesQuery.data?.map((note) => (
-                  <Flex
-                    key={note.id}
-                    className="rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-xs text-indigo-900"
-                  >
-                    {note.note}
+                <Label className="pp-stack">
+                  Growth areas
+                  <Textarea
+                    disabled={!ready}
+                    value={growthAreas}
+                    onChange={handleGrowthAreasTextChange}
+                    rows={3}
+                  />
+                </Label>
+                {reviewLevel === ReviewLevel.L2 && (
+                  <Label className="pp-stack">
+                    Private L2 note *{' '}
+                    <span className="pp-review-tag">
+                      (Required to submit L2 review; hidden from employee &amp; L1)
+                    </span>
+                    <Textarea
+                      disabled={!ready}
+                      aria-label="L2 private note"
+                      value={privateNote}
+                      onChange={handlePrivateL2NoteChange}
+                      rows={3}
+                    />
+                  </Label>
+                )}
+                {reviewLevel === ReviewLevel.L2 &&
+                  privateNotesQuery.data?.map((note) => (
+                    <Flex key={note.id} className="pp-review-callout">
+                      {note.note}
+                    </Flex>
+                  ))}
+                {actionError && (
+                  <AlertBanner tone="error" className="text-sm">
+                    {actionError}
+                  </AlertBanner>
+                )}
+                {ready && !allRated && <p className="pp-hint-xs">Rate every KRA and competency to submit.</p>}
+                {!cycleClosed && (
+                  <Flex justify="end">
+                    <ConfirmButton
+                      disabled={
+                        !canSubmit ||
+                        !allRated ||
+                        submitMutation.isPending ||
+                        (reviewLevel === ReviewLevel.L2 && !privateNote.trim())
+                      }
+                      question="Submit this review?"
+                      detail="You cannot change the ratings or comments after submitting."
+                      onConfirm={handleSubmitManagerReview}
+                    >
+                      {submitMutation.isPending ? 'Submitting…' : `Submit ${reviewLevel} Review`}
+                    </ConfirmButton>
                   </Flex>
-                ))}
-              {actionError && (
-                <AlertBanner tone="error" className="text-sm">
-                  {actionError}
-                </AlertBanner>
-              )}
-              {ready && !allRated && (
-                <p className="text-xs text-muted-foreground">Rate every KRA and competency to submit.</p>
-              )}
-              {!cycleClosed && (
-                <Flex justify="end">
-                  <Button
-                    disabled={
-                      !canSubmit ||
-                      !allRated ||
-                      submitMutation.isPending ||
-                      (reviewLevel === ReviewLevel.L2 && !privateNote.trim())
-                    }
-                    onClick={handleSubmitManagerReview}
-                  >
-                    {submitMutation.isPending ? 'Submitting…' : `Submit ${reviewLevel} Review`}
-                  </Button>
-                </Flex>
-              )}
-            </CardContent>
-          </Card>
+                )}
+              </CardContent>
+            </Card>
+          )}
         </>
       )}
     </PageShell>

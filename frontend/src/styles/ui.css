@@ -1,0 +1,377 @@
+/* Base looks of controls sit in `components`, so a utility written at the call site still wins. */
+@layer components {
+  .pp-badge {
+    @apply inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold;
+  }
+
+  .pp-badge-slate {
+    @apply border-zinc-200 bg-zinc-100 text-zinc-700;
+  }
+
+  .pp-badge-emerald {
+    @apply border-emerald-200 bg-emerald-50 text-emerald-700;
+  }
+
+  .pp-badge-red {
+    @apply border-red-200 bg-red-50 text-primary-strong;
+  }
+
+  .pp-badge-indigo {
+    @apply border-indigo-200 bg-indigo-50 text-secondary;
+  }
+
+  .pp-badge-amber {
+    @apply border-amber-200 bg-amber-50 text-amber-800;
+  }
+
+  .pp-badge-blue {
+    @apply border-blue-200 bg-blue-50 text-blue-700;
+  }
+
+  .pp-btn {
+    @apply inline-flex min-h-[38px] items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .pp-btn-primary {
+    @apply bg-primary text-white hover:bg-primary-hover shadow-sm;
+  }
+
+  .pp-btn-secondary {
+    @apply border border-border bg-white text-foreground hover:bg-muted;
+  }
+
+  .pp-btn-cobalt {
+    @apply bg-secondary text-white hover:bg-secondary-hover shadow-sm;
+  }
+
+  .pp-btn-warning {
+    @apply border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100;
+  }
+
+  .pp-btn-success {
+    @apply bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm;
+  }
+
+  .pp-btn-success-soft {
+    @apply border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100;
+  }
+
+  .pp-btn-amber {
+    @apply bg-amber-600 text-white hover:bg-amber-700 shadow-sm;
+  }
+
+  .pp-btn-danger {
+    @apply border border-red-200 bg-white text-primary-strong hover:bg-red-50;
+  }
+
+  .pp-btn-danger-ghost {
+    @apply text-subtle-foreground hover:bg-red-50 hover:text-primary;
+  }
+
+  .pp-btn-link {
+    @apply text-primary underline-offset-4 hover:underline;
+  }
+
+  .pp-btn-ghost {
+    @apply text-muted-foreground hover:bg-accent hover:text-foreground;
+  }
+
+  .pp-btn-ghost-dark {
+    @apply text-zinc-400 hover:bg-sidebar-hover hover:text-white;
+  }
+
+  .pp-btn-md {
+    @apply min-h-[38px] px-4 py-2 text-xs;
+  }
+
+  .pp-btn-sm {
+    @apply min-h-[34px] px-3 py-1.5 text-xs;
+  }
+
+  .pp-btn-lg {
+    @apply min-h-[42px] px-5 py-2.5 text-sm;
+  }
+
+  .pp-btn-icon {
+    @apply min-h-0 p-1.5;
+  }
+
+  .pp-btn-bare {
+    @apply min-h-0 px-0 py-0;
+  }
+
+  .pp-control {
+    @apply w-full rounded-xl border border-border bg-white text-foreground placeholder:text-placeholder transition-colors hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-red-400;
+  }
+
+  .pp-control-md {
+    @apply min-h-10 px-3 text-sm;
+  }
+
+  .pp-control-sm {
+    @apply min-h-[34px] px-2.5 text-xs;
+  }
+
+  .pp-control-wrap {
+    @apply relative flex w-full items-center;
+  }
+
+  .pp-control-suffix {
+    @apply pointer-events-none absolute right-3 text-xs font-medium text-muted-foreground;
+  }
+
+  .pp-control-area {
+    @apply min-h-20 px-3 py-2 text-sm;
+  }
+
+  .pp-select {
+    @apply inline-flex w-full items-center justify-between gap-2 rounded-xl border bg-white text-left text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-subtle-foreground aria-[invalid=true]:border-red-400;
+  }
+
+  .pp-select-sm {
+    @apply min-h-[34px] px-2.5 text-xs font-semibold;
+  }
+
+  .pp-select-outline {
+    @apply border-border hover:border-border-strong;
+  }
+
+  .pp-select-ghost {
+    @apply border-transparent bg-transparent px-1 hover:bg-accent;
+  }
+
+  .pp-select-chevron {
+    @apply h-4 w-4 shrink-0 text-subtle-foreground;
+  }
+
+  .pp-select-menu {
+    @apply z-[60] max-h-72 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-xl border border-border bg-white shadow-lg;
+  }
+
+  .pp-select-item {
+    @apply relative flex cursor-pointer items-center rounded-lg py-2 pr-8 pl-2.5 text-sm text-foreground outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-muted;
+  }
+
+  .pp-select-check {
+    @apply absolute right-2 inline-flex items-center;
+  }
+
+  .pp-table-scroll {
+    @apply w-full overflow-x-auto;
+  }
+
+  .pp-table {
+    @apply w-full border-collapse text-left text-sm;
+  }
+
+  .pp-table-body {
+    @apply divide-y divide-divider;
+  }
+
+  .pp-table-row {
+    @apply transition-colors hover:bg-row-hover;
+  }
+
+  .pp-table-head {
+    @apply border-b border-border px-4 py-2.5 text-[11px] font-semibold tracking-wider whitespace-nowrap text-subtle-foreground uppercase;
+  }
+
+  .pp-table-cell-base {
+    @apply px-4 py-3 align-middle text-foreground;
+  }
+
+  .pp-tabs {
+    @apply inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-border bg-accent p-1;
+  }
+
+  .pp-tab {
+    @apply min-h-[34px] rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-muted-foreground transition-all hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-[0_2px_6px_rgba(15,23,42,0.08)];
+  }
+
+  .pp-status-pill {
+    @apply inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium;
+  }
+}
+
+/* These sit on Flex/Grid, so they must beat the layout defaults. */
+@layer utilities {
+  .pp-brand-mark {
+    @apply h-5 w-auto;
+  }
+
+  .pp-brand-card {
+    @apply w-full gap-1.5 rounded-xl bg-white px-3.5 py-3 shadow-sm;
+  }
+
+  .pp-brand-inline {
+    @apply h-[18px] w-auto self-start;
+  }
+
+  .pp-brand-caption {
+    @apply font-mono text-[9px] font-semibold tracking-[0.16em] text-muted-foreground uppercase leading-none;
+  }
+
+  .pp-brand-compact {
+    @apply min-w-0 shrink items-center rounded-md bg-white px-2 py-1.5;
+  }
+
+  .pp-brand-compact-img {
+    @apply h-3.5 w-auto max-w-full;
+  }
+
+  .pp-card {
+    @apply rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(16,24,40,0.04),0_8px_24px_-6px_rgba(16,24,40,0.05)];
+  }
+
+  .pp-card-head {
+    @apply gap-1 border-b border-divider px-5 py-4;
+  }
+
+  .pp-card-title {
+    @apply font-display text-base font-semibold text-foreground;
+  }
+
+  .pp-card-body {
+    @apply p-4 sm:p-5;
+  }
+
+  .pp-stat-label {
+    @apply text-[11px] font-semibold tracking-wider text-subtle-foreground uppercase;
+  }
+
+  .pp-stat-value {
+    @apply mt-1.5 font-mono text-2xl font-bold tabular-nums;
+  }
+
+  .pp-stat-hint {
+    @apply mt-1 text-xs font-medium text-muted-foreground;
+  }
+
+  .pp-drawer {
+    @apply fixed inset-y-0 z-50 flex h-full flex-col shadow-2xl focus:outline-none;
+  }
+
+  .pp-drawer-right {
+    @apply right-0 w-full max-w-xl border-l;
+  }
+
+  .pp-drawer-left {
+    @apply left-0 w-72 max-w-[85vw] border-r;
+  }
+
+  .pp-drawer-light {
+    @apply border-border bg-card text-foreground;
+  }
+
+  .pp-drawer-dark {
+    @apply border-sidebar-hover bg-sidebar text-white;
+  }
+
+  .pp-drawer-overlay {
+    @apply fixed inset-0 z-50 bg-overlay/40;
+  }
+
+  .pp-panel-head {
+    @apply border-b border-border px-6 py-4;
+  }
+
+  .pp-panel-close {
+    @apply rounded-lg p-1 text-subtle-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none;
+  }
+
+  .pp-drawer-body {
+    @apply flex-1 overflow-y-auto px-6 py-5;
+  }
+
+  .pp-alert {
+    @apply rounded-xl border px-4 py-3 text-sm;
+  }
+
+  .pp-alert-error {
+    @apply border-red-200 bg-red-50 text-red-800;
+  }
+
+  .pp-alert-warning {
+    @apply border-amber-200 bg-amber-50 text-amber-900;
+  }
+
+  .pp-alert-success {
+    @apply border-emerald-200 bg-emerald-50 text-emerald-900;
+  }
+
+  .pp-alert-info {
+    @apply border-blue-200 bg-blue-50 text-blue-800;
+  }
+
+  .pp-field-error {
+    @apply mt-1 text-[11px] font-normal text-red-600;
+  }
+
+  .pp-page-title {
+    @apply font-display text-2xl font-bold tracking-tight text-foreground;
+  }
+
+  .pp-page-subtitle {
+    @apply mt-0.5 text-sm text-muted-foreground;
+  }
+
+  .pp-field-label {
+    @apply text-xs font-semibold text-muted-foreground;
+  }
+
+  .pp-field-hint {
+    @apply text-[11px] text-subtle-foreground;
+  }
+
+  .pp-check-label {
+    @apply inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground;
+  }
+
+  .pp-modal-overlay {
+    @apply fixed inset-0 z-50 bg-overlay/40 backdrop-blur-[1px];
+  }
+
+  .pp-modal {
+    @apply fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-border bg-card shadow-xl focus:outline-none;
+  }
+
+  .pp-modal-warning {
+    @apply border-b border-amber-200 bg-amber-50 px-6 py-3 text-sm text-amber-900;
+  }
+
+  .pp-modal-body {
+    @apply overflow-y-auto px-6 py-5;
+  }
+
+  .pp-person-option {
+    @apply h-auto w-full shrink-0 flex-col items-start gap-0 text-left whitespace-normal;
+  }
+
+  .pp-person-meta {
+    @apply text-[11px] font-normal;
+  }
+
+  .pp-person-list {
+    @apply max-h-56 overflow-x-hidden overflow-y-auto rounded-xl border border-border p-1;
+  }
+
+  .pp-person-empty {
+    @apply px-3 py-2 text-xs text-muted-foreground;
+  }
+
+  .pp-person-error {
+    @apply px-3 py-2 text-xs text-red-700;
+  }
+
+  .pp-row-details {
+    @apply hidden md:contents;
+  }
+
+  .pp-page-shell {
+    @apply w-full min-w-0;
+  }
+
+  .pp-section-head {
+    @apply flex-row items-start justify-between gap-3;
+  }
+}

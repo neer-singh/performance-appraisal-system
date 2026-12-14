@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { fireEvent, render } from '@testing-library/react';
-import * as echarts from 'echarts';
+import * as echarts from 'echarts/core';
 import { EChartBox } from '@/components/charts/EChartBox';
 
-jest.mock('echarts', () => ({ init: jest.fn() }));
+jest.mock('echarts/core', () => ({ init: jest.fn(), use: jest.fn() }));
+jest.mock('echarts/charts', () => ({}));
+jest.mock('echarts/components', () => ({}));
+jest.mock('echarts/renderers', () => ({}));
 
 const chart = {
   setOption: jest.fn(),

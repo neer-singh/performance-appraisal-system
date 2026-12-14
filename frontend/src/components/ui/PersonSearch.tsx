@@ -26,13 +26,9 @@ interface PersonSearchProps {
 function ResultRow({ person, onPick }: { person: DirectoryEntry; onPick: (p: DirectoryEntry) => void }) {
   const handlePick = () => onPick(person);
   return (
-    <Button
-      variant="ghost"
-      className="h-auto w-full shrink-0 flex-col items-start gap-0 text-left whitespace-normal"
-      onClick={handlePick}
-    >
+    <Button variant="ghost" className="pp-person-option" onClick={handlePick}>
       <span className="text-foreground">{person.fullName}</span>
-      <span className="text-[11px] font-normal">
+      <span className="pp-person-meta">
         {person.designation} · {person.departmentName}
       </span>
     </Button>
@@ -49,7 +45,7 @@ function SelectedChip({
   const handleRemove = () => onRemove(person);
   return (
     <Button variant="secondary" size="sm" onClick={handleRemove} aria-label={`Remove ${person.fullName}`}>
-      {person.fullName} <X className="h-3.5 w-3.5" />
+      {person.fullName} <X className="pp-icon-sm" />
     </Button>
   );
 }
@@ -103,19 +99,16 @@ export function PersonSearch({
           autoComplete="off"
         />
       )}
-      {!query && error && <p className="text-xs text-red-700">{error}</p>}
+      {!query && error && <p className="pp-error-xs">{error}</p>}
       {query && (
-        <Flex
-          direction="col"
-          className="max-h-56 overflow-x-hidden overflow-y-auto rounded-xl border border-border p-1"
-        >
+        <Flex direction="col" className="pp-person-list">
           {matches.map((person) => (
             <ResultRow key={person.id} person={person} onPick={handlePick} />
           ))}
           {results.isFetched && matches.length === 0 && (
-            <p className="px-3 py-2 text-xs text-muted-foreground">No one matches that name.</p>
+            <p className="pp-person-empty">No one matches that name.</p>
           )}
-          {results.isError && <p className="px-3 py-2 text-xs text-red-700">Search failed. Try again.</p>}
+          {results.isError && <p className="pp-person-error">Search failed. Try again.</p>}
         </Flex>
       )}
     </Flex>

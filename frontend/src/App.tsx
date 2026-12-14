@@ -7,6 +7,9 @@ import { resolveIdentityMode } from '@/lib/identityMode';
 import { AppShell } from '@/components/layout/AppShell';
 import { resolveTabForRole } from '@/lib/appraisalUtils';
 import { NavTab } from '@/types/enums';
+import { hasUnsaved, setUnsaved } from '@/lib/unsaved';
+import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/Button';
 
 const MyGoalsPage = lazy(() =>
   import('@/pages/MyGoalsPage').then((module) => ({ default: module.MyGoalsPage })),
@@ -40,7 +43,7 @@ const AnalyticsPage = lazy(() =>
 );
 
 function PageLoadingFallback() {
-  return <Flex className="h-80 animate-pulse rounded-2xl bg-zinc-200/70" aria-label="Loading page" />;
+  return <Flex className="animate-pulse pp-loading-block" aria-label="Loading page" />;
 }
 
 const queryClient = new QueryClient({
@@ -62,17 +65,42 @@ function MainRouter() {
   // The tab lives in the URL hash so refresh, back/forward and shared links keep the same screen.
   const [activeTab, setActiveTab] = useState<NavTab>(readTabFromHash);
 
+  const [leavingTo, setLeavingTo] = useState<NavTab | null>(null);
+
   useEffect(() => {
-    const handleHashChange = () => setActiveTab(readTabFromHash());
+    const handleHashChange = () => {
+      const next = readTabFromHash();
+      if (!hasUnsaved()) {
+        setActiveTab(next);
+        return;
+      }
+      setActiveTab((current) => {
+        if (next !== current) {
+          setLeavingTo(next);
+          window.history.replaceState(null, '', `#${current}`);
+        }
+        return current;
+      });
+    };
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
   const resolvedTab = resolveTabForRole(activeTab, currentUser?.role);
 
-  const handleSelectNavigationTab = (tab: NavTab) => {
+  const goToTab = (tab: NavTab) => {
     setActiveTab(tab);
     window.location.hash = tab;
+  };
+  const handleSelectNavigationTab = (tab: NavTab) => {
+    if (hasUnsaved() && tab !== resolvedTab) setLeavingTo(tab);
+    else goToTab(tab);
+  };
+  const handleStay = () => setLeavingTo(null);
+  const handleDiscard = () => {
+    setUnsaved(false);
+    if (leavingTo) goToTab(leavingTo);
+    setLeavingTo(null);
   };
 
   return (
@@ -89,6 +117,21 @@ function MainRouter() {
         {resolvedTab === NavTab.GrowthPip && <GrowthPipPage />}
         {resolvedTab === NavTab.PeopleAnalytics && <AnalyticsPage />}
       </Suspense>
+      <Modal
+        open={Boolean(leavingTo)}
+        onClose={handleStay}
+        title="Leave without saving?"
+        description="Your changes on this screen will be lost."
+      >
+        <Flex direction="row" justify="end" gap="2">
+          <Button type="button" variant="secondary" onClick={handleStay}>
+            Stay
+          </Button>
+          <Button type="button" onClick={handleDiscard}>
+            Discard changes
+          </Button>
+        </Flex>
+      </Modal>
     </AppShell>
   );
 }

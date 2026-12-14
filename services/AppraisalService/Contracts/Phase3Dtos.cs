@@ -15,4 +15,6 @@ public record CreateFeedbackRequest(List<Guid>? ProviderIds, string? Note);
 public record SubmitFeedbackRequest(int Score, string? Comment);
 public record FeedbackResultDto(Guid Id, Guid ProviderId, string ProviderName, string RequestedByName, string? Note,
     int? Score, string? Comment, DateTime? SubmittedAtUtc);
+public record FeedbackSentDto(Guid EmployeeId, string EmployeeName, int Asked, int Answered);
+
 public record FeedbackTaskDto(Guid Id, string EmployeeName, string? Note, DateTime? SubmittedAtUtc);

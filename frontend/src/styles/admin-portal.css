@@ -1,0 +1,149 @@
+@layer utilities {
+  .pp-icon-muted {
+    @apply h-3.5 w-3.5 text-zinc-500;
+  }
+
+  .pp-admin-cell {
+    @apply px-5 py-3.5;
+  }
+
+  .pp-admin-tag {
+    @apply rounded bg-zinc-200 px-1.5 py-0.5 text-[11px] font-semibold text-zinc-600;
+  }
+
+  .pp-admin-cell-soft {
+    @apply px-5 py-3.5 text-xs text-zinc-600;
+  }
+
+  .pp-admin-cell-text {
+    @apply px-5 py-3.5 text-xs text-zinc-700;
+  }
+
+  .pp-admin-inline {
+    @apply inline-flex items-center gap-1 font-medium;
+  }
+
+  .pp-admin-cell-wide {
+    @apply hidden px-5 py-3.5 text-xs text-zinc-500 xl:table-cell;
+  }
+
+  .pp-admin-cell-end {
+    @apply px-5 py-3.5 text-right;
+  }
+
+  .pp-admin-box {
+    @apply rounded-lg border border-zinc-200 px-4 py-3;
+  }
+
+  .pp-admin-box-title {
+    @apply text-sm font-medium text-zinc-900;
+  }
+
+  .pp-tone-emerald {
+    @apply bg-emerald-50 text-emerald-700;
+  }
+
+  .pp-tile-red {
+    @apply rounded-xl border border-red-200 bg-red-50/40 p-4;
+  }
+
+  .pp-tile-red-label {
+    @apply text-xs font-medium text-primary-strong;
+  }
+
+  .pp-metric-red {
+    @apply text-metric mt-1 text-primary-strong;
+  }
+
+  .pp-tile-indigo {
+    @apply rounded-xl border border-indigo-200 bg-indigo-50/40 p-4;
+  }
+
+  .pp-tile-indigo-label {
+    @apply text-xs font-medium text-indigo-700;
+  }
+
+  .pp-metric-indigo {
+    @apply text-metric mt-1 text-indigo-700;
+  }
+
+  .pp-list-head {
+    @apply border-b border-zinc-200 px-5 py-3.5;
+  }
+
+  .pp-list-title {
+    @apply text-sm font-semibold text-zinc-900;
+  }
+
+  .pp-cell {
+    @apply px-5 py-3;
+  }
+
+  .pp-cell-wide {
+    @apply hidden px-5 py-3 xl:table-cell;
+  }
+
+  .pp-cell-end {
+    @apply px-5 py-3 text-right;
+  }
+
+  .pp-admin-card {
+    @apply gap-2 p-4;
+  }
+
+  .pp-text-soft {
+    @apply text-xs text-zinc-700;
+  }
+
+  .pp-cell-strong {
+    @apply px-5 py-3 text-xs font-medium text-zinc-700;
+  }
+
+  .pp-cell-soft {
+    @apply px-5 py-3 text-xs text-zinc-600;
+  }
+
+  .pp-cell-number {
+    @apply px-5 py-3 text-xs tabular-nums;
+  }
+
+  .pp-admin-panel {
+    @apply gap-2 p-5;
+  }
+
+  .pp-pill-active {
+    @apply rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700;
+  }
+
+  .pp-admin-help {
+    @apply mt-1 text-zinc-600;
+  }
+
+  .pp-admin-caption {
+    @apply text-xs font-medium text-zinc-700;
+  }
+
+  .pp-admin-summary {
+    @apply gap-2 rounded-lg border border-zinc-200 bg-zinc-50 p-3;
+  }
+
+  .pp-admin-mini {
+    @apply p-2 text-xs;
+  }
+
+  .pp-role-chip {
+    @apply rounded-full border px-2 py-0.5 text-[11px] font-medium;
+  }
+
+  .pp-role-pill {
+    @apply inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium;
+  }
+
+  .pp-state-pill {
+    @apply rounded-full px-2 py-0.5 text-[11px] font-medium;
+  }
+
+  .pp-row-action {
+    @apply inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100;
+  }
+}

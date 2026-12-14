@@ -61,49 +61,12 @@ function SidebarNavButton({
     <Button
       type="button"
       onClick={handleSelectNavigationItem}
-      className={`relative flex min-h-[38px] w-full items-center justify-start gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition-colors ${
-        active
-          ? 'bg-sidebar-hover text-white hover:bg-sidebar-hover hover:text-white'
-          : 'text-zinc-300 hover:bg-sidebar-hover/60 hover:text-white'
-      }`}
+      className={`pp-nav-item ${active ? 'pp-nav-item-active' : 'pp-nav-item-idle'}`}
       variant="ghost"
     >
-      {active && (
-        <span
-          aria-hidden="true"
-          className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-primary"
-        />
-      )}
+      {active && <span aria-hidden="true" className="pp-nav-marker" />}
       <span className={active ? 'text-primary' : 'text-zinc-400'}>{item.icon}</span>
       <span>{item.label}</span>
-    </Button>
-  );
-}
-
-function MobileQuickTabButton({
-  item,
-  active,
-  onSelect,
-}: {
-  item: NavItemConfig;
-  active: boolean;
-  onSelect: (tab: NavTab) => void;
-}) {
-  const handleSelectQuickTab = () => {
-    onSelect(item.id);
-  };
-
-  return (
-    <Button
-      type="button"
-      onClick={handleSelectQuickTab}
-      data-active-tab={active || undefined}
-      className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-        active ? 'bg-sidebar text-white' : 'bg-accent text-muted-foreground'
-      }`}
-      variant="ghost"
-    >
-      {item.label}
     </Button>
   );
 }
@@ -130,70 +93,70 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
       id: NavTab.OkrsGoals,
       label: 'OKRs & Goals',
       section: 'goals',
-      icon: <Target className="h-4 w-4 shrink-0" />,
+      icon: <Target className="pp-icon-md" />,
       visible: true,
     },
     {
       id: NavTab.TeamAlignment,
       label: 'Team Alignment',
       section: 'goals',
-      icon: <Users className="h-4 w-4 shrink-0" />,
+      icon: <Users className="pp-icon-md" />,
       visible: canLead,
     },
     {
       id: NavTab.PeopleCycles,
       label: 'People & Cycles',
       section: 'goals',
-      icon: <ShieldCheck className="h-4 w-4 shrink-0" />,
+      icon: <ShieldCheck className="pp-icon-md" />,
       visible: isAdmin,
     },
     {
       id: NavTab.SelfReview,
       label: 'Self-Review',
       section: 'reviews',
-      icon: <ClipboardCheck className="h-4 w-4 shrink-0" />,
+      icon: <ClipboardCheck className="pp-icon-md" />,
       visible: true,
     },
     {
       id: NavTab.ManagerReviews,
       label: 'Manager Reviews',
       section: 'reviews',
-      icon: <CheckCircle2 className="h-4 w-4 shrink-0" />,
+      icon: <CheckCircle2 className="pp-icon-md" />,
       visible: canLead,
     },
     {
       id: NavTab.Feedback360,
       label: '360° Feedback',
       section: 'reviews',
-      icon: <HeartHandshake className="h-4 w-4 shrink-0" />,
+      icon: <HeartHandshake className="pp-icon-md" />,
       visible: true,
     },
     {
       id: NavTab.Calibration,
       label: 'Calibration & 9-Box',
       section: 'reviews',
-      icon: <Grid2X2 className="h-4 w-4 shrink-0" />,
+      icon: <Grid2X2 className="pp-icon-md" />,
       visible: canLead,
     },
     {
       id: NavTab.Compensation,
       label: 'Compensation & Promos',
       section: 'reviews',
-      icon: <Award className="h-4 w-4 shrink-0" />,
+      icon: <Award className="pp-icon-md" />,
       visible: canLead,
     },
     {
       id: NavTab.GrowthPip,
       label: 'Growth Plans (PIP)',
       section: 'reviews',
-      icon: <TrendingUp className="h-4 w-4 shrink-0" />,
+      icon: <TrendingUp className="pp-icon-md" />,
       visible: true,
     },
     {
       id: NavTab.PeopleAnalytics,
       label: 'People Analytics',
       section: 'reviews',
-      icon: <BarChart3 className="h-4 w-4 shrink-0" />,
+      icon: <BarChart3 className="pp-icon-md" />,
       visible: canLead,
     },
   ];
@@ -214,6 +177,7 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
     setMobileMenuOpen(false);
   };
 
+  const handleSkipToContent = () => document.getElementById('main-content')?.focus();
   const handleCycleSelectionChange = (cycleId: string) => {
     selectCycleId(cycleId);
   };
@@ -231,10 +195,8 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
     if (items.length === 0) return null;
     return (
       <Flex direction="col">
-        <Flex className="px-3 text-[10px] font-semibold tracking-[0.12em] text-zinc-400 uppercase">
-          {title}
-        </Flex>
-        <Flex className="mt-2 gap-1" direction="col">
+        <Flex className="pp-nav-heading">{title}</Flex>
+        <Flex className="pp-nav-group" direction="col">
           {items.map((item) => (
             <SidebarNavButton
               key={item.id}
@@ -250,9 +212,9 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
 
   const renderSidebarFooter = () =>
     currentUser ? (
-      <Flex className="border-t border-zinc-800 px-4 py-4">
-        <Flex direction="row" className="flex items-start gap-2.5">
-          <Flex className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary font-mono text-xs font-bold text-white">
+      <Flex className="pp-sidebar-footer">
+        <Flex direction="row" className="pp-sidebar-user">
+          <Flex className="pp-avatar">
             {currentUser.fullName
               .split(' ')
               .map((n) => n[0])
@@ -260,10 +222,8 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
               .join('')}
           </Flex>
           <Flex direction="col" className="min-w-0">
-            <Flex className="text-xs font-semibold text-white whitespace-normal leading-snug">
-              {currentUser.fullName}
-            </Flex>
-            <Flex className="text-[11px] text-zinc-400 whitespace-normal leading-snug">
+            <Flex className="pp-sidebar-user-name">{currentUser.fullName}</Flex>
+            <Flex className="pp-sidebar-user-role">
               {currentUser.designation} · {currentUser.departmentName}
             </Flex>
           </Flex>
@@ -272,17 +232,14 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
     ) : null;
 
   return (
-    <Flex
-      direction="row"
-      className="flex min-h-screen items-stretch overflow-x-hidden bg-muted text-foreground"
-    >
+    <Flex direction="row" className="pp-app-root">
       {/* Desktop Obsidian Left Rail (full document height — zero bottom gap) */}
-      <aside className="hidden w-64 shrink-0 flex-col justify-between self-stretch bg-sidebar text-white lg:flex">
+      <aside className="pp-sidebar">
         <Flex direction="col">
-          <Flex className="p-4 pb-2">
+          <Flex className="pp-sidebar-brand">
             <DesktopBrandPill />
           </Flex>
-          <nav className="space-y-6 px-3 py-4" aria-label="Primary navigation">
+          <nav className="pp-sidebar-nav" aria-label="Primary navigation">
             {!showRestrictedShell && (
               <>
                 {renderNavSection('Goals & Alignment', 'goals')}
@@ -302,15 +259,10 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
         hideTitle
         side="left"
         tone="sidebar"
-        className="justify-between lg:hidden"
+        className="pp-drawer-head"
       >
         <Flex direction="col" className="overflow-y-auto">
-          <Flex
-            direction="row"
-            align="center"
-            justify="between"
-            className="border-b border-sidebar-hover p-4"
-          >
+          <Flex direction="row" align="center" justify="between" className="pp-drawer-brand">
             <DesktopBrandPill />
             <Button
               type="button"
@@ -320,10 +272,10 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
               size="icon"
               variant="inverse"
             >
-              <X className="h-5 w-5" />
+              <X className="pp-icon-lg" />
             </Button>
           </Flex>
-          <nav className="space-y-6 px-3 py-4" aria-label="Mobile navigation">
+          <nav className="pp-sidebar-nav" aria-label="Mobile navigation">
             {!showRestrictedShell && (
               <>
                 {renderNavSection('Goals & Alignment', 'goals')}
@@ -336,9 +288,9 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
       </Sheet>
 
       {/* Main Content Shell */}
-      <Flex direction="col" className="flex min-w-0 flex-1 flex-col">
+      <Flex direction="col" className="pp-app-column">
         {/* Mobile Unified Obsidian Top Bar (< 1024px) */}
-        <Flex align="center" justify="between" gap="2" className="h-14 bg-sidebar px-3 text-white lg:hidden">
+        <Flex align="center" justify="between" gap="2" className="pp-mobile-bar">
           <Flex direction="row" align="center" gap="2" className="min-w-0">
             <Button
               type="button"
@@ -347,21 +299,17 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
               size="icon"
               variant="inverse"
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="pp-icon-lg" />
             </Button>
             <MobileBrandLockup />
           </Flex>
-          {currentUser && (
-            <span className="shrink-0 whitespace-nowrap rounded-full border border-zinc-700 bg-zinc-800 px-2.5 py-1 font-mono text-[11px] font-semibold text-white">
-              Role: {currentUser.role}
-            </span>
-          )}
+          {currentUser && <span className="pp-mobile-role">Role: {currentUser.role}</span>}
         </Flex>
 
         {/* Desktop White Top Bar (>= 1024px) & Mobile Context Bar */}
-        <header className="sticky top-0 z-30 flex min-h-16 flex-wrap items-center justify-between gap-2.5 border-b border-border bg-white px-4 py-2.5 sm:px-6">
-          <Flex direction="row" align="center" wrap="wrap" gap="2.5" className="min-w-0">
-            <span className="hidden font-display text-sm font-semibold text-foreground lg:inline">
+        <header className="pp-app-header">
+          <Flex direction="row" align="center" gap="2.5" className="pp-header-start">
+            <span className="pp-header-title">
               {pendingAccess
                 ? 'Workspace Access'
                 : authError
@@ -370,49 +318,37 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
             </span>
             {!showRestrictedShell && (
               <>
-                <span className="hidden text-zinc-300 lg:inline">/</span>
+                <span className="pp-header-slash">/</span>
 
-                <Flex
-                  direction="row"
-                  align="center"
-                  gap="1.5"
-                  className="min-w-0 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800"
-                >
-                  <CalendarRange className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                <Flex direction="row" align="center" gap="1.5" className="pp-cycle-picker">
+                  <CalendarRange className="pp-cycle-icon" />
                   <Select
                     aria-label="Active appraisal cycle"
                     size="sm"
                     tone="ghost"
                     value={activeCycle?.id ?? ''}
                     onValueChange={handleCycleSelectionChange}
-                    options={cycles.map((c) => ({ value: c.id, label: `${c.fiscalYear} (${c.status})` }))}
-                    className="max-w-[190px] text-emerald-800 sm:max-w-none"
+                    options={cycles.map((c) => ({
+                      value: c.id,
+                      label: `${c.name ?? c.fiscalYear} (${c.status})`,
+                    }))}
+                    className="pp-cycle-select"
                     data-testid="cycle-select"
                   />
                 </Flex>
               </>
             )}
 
-            {currentUser && (
-              <span className="hidden items-center whitespace-nowrap rounded-full border border-red-200 bg-red-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-primary-strong lg:inline-flex">
-                Role: {currentUser.role}
-              </span>
-            )}
+            {currentUser && <span className="pp-chip-role">Role: {currentUser.role}</span>}
 
-            {pendingAccess && (
-              <span className="items-center whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-amber-800 inline-flex">
-                Role: Pending
-              </span>
-            )}
+            {pendingAccess && <span className="pp-chip-pending">Role: Pending</span>}
           </Flex>
 
           <Flex align="center" gap="2">
             {!showRestrictedShell && <NotificationCenter />}
             {session && (
               <Flex direction="row" align="center" gap="2">
-                <span className="hidden whitespace-nowrap text-xs font-medium text-muted-foreground sm:inline">
-                  {session.user.fullName}
-                </span>
+                <span className="pp-header-user">{session.user.fullName}</span>
                 <Button
                   variant="secondary"
                   size="sm"
@@ -420,42 +356,29 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
                   aria-label="Sign out"
                   data-testid="sign-out-button"
                 >
-                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span className="hidden sm:inline">Sign out</span>
+                  <LogOut className="pp-icon-sm" aria-hidden="true" />
+                  <span className="pp-sm-inline">Sign out</span>
                 </Button>
               </Flex>
             )}
           </Flex>
         </header>
 
-        {/* Mobile Quick Segmented Scroll Tabs */}
-        {!showRestrictedShell && (
-          <Flex gap="1.5" className="overflow-x-auto border-b border-border bg-white px-4 py-2 lg:hidden">
-            {visibleItems.map((item) => (
-              <MobileQuickTabButton
-                key={item.id}
-                item={item}
-                active={activeTab === item.id}
-                onSelect={handleSelectNavigationTab}
-              />
-            ))}
-          </Flex>
-        )}
-
-        <main className="mx-auto w-full max-w-page flex-1 px-[var(--page-pad)] py-4 sm:py-6">
+        <Button
+          variant="secondary"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50"
+          onClick={handleSkipToContent}
+        >
+          Skip to content
+        </Button>
+        <main id="main-content" tabIndex={-1} className="pp-app-main">
           {activeCycle?.status === CycleStatus.Closed && (
-            <p
-              role="status"
-              className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800"
-            >
+            <p role="status" className="pp-closed-banner">
               This cycle is closed and read-only. Growth plans can still be updated.
             </p>
           )}
           {authError ? (
-            <section
-              role="alert"
-              className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-900"
-            >
+            <section role="alert" className="pp-app-error">
               {session
                 ? 'Your account is not linked to an active employee profile. Contact the administrator.'
                 : 'Your Cloudflare Access email is not linked to an active employee profile. Contact the administrator to have your email assigned.'}

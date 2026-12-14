@@ -348,6 +348,12 @@ app.MapPost("/api/org/cycles", async (
         return Results.ValidationProblem(validation.ToDictionary());
     }
 
+    string name = request.Name.Trim();
+    if (await db.AppraisalCycles.AnyAsync(c => c.Name.ToLower() == name.ToLower(), ct))
+    {
+        return Results.Conflict(new { error = "A cycle with this name already exists." });
+    }
+
     var cycle = new AppraisalCycle
     {
         Id = Guid.NewGuid(),
@@ -398,6 +404,12 @@ app.MapPut("/api/org/cycles/{id:guid}", async (
     if (cycle.Status == CycleStatus.Closed)
     {
         return Results.Conflict(new { error = "Closed cycles cannot be edited." });
+    }
+
+    string name = request.Name.Trim();
+    if (await db.AppraisalCycles.AnyAsync(c => c.Id != id && c.Name.ToLower() == name.ToLower(), ct))
+    {
+        return Results.Conflict(new { error = "A cycle with this name already exists." });
     }
 
     cycle.Name = request.Name.Trim();
@@ -495,6 +507,11 @@ app.MapPost("/api/org/cycles/{id:guid}/reopen", async (
         return Results.Conflict(new { error = "Only closed cycles can be reopened." });
     }
 
+    if (await db.AppraisalCycles.AnyAsync(c => c.Status == CycleStatus.Active, ct))
+    {
+        return Results.Conflict(new { error = "Another cycle is already active. Close it first." });
+    }
+
     cycle.Status = CycleStatus.Active;
     db.CycleEvents.Add(new CycleEvent { Id = Guid.NewGuid(), CycleId = id, Action = "Reopened", ActorId = GetActorId(ctx), Reason = why });
     await db.SaveChangesAsync(ct);
@@ -521,6 +538,12 @@ app.MapPost("/api/org/cycles/{id:guid}/activate", async (
     if (cycle.Status == CycleStatus.Closed)
     {
         return Results.Conflict(new { error = "Closed cycles cannot be reactivated." });
+    }
+
+    // One cycle runs at a time; two would split people's goals and reviews between them.
+    if (await db.AppraisalCycles.AnyAsync(c => c.Id != id && c.Status == CycleStatus.Active, ct))
+    {
+        return Results.Conflict(new { error = "Another cycle is already active. Close it first." });
     }
 
     cycle.Status = CycleStatus.Active;

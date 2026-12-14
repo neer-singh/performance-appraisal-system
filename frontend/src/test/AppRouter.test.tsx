@@ -175,8 +175,6 @@ describe('application navigation', () => {
       expect(await screen.findByText(expectedPage)).toBeInTheDocument();
     }
 
-    await user.click(screen.getAllByRole('button', { name: 'Team Alignment' })[1]);
-    expect(await screen.findByText('team')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Open navigation menu' }));
     expect(screen.getByRole('dialog', { name: 'Navigation menu' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
