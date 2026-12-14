@@ -13,7 +13,7 @@ public static class OrgSeedData
     public static readonly Guid DeptProductId = Guid.Parse("11111111-1111-1111-1111-111111111103");
 
     // Demo roster: 2 Admins, 3 Managers, 2 Employees.
-    // Shrikanth Rao -> Swopna Rani -> Rakesh Mandal; Karunesh Mishra (no manager) -> Reshma Shaikh.
+    // Prangya -> Shrikanth Rao -> Swopna Rani -> Rakesh Mandal; Prangya -> Karunesh Mishra -> Reshma Shaikh.
     public static readonly Guid AdminPrangyaId = Guid.Parse("22222222-2222-2222-2222-222222222201");
     public static readonly Guid MgrShrikanthId = Guid.Parse("22222222-2222-2222-2222-222222222202");
     public static readonly Guid MgrSwopnaId = Guid.Parse("22222222-2222-2222-2222-222222222203");
@@ -114,13 +114,13 @@ public static class OrgSeedData
         {
             Id = MgrShrikanthId, EmployeeCode = "EMP-002", FullName = "Shrikanth Rao",
             Email = "shrikanth@andortech.com", Designation = "Senior Engineering Manager",
-            DepartmentId = DeptEngId, Role = AppRoles.Manager
+            DepartmentId = DeptEngId, L1ManagerId = AdminPrangyaId, Role = AppRoles.Manager
         },
         new()
         {
             Id = MgrSwopnaId, EmployeeCode = "EMP-003", FullName = "Swopna Rani",
             Email = "swopna@andortech.com", Designation = "Engineering Manager",
-            DepartmentId = DeptEngId, L1ManagerId = MgrShrikanthId, Role = AppRoles.Manager
+            DepartmentId = DeptEngId, L1ManagerId = MgrShrikanthId, L2ManagerId = AdminPrangyaId, Role = AppRoles.Manager
         },
         new()
         {
@@ -132,7 +132,7 @@ public static class OrgSeedData
         {
             Id = EmpReshmaId, EmployeeCode = "EMP-005", FullName = "Reshma Shaikh",
             Email = "reshma@andortech.com", Designation = "Product & QA Engineer",
-            DepartmentId = DeptProductId, L1ManagerId = MgrKaruneshId, Role = AppRoles.Employee
+            DepartmentId = DeptProductId, L1ManagerId = MgrKaruneshId, L2ManagerId = AdminPrangyaId, Role = AppRoles.Employee
         },
         new()
         {
@@ -144,7 +144,7 @@ public static class OrgSeedData
         {
             Id = MgrKaruneshId, EmployeeCode = "EMP-007", FullName = "Karunesh Mishra",
             Email = "karunesh@andortech.com", Designation = "Product Manager",
-            DepartmentId = DeptProductId, Role = AppRoles.Manager
+            DepartmentId = DeptProductId, L1ManagerId = AdminPrangyaId, Role = AppRoles.Manager
         }
     ];
 

@@ -84,10 +84,11 @@ public class OrgSeedConfigurationTests
 
         Person("niraj@andortech.com").Role.Should().Be("Admin");
         Person("prangya@andortech.com").Role.Should().Be("Admin");
-        Person("shrikanth@andortech.com").L1ManagerId.Should().BeNull();
+        Person("shrikanth@andortech.com").L1ManagerId.Should().Be(OrgSeedData.AdminPrangyaId);
+        Person("swopna@andortech.com").L2ManagerId.Should().Be(OrgSeedData.AdminPrangyaId);
         Person("swopna@andortech.com").L1ManagerId.Should().Be(OrgSeedData.MgrShrikanthId);
         Person("rakesh@andortech.com").L1ManagerId.Should().Be(OrgSeedData.MgrSwopnaId);
-        Person("karunesh@andortech.com").L1ManagerId.Should().BeNull();
+        Person("karunesh@andortech.com").L1ManagerId.Should().Be(OrgSeedData.AdminPrangyaId);
         Person("reshma@andortech.com").L1ManagerId.Should().Be(OrgSeedData.MgrKaruneshId);
     }
 }
