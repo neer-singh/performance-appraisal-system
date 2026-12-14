@@ -1,18 +1,24 @@
+---
+title: PeoplePulse v1 — System Architecture
+---
 flowchart TB
-  user([Browser]) -->|HTTPS| edge[Cloudflare Tunnel<br/>Access login or demo password]
-  edge --> fe[Frontend<br/>React SPA on nginx]
-  fe -->|"/api/* + WebSocket"| gw[API Gateway · .NET 10 YARP<br/>auth · rate limiting · CORS]
-  gw --> org[OrgService<br/>people · cycles · access]
+  user([Browser]) -->|HTTPS| edge[Cloudflare Tunnel<br/>demo password gate]
+  edge --> fe[Frontend<br/>React SPA on nginx<br/>Sign in page · Sign out]
+  fe -->|"POST /api/auth/login · /refresh · /logout"| gw
+  fe -->|"/api/* with Bearer token + WebSocket"| gw[API Gateway · .NET 10 YARP<br/>username + shared password sign-in ADR-018<br/>rate limiting · CORS]
+  gw --> org[OrgService<br/>people · cycles · sessions]
   gw --> app[AppraisalService<br/>goals · reviews · pay · PIP]
   gw --> an[AnalyticsService<br/>Python FastAPI]
   gw --> ns[NotificationService<br/>SignalR + email]
-  org --> orgdb[(org_db)]
+  org --> orgdb[(org_db<br/>+ auth_sessions)]
   app --> appdb[(appraisal_db<br/>+ outbox)]
   an -.->|reads| appdb
   app -->|events| mq{{RabbitMQ}}
   mq --> ns
   ns --> mail[Mailpit / SMTP]
-  classDef edge fill:#FFE4E6,stroke:#E11D48,stroke-width:2px,color:#18181B
+  classDef edgeC fill:#FFE4E6,stroke:#E11D48,stroke-width:2px,color:#18181B
   classDef store fill:#ECFDF5,stroke:#059669,stroke-width:2px,color:#18181B
-  class edge,gw edge
+  classDef svc fill:#F4F4F5,stroke:#52525B,stroke-width:1.5px,color:#18181B
+  class edge,gw edgeC
   class orgdb,appdb,mq store
+  class fe,org,app,an,ns,mail svc

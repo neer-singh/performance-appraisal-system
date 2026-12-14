@@ -4,7 +4,7 @@ Mermaid sources (`.mmd`) with rendered PNGs, embedded in Confluence `PAS`. Edit 
 
 | Diagram | Shows |
 | --- | --- |
-| `01-system-architecture` | Browser → Cloudflare → frontend → gateway → services, databases, RabbitMQ, email |
+| `01-system-architecture` | Browser → tunnel → frontend (Sign in) → gateway (username + shared password, ADR-018) → services, databases, RabbitMQ, email |
 | `02-appraisal-lifecycle` | The six appraisal stages and who acts at each |
 | `03-goal-plan-states` | Goal plan state machine |
 | `04-review-states` | Self → L1 → L2 → calibrated review states |
