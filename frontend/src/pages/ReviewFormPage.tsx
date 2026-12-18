@@ -274,7 +274,9 @@ export function ReviewFormPage() {
             </Table>
           </TableContainer>
           {goals.kras.length > 0 && !managerSees && (
-            <p className="pp-muted-xs">Your manager’s ratings and comments are not shown to you.</p>
+            <p className="pp-muted-xs">
+              Your manager’s ratings and comments will appear here after your review is calibrated.
+            </p>
           )}
         </Section>
 
