@@ -136,7 +136,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
         PipPlan? plan = await FindPlanAsync(cycleId, planId, ct);
         if (plan is null)
         {
-            return NotFound<PipPlanDto>("PIP not found.");
+            return NotFound<PipPlanDto>("Improvement plan not found.");
         }
 
         if (actorId != plan.EmployeeId || !Perm.Has(permissions, "pip.read"))
@@ -175,7 +175,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
         PipPlan? plan = await FindPlanAsync(cycleId, planId, ct);
         if (plan is null)
         {
-            return NotFound<PipPlanDto>("PIP not found.");
+            return NotFound<PipPlanDto>("Improvement plan not found.");
         }
 
         if (!Perm.Has(permissions, "pip.cosign") || actorId == plan.EmployeeId || actorId == plan.CreatedById)
@@ -206,7 +206,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
         PipPlan? plan = await FindPlanAsync(cycleId, planId, ct);
         if (plan is null)
         {
-            return NotFound<PipMilestoneDto>("PIP not found.");
+            return NotFound<PipMilestoneDto>("Improvement plan not found.");
         }
 
         ServiceResult<PipMilestoneDto>? access = await CheckAccess<PipMilestoneDto>(plan.EmployeeId, actorId, cycleId, permissions, ct);
@@ -224,7 +224,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
             x => x.PipPlanId == planId && x.Id == milestoneId, ct);
         if (milestone is null)
         {
-            return NotFound<PipMilestoneDto>("PIP milestone not found.");
+            return NotFound<PipMilestoneDto>("Milestone not found.");
         }
 
         if (plan.Status != PipStatus.Active)
@@ -265,7 +265,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
         {
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateConcurrencyException) { return Conflict<PipMilestoneDto>("PIP was concurrently changed."); }
+        catch (DbUpdateConcurrencyException) { return Conflict<PipMilestoneDto>("Someone else changed this improvement plan. Please reload and try again."); }
         return Ok(ToDto(milestone));
     }
 
@@ -276,7 +276,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
         PipPlan? plan = await FindPlanAsync(cycleId, planId, ct);
         if (plan is null)
         {
-            return NotFound<PipCheckInDto>("PIP not found.");
+            return NotFound<PipCheckInDto>("Improvement plan not found.");
         }
 
         ServiceResult<PipCheckInDto>? access = await CheckAccess<PipCheckInDto>(plan.EmployeeId, actorId, cycleId, permissions, ct);
@@ -313,7 +313,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
         plan.Version++;
         AddAudit(plan, actorId, "CheckInAdded", null, new { checkIn.Id, checkIn.PipMilestoneId, checkIn.AuthorId });
         try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateConcurrencyException) { return Conflict<PipCheckInDto>("PIP was concurrently changed."); }
+        catch (DbUpdateConcurrencyException) { return Conflict<PipCheckInDto>("Someone else changed this improvement plan. Please reload and try again."); }
         return Ok(ToDto(checkIn));
     }
 
@@ -324,7 +324,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
         PipPlan? plan = await FindPlanAsync(cycleId, planId, ct);
         if (plan is null)
         {
-            return NotFound<PipPlanDto>("PIP not found.");
+            return NotFound<PipPlanDto>("Improvement plan not found.");
         }
 
         ServiceResult<PipPlanDto>? access = await CheckManagerOrAdmin<PipPlanDto>(plan.EmployeeId, actorId, cycleId, permissions, ct);
@@ -364,7 +364,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
         PipPlan? plan = await FindPlanAsync(cycleId, planId, ct);
         if (plan is null)
         {
-            return NotFound<PipPlanDto>("PIP not found.");
+            return NotFound<PipPlanDto>("Improvement plan not found.");
         }
 
         ServiceResult<PipPlanDto>? access = await CheckManagerOrAdmin<PipPlanDto>(plan.EmployeeId, actorId, cycleId, permissions, ct);
@@ -469,7 +469,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
         }
 
         try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateConcurrencyException) { return Conflict<PipPlanDto>("PIP was concurrently changed."); }
+        catch (DbUpdateConcurrencyException) { return Conflict<PipPlanDto>("Someone else changed this improvement plan. Please reload and try again."); }
 
         return Ok(await ToDtoAsync(plan, ct));
     }
