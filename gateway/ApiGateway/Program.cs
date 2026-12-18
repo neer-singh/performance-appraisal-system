@@ -311,21 +311,20 @@ builder.Services.AddCors(options =>
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddFixedWindowLimiter("GatewayLimit", limiter =>
-    {
-        limiter.Window = TimeSpan.FromMinutes(1);
-        limiter.PermitLimit = 180;
-        limiter.QueueLimit = 10;
-        limiter.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-    });
-    options.AddFixedWindowLimiter("AuthEndpointLimit", limiter =>
-    {
-        limiter.Window = TimeSpan.FromMinutes(1);
-        limiter.PermitLimit = 30;
-        limiter.QueueLimit = 2;
-        limiter.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-    });
+    // One bucket per signed-in user, so one busy person cannot lock everyone else out.
+    options.AddPolicy("GatewayLimit", http => RateLimitPartition.GetFixedWindowLimiter(
+        http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? http.User.FindFirstValue("sub") ?? ClientAddress(http),
+        _ => new FixedWindowRateLimiterOptions { Window = TimeSpan.FromMinutes(1), PermitLimit = 600, QueueLimit = 10 }));
+    // Sign-in is limited per client address (nginx sets X-Real-IP).
+    options.AddPolicy("AuthEndpointLimit", http => RateLimitPartition.GetFixedWindowLimiter(
+        ClientAddress(http),
+        _ => new FixedWindowRateLimiterOptions { Window = TimeSpan.FromMinutes(1), PermitLimit = 30, QueueLimit = 2 }));
 });
+
+static string ClientAddress(HttpContext http) =>
+    http.Request.Headers["X-Real-IP"].FirstOrDefault()
+    ?? http.Connection.RemoteIpAddress?.ToString()
+    ?? "unknown";
 
 builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
@@ -370,7 +369,6 @@ builder.Services.AddReverseProxy()
 WebApplication app = builder.Build();
 
 app.UseCors("FrontendPolicy");
-app.UseRateLimiter();
 
 app.Use(async (ctx, next) =>
 {
@@ -394,6 +392,8 @@ app.Use(async (ctx, next) =>
 });
 
 app.UseAuthentication();
+// After authentication, so the limiter can see who is calling.
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "ApiGateway", authMode }));

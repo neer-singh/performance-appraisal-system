@@ -626,11 +626,6 @@ public sealed class AppraisalReviewService(
         Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> permissions, CancellationToken ct)
     {
         AppraisalReview? review = await LoadReviewAsync(cycleId, employeeId, ct);
-        if (review is null)
-        {
-            return NotFound<List<L2PrivateNoteDto>>("Appraisal review not found.");
-        }
-
         if (!Perm.Has(permissions, "reviews.private"))
         {
             if (!Perm.Has(permissions, "reviews.manage") || actorId == employeeId)
@@ -646,6 +641,12 @@ public sealed class AppraisalReviewService(
                 return Forbidden<List<L2PrivateNoteDto>>("Only the assigned senior manager or an Admin may view private notes.");
             }
         }
+        // No review yet means no notes yet, not an error.
+        if (review is null)
+        {
+            return Ok(new List<L2PrivateNoteDto>());
+        }
+
         List<L2PrivateNoteDto> notes = await db.L2PrivateNotes.Where(x => x.AppraisalReviewId == review.Id)
             .OrderBy(x => x.CreatedAtUtc)
             .Select(x => new L2PrivateNoteDto(x.Id, x.AuthorId, x.Note, x.CreatedAtUtc)).ToListAsync(ct);

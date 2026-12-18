@@ -123,6 +123,9 @@ public class AppraisalReviewServiceLifecycleTests
         privateNotes.Data.Should().ContainSingle().Which.Note.Should().Be("Confidential discussion");
         (await service.GetPrivateNotesAsync(CycleId, EmployeeId, EmployeeId, PermissionCatalog.Defaults(AppRoles.Employee), default))
             .StatusCode.Should().Be(403);
+        ServiceResult<List<L2PrivateNoteDto>> noReview = await service.GetPrivateNotesAsync(
+            CycleId, Guid.NewGuid(), L2ManagerId, PermissionCatalog.Defaults(AppRoles.Admin), default);
+        noReview.Data.Should().BeEmpty();
 
         ServiceResult<AppraisalReviewDto> calibrated = await service.CalibrateAsync(
             CycleId, EmployeeId, Guid.NewGuid(), PermissionCatalog.Defaults(AppRoles.Admin), "corr", default);
