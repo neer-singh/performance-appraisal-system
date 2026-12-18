@@ -39,7 +39,7 @@ function CompetencyRow({
   const handleRemoveRow = () => handleRemove(index);
   return (
     <Flex direction="row" align="center" gap="2">
-      <span className="pp-muted-xs">{index + 1}.</span>
+      <span className="pp-comp-number">{index + 1}.</span>
       <Input value={name} onChange={handleNameInput} aria-label={`Competency ${index + 1}`} maxLength={80} />
       <Button
         type="button"

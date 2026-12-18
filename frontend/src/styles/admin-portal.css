@@ -48,4 +48,8 @@
   .pp-role-pill {
     @apply whitespace-nowrap;
   }
+
+  .pp-comp-number {
+    @apply w-6 shrink-0 text-right text-xs whitespace-nowrap text-muted-foreground;
+  }
 }

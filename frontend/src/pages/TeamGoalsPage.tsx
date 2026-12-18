@@ -554,7 +554,7 @@ export function TeamGoalsPage() {
           <Flex className="pp-metric-blue">{summary.pendingReview}</Flex>
         </Flex>
         <Flex direction="col" className="pp-tile-amber">
-          <Flex className="pp-tile-amber-label">Changes asked for</Flex>
+          <Flex className="pp-tile-amber-label">Changes requested</Flex>
           <Flex className="pp-metric-amber">{summary.changesRequested}</Flex>
         </Flex>
         <Flex direction="col" className="pp-tile-emerald">
