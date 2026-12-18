@@ -165,7 +165,7 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
     },
     {
       id: NavTab.Compensation,
-      label: 'Compensation & Promos',
+      label: 'Compensation & Promotions',
       section: 'reviews',
       icon: <Award className="pp-icon-md" />,
     },

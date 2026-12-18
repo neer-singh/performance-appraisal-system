@@ -167,7 +167,7 @@ describe('application navigation', () => {
       ['Manager Reviews', 'manager-review'],
       ['360 Degree Feedback', 'feedback'],
       ['Calibration & Talent Grid', 'calibration'],
-      ['Compensation & Promos', 'compensation'],
+      ['Compensation & Promotions', 'compensation'],
       ['Improvement Plans', 'growth'],
       ['People Analytics', 'analytics'],
       ['My Goals', 'goals'],

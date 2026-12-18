@@ -374,13 +374,20 @@ function LiveCompensationPage() {
 
   return (
     <PageShell data-testid="compensation-page">
-      <PageHeader title="Compensation & Promos" subtitle="Recommend and approve increments and promotions." />
+      <PageHeader
+        title="Compensation & Promotions"
+        subtitle="Recommend and approve increments and promotions."
+      />
       <Grid cols="1-sm-2" gap="4" className="pp-comp-stats">
-        <BentoStatCard label="Increment Cap" value="11.0%" subtext="Maximum allowed recommendation" />
         <BentoStatCard
-          label="Recommended Avg"
+          label="Highest increment allowed"
+          value="11.0%"
+          subtext="No one can be recommended more than this"
+        />
+        <BentoStatCard
+          label="Average increment recommended"
           value={`${avgIncrement}%`}
-          subtext={`${allRecommendations.length} recommendations`}
+          subtext={`${allRecommendations.length} ${allRecommendations.length === 1 ? 'recommendation' : 'recommendations'}`}
           accent="emerald"
         />
         <BentoStatCard

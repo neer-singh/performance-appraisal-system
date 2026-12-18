@@ -156,7 +156,7 @@ export function AnalyticsPage() {
           accent="emerald"
         />
         <BentoStatCard
-          label="Reviews finalised"
+          label="Goal plans approved or locked"
           value={`${data.approvedOrLockedCount} / ${data.totalEmployees}`}
           subtext={`${Math.round((data.approvedOrLockedCount / Math.max(1, data.totalEmployees)) * 100)}% complete`}
           accent="cobalt"
@@ -196,8 +196,9 @@ export function AnalyticsPage() {
                   grid: { left: 36, right: 16, top: 32, bottom: 28 },
                   xAxis: {
                     type: 'category',
+                    axisLabel: { interval: 0, fontSize: 11, width: 84, overflow: 'break' },
                     data: people?.ratingDistribution.bands.map(
-                      (band) => `${band.rating} · ${RATING_BAND_NAMES[band.rating - 1] ?? ''}`,
+                      (band) => `${band.rating}\n${RATING_BAND_NAMES[band.rating - 1] ?? ''}`,
                     ),
                   },
                   yAxis: { type: 'value', axisLabel: { formatter: '{value}%' } },
