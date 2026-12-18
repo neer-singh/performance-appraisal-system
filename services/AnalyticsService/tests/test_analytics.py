@@ -451,3 +451,22 @@ def test_people_analytics_endpoint_requires_auth_and_returns_aggregates(monkeypa
         },
     )
     assert authorized.status_code == 200
+
+
+def test_rating_by_project_hides_small_groups_and_unknown_people():
+    snapshots = (
+        [{"employee_id": f"a{i}", "department_name": "Alpha"} for i in range(4)]
+        + [{"employee_id": f"b{i}", "department_name": "Beta"} for i in range(2)]
+        + [{"employee_id": "n1"}]
+    )
+    reviews = (
+        [{"employee_id": f"a{i}", "composite_score": 4.0} for i in range(4)]
+        + [{"employee_id": f"b{i}", "composite_score": 3.0} for i in range(2)]
+        + [{"employee_id": "ghost", "composite_score": 5.0}]
+    )
+    result = compute_people_analytics(snapshots, reviews, [], [], [], "admin", True)
+
+    by_project = result["ratingByProject"]
+    assert [p["projectName"] for p in by_project] == ["Alpha"]
+    assert by_project[0]["sampleSize"] == 4
+    assert by_project[0]["bands"][3]["count"] == 4

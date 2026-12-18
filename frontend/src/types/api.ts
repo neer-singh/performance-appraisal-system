@@ -435,6 +435,11 @@ export interface PeopleAnalyticsSummary {
     sampleSize: number;
     bands: Array<{ rating: number; count: number; actualPct: number; guidelinePct: number }>;
   };
+  ratingByProject?: Array<{
+    projectName: string;
+    sampleSize: number;
+    bands: Array<{ rating: number; count: number; actualPct: number; guidelinePct: number }>;
+  }>;
   pipCompletion: {
     planCount: number;
     completedCount: number;

@@ -5,6 +5,7 @@ from scipy import stats
 
 RATING_GUIDELINE = {1: 5.0, 2: 15.0, 3: 60.0, 4: 15.0, 5: 5.0}
 MANAGER_MINIMUM_EMPLOYEES = 5
+PROJECT_MINIMUM_RATED = 3
 
 STATUS_ORDER = [
     "NotStarted",
@@ -266,11 +267,30 @@ def compute_people_analytics(
         "employeeCount": len(employee_ids),
         "managerCalibration": _manager_calibration(ratings, actor_id, is_admin),
         "ratingDistribution": _rating_distribution(reviews),
+        "ratingByProject": _rating_by_project(snapshots, reviews),
         "pipCompletion": _pip_completion(pip_plans),
         "compensationBudget": _compensation_budget(
             compensation, len(employee_ids), budget_guideline_percent
         ),
     }
+
+
+def _rating_by_project(
+    snapshots: list[dict[str, Any]], reviews: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Rating split for each project or team. Groups with too few rated people are hidden so nobody can be identified."""
+    project_of = {row["employee_id"]: row.get("department_name") or "No project" for row in snapshots}
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for row in reviews:
+        project = project_of.get(row.get("employee_id"))
+        if project is not None:
+            grouped.setdefault(project, []).append(row)
+    result = []
+    for project in sorted(grouped):
+        distribution = _rating_distribution(grouped[project])
+        if distribution["sampleSize"] >= PROJECT_MINIMUM_RATED:
+            result.append({"projectName": project, **distribution})
+    return result
 
 
 def _manager_calibration(

@@ -596,6 +596,13 @@ describe('live appraisal phase 2-4 workflows', () => {
         sampleSize: 3,
         bands: [{ rating: 4, count: 2, actualPct: 67, guidelinePct: 25 }],
       },
+      ratingByProject: [
+        {
+          projectName: 'Engineering',
+          sampleSize: 3,
+          bands: [{ rating: 4, count: 2, actualPct: 67, guidelinePct: 25 }],
+        },
+      ],
       pipCompletion: {
         planCount: 1,
         completedCount: 1,
@@ -615,6 +622,7 @@ describe('live appraisal phase 2-4 workflows', () => {
 
     renderWithQuery(<AnalyticsPage />);
     expect(await screen.findByText('Final rating split')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Project or team for rating split' })).toBeInTheDocument();
 
     const handleRefreshAccessStatus = jest.fn();
     renderWithQuery(

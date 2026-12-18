@@ -1,6 +1,6 @@
 import { usePermissions } from '@/context/usePermissions';
 import { PageShell } from '@/components/ui/Shell';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { EChartsOption } from 'echarts';
 import { OVERALL_RATINGS } from '@/lib/reviewForm';
@@ -22,17 +22,21 @@ import {
   Grid,
   LoadingSkeleton,
   PageHeader,
+  Select,
 } from '@/components/ui';
 import { themeColor } from '@/lib/theme';
 import { splitStatusLabel } from '@/lib/chartLabels';
 
 const RATING_BAND_NAMES = [...OVERALL_RATINGS].reverse();
+const ALL_PROJECTS = 'all';
 
 export function AnalyticsPage() {
   const { activeCycle, currentUser } = useAuth();
   const cycleId = activeCycle?.id ?? '';
   const { can } = usePermissions();
   const canAccessAnalytics = can('analytics.read');
+  const [splitProject, setSplitProject] = useState(ALL_PROJECTS);
+  const handleSplitProjectChange = (value: string) => setSplitProject(value);
 
   const analyticsQuery = useQuery({
     queryKey: ['analytics-goals', cycleId, currentUser?.id],
@@ -47,6 +51,11 @@ export function AnalyticsPage() {
 
   const data = analyticsQuery.data;
   const people = peopleQuery.data;
+  const projectSplits = people?.ratingByProject ?? [];
+  const shownSplit =
+    splitProject === ALL_PROJECTS
+      ? people?.ratingDistribution
+      : (projectSplits.find((p) => p.projectName === splitProject) ?? people?.ratingDistribution);
 
   const funnelOption = useMemo<EChartsOption>(() => {
     if (!data) return {};
@@ -185,10 +194,20 @@ export function AnalyticsPage() {
             <CardHeader>
               <CardTitle>Final rating split</CardTitle>
               <CardDescription>
-                Final ratings compared with the target split. Sample: {people?.ratingDistribution.sampleSize}.
+                Final ratings compared with the target split. Sample: {shownSplit?.sampleSize}. A project or
+                team appears only when at least 3 people have a final rating.
               </CardDescription>
             </CardHeader>
             <CardContent>
+              <Select
+                aria-label="Project or team for rating split"
+                value={splitProject}
+                onValueChange={handleSplitProjectChange}
+                options={[
+                  { value: ALL_PROJECTS, label: 'All projects and teams' },
+                  ...projectSplits.map((p) => ({ value: p.projectName, label: p.projectName })),
+                ]}
+              />
               <EChartBox
                 option={{
                   tooltip: { trigger: 'axis' },
@@ -197,7 +216,7 @@ export function AnalyticsPage() {
                   xAxis: {
                     type: 'category',
                     axisLabel: { interval: 0, fontSize: 11, width: 84, overflow: 'break' },
-                    data: people?.ratingDistribution.bands.map(
+                    data: shownSplit?.bands.map(
                       (band) => `${band.rating}\n${RATING_BAND_NAMES[band.rating - 1] ?? ''}`,
                     ),
                   },
@@ -206,13 +225,13 @@ export function AnalyticsPage() {
                     {
                       name: 'Actual %',
                       type: 'bar',
-                      data: people?.ratingDistribution.bands.map((band) => band.actualPct),
+                      data: shownSplit?.bands.map((band) => band.actualPct),
                       itemStyle: { color: themeColor('primary') },
                     },
                     {
                       name: 'Guideline %',
                       type: 'bar',
-                      data: people?.ratingDistribution.bands.map((band) => band.guidelinePct),
+                      data: shownSplit?.bands.map((band) => band.guidelinePct),
                       itemStyle: { color: themeColor('border-strong') },
                     },
                   ],
