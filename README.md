@@ -13,6 +13,13 @@
 
 ## Documentation Index
 
+## What the product covers
+
+Goal setting, self-review, manager and senior-manager review, 360 Degree Feedback, competency ratings, calibration, increment and promotion recommendations, improvement plans, and an HR progress board. Plus: People & Cycles (people master, CSV import, review cycles, competencies), Review Form (printable, signed by employee and manager) and Development Plan.
+
+Note for local sign-in: start the gateway with the demo overlay so username and password sign-in works:
+`docker compose -f infra/docker-compose.yml -f infra/docker-compose.demo.yml up -d --no-deps api-gateway`
+
 - [SaaS Benchmark Research](docs/SAAS_BENCHMARK_RESEARCH.md)
 - [Master Plan](docs/MASTER_PLAN.md)
 - [System Architecture](docs/ARCHITECTURE.md)

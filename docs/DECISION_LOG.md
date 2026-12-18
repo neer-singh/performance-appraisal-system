@@ -128,3 +128,15 @@ Every decision below is documented with its rationale, trade-offs, and **reversi
 - **Decision:** Only the employee's L1/L2 manager or Admin requests feedback. Answers are named and visible only to them; the employee sees nothing. Self-nomination, L1 approval and the anonymous aggregate are removed, with their tables and data.
 - **Rationale:** The manager's v1 appraisal rules.
 - **Also:** Admin may act on anyone's record except their own.
+
+### ADR-020: People Master, Cycles and CSV Import First
+- **Context:** The offline Excel review form and development plan are filled from the same people data, and the HR mail asked for about 200 employees.
+- **Decision:** Admin keeps one People master (employee ID, job title, project or team as department, manager, user type, date of joining, responsibilities). Review cycles have a type (Mid-year or Final-year) and a review period. People can be added one by one or imported from a CSV file (managers listed above their team; bad rows are skipped with a reason, good rows are created). Review Form and Development Plan fill themselves from this data.
+- **Reversibility:** Import is additive only; nothing is deleted by it.
+
+### ADR-021: Review Form, Overall Rating and Two-Sided Sign-Off
+- **Decision:** The Review Form mirrors the Excel sheet: key responsibilities, goals with manager rating, 9 competencies (admin can rename, add or remove), strengths, areas for improvement, development plan, overall rating, comments. The overall rating is suggested from the score and the manager can change it. The employee signs only after calibration, then the manager signs. The employee sees manager ratings and comments only after calibration (reverses the earlier "never visible" rule).
+- **Rationale:** Matches how HR works offline today and removes the second spreadsheet.
+
+### ADR-022: Development Plan (IDP) and Cycle Progress Board
+- **Decision:** The Development Plan has career goals, skills assessment, activities, support needed and progress. The employee writes and signs it, then the manager signs it off. Admins and managers get a "Who is waiting on what" board (People Analytics) with seven steps per person and a CSV download. Improvement plans: a manager-created plan needs Admin approval before the employee sees it; the employee acknowledges, and a background sweep acknowledges plans left unanswered for 48 hours.
