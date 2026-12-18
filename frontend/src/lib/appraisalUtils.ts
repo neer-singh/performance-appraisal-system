@@ -1,14 +1,5 @@
-import { BadgeTone, GoalStatus, NavTab, ReviewLevel, UserRole } from '@/types/enums';
+import { BadgeTone, GoalStatus, ReviewLevel, UserRole } from '@/types/enums';
 import { clampNumber, roundTo } from '@/lib/utils';
-
-export const EMPLOYEE_ALLOWED_TABS: ReadonlyArray<NavTab> = [
-  NavTab.OkrsGoals,
-  NavTab.SelfReview,
-  NavTab.Feedback360,
-  NavTab.GrowthPip,
-];
-
-export const MANAGER_DENIED_TABS: ReadonlyArray<NavTab> = [NavTab.PeopleCycles];
 
 export const ROLE_BADGE_CLASSES: Record<UserRole, string> = {
   [UserRole.Admin]: 'bg-red-50 text-red-700 border-red-200',
@@ -75,10 +66,6 @@ export const NINE_BOX_LABELS: ReadonlyArray<ReadonlyArray<string>> = [
   ],
 ];
 
-export function isManagerOrAdmin(role?: UserRole | null): boolean {
-  return role === UserRole.Manager || role === UserRole.Admin;
-}
-
 export function isGoalEditable(status: GoalStatus): boolean {
   return status === GoalStatus.Draft || status === GoalStatus.ChangesRequested;
 }
@@ -89,16 +76,6 @@ export function isGoalUnlockable(status: GoalStatus): boolean {
 
 export function isGoalApprovedOrLocked(status: GoalStatus): boolean {
   return status === GoalStatus.Approved || status === GoalStatus.Locked;
-}
-
-export function resolveTabForRole(tab: NavTab, role?: UserRole | null): NavTab {
-  if (role === UserRole.Employee && !EMPLOYEE_ALLOWED_TABS.includes(tab)) {
-    return NavTab.OkrsGoals;
-  }
-  if (role === UserRole.Manager && MANAGER_DENIED_TABS.includes(tab)) {
-    return NavTab.TeamAlignment;
-  }
-  return tab;
 }
 
 export function computeWeightedKraAverage(kras: ReadonlyArray<{ score: number; weightage: number }>): number {

@@ -67,32 +67,16 @@
     @apply absolute top-2.5 left-3 h-4 w-4 text-zinc-500;
   }
 
-  .pp-team-count {
-    @apply rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-600;
-  }
-
-  .pp-team-cell {
-    @apply px-4 py-3;
-  }
-
-  .pp-team-cell-tall {
-    @apply px-4 py-3.5;
-  }
-
   .pp-team-skeleton {
     @apply h-40 rounded-lg bg-zinc-100;
   }
 
+  .pp-team-expand {
+    @apply border-t border-zinc-200 bg-zinc-50/60 p-4;
+  }
+
   .pp-team-goal {
     @apply rounded-xl border border-border bg-muted p-3.5;
-  }
-
-  .pp-team-goal-figure {
-    @apply font-mono text-xs font-medium text-muted-foreground tabular-nums;
-  }
-
-  .pp-pad-xs {
-    @apply p-3 text-xs;
   }
 
   .pp-team-goal-title {
@@ -103,19 +87,13 @@
     @apply mt-1 text-xs text-muted-foreground;
   }
 
-  .pp-team-goal-weight {
-    @apply shrink-0 rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-semibold tabular-nums;
-  }
-
-  .pp-team-kpis {
-    @apply mt-3 gap-1.5 border-t border-zinc-100 pt-2.5;
-  }
-
-  .pp-team-kpi-value {
-    @apply font-mono font-medium text-foreground;
-  }
-
   .pp-level-pill {
     @apply inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium;
+  }
+}
+
+@layer components {
+  .pp-team-goal-request {
+    @apply rounded-lg border border-amber-200 bg-amber-50 p-3;
   }
 }

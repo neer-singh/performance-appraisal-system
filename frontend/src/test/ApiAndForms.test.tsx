@@ -1,11 +1,6 @@
 import { afterEach, describe, expect, it } from '@jest/globals';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { AxiosError, AxiosHeaders, type AxiosAdapter, type InternalAxiosRequestConfig } from 'axios';
-import { AuthProvider } from '@/context/AuthContext';
 import { ApiError, api, httpClient } from '@/lib/api';
-import { AdminPortalPage } from '@/pages/AdminPortalPage';
 
 const originalAdapter = httpClient.defaults.adapter;
 
@@ -20,7 +15,7 @@ describe('Axios api service & interceptors', () => {
         data: {
           error: 'Weightage must sum to 100%',
           code: 'INVALID_WEIGHTAGE',
-          errors: ['Adjust KRA weights to equal 100%.'],
+          errors: ['Adjust Goal weights to equal 100%.'],
         },
         status: 422,
         statusText: 'Unprocessable Entity',
@@ -36,38 +31,9 @@ describe('Axios api service & interceptors', () => {
       status: 422,
       code: 'INVALID_WEIGHTAGE',
       message: 'Weightage must sum to 100%',
-      errors: ['Adjust KRA weights to equal 100%.'],
+      errors: ['Adjust Goal weights to equal 100%.'],
     });
 
     await expect(api.getMe()).rejects.toBeInstanceOf(ApiError);
-  });
-});
-
-describe('React Hook Form + Zod modal validation in AdminPortalPage', () => {
-  it('validates Create Appraisal Cycle modal fields with Zod before enabling submit', async () => {
-    const user = userEvent.setup();
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-
-    render(
-      <QueryClientProvider client={qc}>
-        <AuthProvider>
-          <AdminPortalPage />
-        </AuthProvider>
-      </QueryClientProvider>,
-    );
-
-    const createCycleBtn = await screen.findByRole('button', { name: /Create Appraisal Cycle/i });
-    await user.click(createCycleBtn);
-
-    const submitBtn = screen.getByRole('button', { name: /Create Draft Cycle/i });
-    expect(submitBtn).toBeDisabled();
-
-    const cycleNameInput = screen.getByPlaceholderText(/FY 2026-27 Mid-Year Review/i);
-    await user.type(cycleNameInput, 'A');
-    expect(await screen.findByText(/Cycle name is required/i)).toBeInTheDocument();
-    expect(submitBtn).toBeDisabled();
-
-    await user.type(cycleNameInput, 'nnual Cycle FY 2026-27');
-    await waitFor(() => expect(submitBtn).toBeEnabled());
   });
 });

@@ -1,24 +1,4 @@
 @layer utilities {
-  .pp-score-on-primary {
-    @apply border-primary bg-primary text-white;
-  }
-
-  .pp-score-on-cobalt {
-    @apply border-secondary bg-secondary text-white;
-  }
-
-  .pp-score-button {
-    @apply min-h-[38px] rounded-xl border font-mono text-xs font-semibold transition-colors;
-  }
-
-  .pp-score-button-sm {
-    @apply min-h-[30px] rounded-lg border font-mono text-[11px] font-semibold;
-  }
-
-  .pp-score-off {
-    @apply border-border bg-muted text-muted-foreground hover:border-zinc-400;
-  }
-
   .pp-self-head {
     @apply flex-row flex-wrap items-center justify-between gap-2;
   }
@@ -43,10 +23,6 @@
     @apply flex flex-col gap-1.5 w-full;
   }
 
-  .pp-self-hint {
-    @apply inline-flex items-center gap-1 text-[11px] font-medium text-subtle-foreground;
-  }
-
   .pp-self-anchor {
     @apply rounded-xl border border-border bg-muted/50 p-3;
   }
@@ -55,20 +31,8 @@
     @apply text-xs font-semibold text-foreground;
   }
 
-  .pp-self-scale-sm {
-    @apply mt-2 grid grid-cols-5 gap-1.5;
-  }
-
   .pp-caption {
     @apply text-xs font-medium text-muted-foreground;
-  }
-
-  .pp-self-done {
-    @apply border-emerald-200 bg-emerald-50/40;
-  }
-
-  .pp-self-done-box {
-    @apply rounded-xl border border-emerald-200 bg-white p-3;
   }
 
   .pp-self-note {
@@ -92,6 +56,18 @@
   }
 
   .pp-self-side {
-    @apply lg:sticky lg:top-20;
+    @apply lg:sticky lg:top-4;
+  }
+
+  .pp-skill-row {
+    @apply rounded-lg border border-zinc-200 bg-white p-2.5;
+  }
+
+  .pp-skill-name {
+    @apply min-w-48 flex-1;
+  }
+
+  .pp-skill-years {
+    @apply w-36;
   }
 }

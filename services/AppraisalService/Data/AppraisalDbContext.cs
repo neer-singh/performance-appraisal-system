@@ -12,9 +12,12 @@ public class AppraisalDbContext(DbContextOptions<AppraisalDbContext> options) : 
     public DbSet<Kra> Kras => Set<Kra>();
     public DbSet<Kpi> Kpis => Set<Kpi>();
     public DbSet<KraReview> KraReviews => Set<KraReview>();
+    public DbSet<KraFeedback> KraFeedback => Set<KraFeedback>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<AppraisalReview> AppraisalReviews => Set<AppraisalReview>();
+    public DbSet<IdpPlan> IdpPlans => Set<IdpPlan>();
     public DbSet<GoalSelfRating> GoalSelfRatings => Set<GoalSelfRating>();
+    public DbSet<KpiActual> KpiActuals => Set<KpiActual>();
     public DbSet<CompetencyFramework> CompetencyFrameworks => Set<CompetencyFramework>();
     public DbSet<CompetencyItem> CompetencyItems => Set<CompetencyItem>();
     public DbSet<ManagerKraRating> ManagerKraRatings => Set<ManagerKraRating>();
@@ -32,6 +35,20 @@ public class AppraisalDbContext(DbContextOptions<AppraisalDbContext> options) : 
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<IdpPlan>(e =>
+        {
+            e.ToTable("idp_plans");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.CycleId, x.EmployeeId }).IsUnique();
+            e.Property(x => x.ShortTermGoals).HasMaxLength(4000).IsRequired();
+            e.Property(x => x.LongTermGoals).HasMaxLength(4000).IsRequired();
+            e.Property(x => x.Strengths).HasMaxLength(4000).IsRequired();
+            e.Property(x => x.AreasForImprovement).HasMaxLength(4000).IsRequired();
+            e.Property(x => x.DevelopmentActivities).HasMaxLength(4000).IsRequired();
+            e.Property(x => x.SupportNeeded).HasMaxLength(4000).IsRequired();
+            e.Property(x => x.ProgressTracking).HasMaxLength(4000).IsRequired();
+            e.Property(x => x.ManagerNote).HasMaxLength(2000);
+        });
         // MassTransit transactional outbox/inbox tables (events commit atomically with state changes).
         modelBuilder.AddInboxStateEntity();
         modelBuilder.AddOutboxMessageEntity();
@@ -57,6 +74,11 @@ public class AppraisalDbContext(DbContextOptions<AppraisalDbContext> options) : 
             e.Property(x => x.Title).HasMaxLength(200).IsRequired();
             e.Property(x => x.Description).HasMaxLength(2000);
             e.Property(x => x.Weightage).HasPrecision(5, 2);
+            e.Property(x => x.Category).HasMaxLength(30).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.Property(x => x.ManagerRating);
+            e.Property(x => x.EditRequestStatus).HasMaxLength(20).IsRequired();
+            e.Property(x => x.EditRequestReason).HasMaxLength(1000);
             e.HasMany(x => x.Kpis).WithOne(k => k.Kra).HasForeignKey(k => k.KraId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -69,6 +91,7 @@ public class AppraisalDbContext(DbContextOptions<AppraisalDbContext> options) : 
             e.Property(x => x.TargetValue).HasMaxLength(120).IsRequired();
             e.Property(x => x.Unit).HasMaxLength(40).IsRequired();
             e.Property(x => x.MeasurementMethod).HasMaxLength(500);
+            e.Property(x => x.Direction).HasMaxLength(10).IsRequired().HasDefaultValue("Higher");
         });
 
         modelBuilder.Entity<KraReview>(e =>
@@ -80,6 +103,16 @@ public class AppraisalDbContext(DbContextOptions<AppraisalDbContext> options) : 
             e.Property(x => x.ReviewerRole).HasMaxLength(32).IsRequired();
             e.Property(x => x.Decision).HasMaxLength(32).IsRequired();
             e.Property(x => x.Comment).HasMaxLength(2000);
+            e.HasMany(x => x.KraComments).WithOne(x => x.KraReview).HasForeignKey(x => x.KraReviewId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<KraFeedback>(e =>
+        {
+            e.ToTable("kra_feedback");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.KraTitle).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Comment).HasMaxLength(1000).IsRequired();
         });
 
         modelBuilder.Entity<AuditLog>(e =>
@@ -107,6 +140,9 @@ public class AppraisalDbContext(DbContextOptions<AppraisalDbContext> options) : 
             e.Property(x => x.CompositeScore).HasPrecision(5, 2);
             e.Property(x => x.L1Strengths).HasMaxLength(4000);
             e.Property(x => x.L1GrowthAreas).HasMaxLength(4000);
+            e.Property(x => x.OverallRating).HasMaxLength(30);
+            e.Property(x => x.OverallComments).HasMaxLength(2000);
+            e.Property(x => x.DevelopmentPlan).HasMaxLength(2000);
             e.Property(x => x.L2Strengths).HasMaxLength(4000);
             e.Property(x => x.L2GrowthAreas).HasMaxLength(4000);
             e.HasIndex(x => new { x.CycleId, x.EmployeeId }).IsUnique();
@@ -126,6 +162,16 @@ public class AppraisalDbContext(DbContextOptions<AppraisalDbContext> options) : 
             e.Property(x => x.EvidenceLinks).HasMaxLength(4000);
             e.HasIndex(x => new { x.AppraisalReviewId, x.KraId }).IsUnique();
             e.HasOne(x => x.Kra).WithMany().HasForeignKey(x => x.KraId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.KpiActuals).WithOne(x => x.GoalSelfRating).HasForeignKey(x => x.GoalSelfRatingId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<KpiActual>(e =>
+        {
+            e.ToTable("kpi_actuals");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.ActualValue).HasMaxLength(120).IsRequired();
+            e.HasIndex(x => new { x.GoalSelfRatingId, x.KpiId }).IsUnique();
         });
 
         modelBuilder.Entity<CompetencyFramework>(e =>

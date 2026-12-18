@@ -10,4 +10,32 @@
   .pp-feedback-quote {
     @apply rounded-xl border border-border bg-muted p-3 text-sm;
   }
+
+  .pp-feedback-summary {
+    @apply rounded-lg border border-zinc-200 bg-zinc-50/70 p-4;
+  }
+
+  .pp-feedback-figure {
+    @apply text-2xl font-semibold tabular-nums text-zinc-900;
+  }
+
+  .pp-feedback-bar-row {
+    @apply text-xs text-zinc-600;
+  }
+
+  .pp-feedback-bar-label {
+    @apply w-10 shrink-0;
+  }
+
+  .pp-feedback-bar-track {
+    @apply h-2 grow overflow-hidden rounded-full bg-zinc-200;
+  }
+
+  .pp-feedback-bar-fill {
+    @apply h-full rounded-full bg-primary;
+  }
+
+  .pp-feedback-bar-count {
+    @apply w-6 shrink-0 text-right tabular-nums;
+  }
 }

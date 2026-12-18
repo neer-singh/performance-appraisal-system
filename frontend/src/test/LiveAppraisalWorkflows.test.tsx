@@ -118,7 +118,13 @@ const baseReview: AppraisalReviewDto = {
   kraWeightPercent: 70,
   competencyWeightPercent: 30,
   selfRatings: [
-    { kraId: 'kra-1', achievementSummary: 'Shipped caching layer', evidenceLinks: 'PR-1', score: 4 },
+    {
+      kraId: 'kra-1',
+      achievementSummary: 'Shipped caching layer',
+      evidenceLinks: 'PR-1',
+      score: 4,
+      kpiActuals: [{ kpiId: 'kpi-1', actualValue: '99.95' }],
+    },
   ],
   managerKraRatings: [],
   competencyRatings: [{ competencyItemId: 'comp-1', reviewerId: 'emp-1', level: ReviewLevel.Self, score: 4 }],
@@ -161,8 +167,8 @@ describe('live appraisal phase 2-4 workflows', () => {
 
     renderWithQuery(<SelfReviewPage />);
 
-    expect(await screen.findByText('Service Reliability — 100%')).toBeInTheDocument();
-    await user.click(screen.getAllByRole('button', { name: '5' })[0]);
+    expect(await screen.findByText('Service Reliability')).toBeInTheDocument();
+    await user.click(screen.getAllByRole('radio', { name: /^5 out of 5/ })[0]);
     await user.click(screen.getByRole('button', { name: /Save Draft/i }));
     await waitFor(() => expect(saveSelf).toHaveBeenCalledTimes(1));
 
@@ -228,11 +234,11 @@ describe('live appraisal phase 2-4 workflows', () => {
 
     const l1View = renderWithQuery(<ManagerReviewsPage />);
     expect(await screen.findByText(/Service Reliability/)).toBeInTheDocument();
-    await chooseOption(user, screen.getByLabelText('L1 rating for Service Reliability'), '5 / 5');
-    await chooseOption(user, screen.getByLabelText('L1 competency rating for Ownership'), '5 / 5');
+    await user.click(screen.getByRole('radio', { name: '5 out of 5 for Service Reliability' }));
+    await user.click(screen.getByRole('radio', { name: '5 out of 5 for Ownership' }));
     await user.type(screen.getByLabelText('Strengths'), 'Strong execution');
-    await user.type(screen.getByLabelText('Growth areas'), 'Cross-team RFCs');
-    await user.click(screen.getByRole('button', { name: /Submit L1 Review/i }));
+    await user.type(screen.getByLabelText('Areas for improvement'), 'Cross-team RFCs');
+    await user.click(screen.getByRole('button', { name: /Submit Manager Review/i }));
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(submitL1).toHaveBeenCalledTimes(1));
     l1View.unmount();
@@ -274,20 +280,20 @@ describe('live appraisal phase 2-4 workflows', () => {
 
     renderWithQuery(<ManagerReviewsPage />);
     expect(await screen.findByText('Solid delivery')).toBeInTheDocument();
-    expect(screen.getByText('Existing L2 calibration note')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Submit L2 Review/i })).toBeDisabled();
-    expect(screen.getByText('Rate every KRA and competency to submit.')).toBeInTheDocument();
-    await chooseOption(user, screen.getByLabelText('L2 rating for Service Reliability'), '4 / 5');
-    await chooseOption(user, screen.getByLabelText('L2 competency rating for Ownership'), '4 / 5');
+    expect(await screen.findByText('Existing L2 calibration note')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Submit Senior Manager Review/i })).toBeDisabled();
+    expect(screen.getByText('Rate every Goal and competency to submit.')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: '4 out of 5 for Service Reliability' }));
+    await user.click(screen.getByRole('radio', { name: '4 out of 5 for Ownership' }));
     await user.type(screen.getByLabelText('Strengths'), 'Confirmed delivery');
-    await user.type(screen.getByLabelText('Growth areas'), 'Scale architecture');
-    await user.type(screen.getByLabelText('L2 private note'), 'Ready for senior scope');
-    await user.click(screen.getByRole('button', { name: /Submit L2 Review/i }));
+    await user.type(screen.getByLabelText('Areas for improvement'), 'Scale architecture');
+    await user.type(screen.getByLabelText('Senior manager private note'), 'Ready for senior scope');
+    await user.click(screen.getByRole('button', { name: /Submit Senior Manager Review/i }));
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(submitL2).toHaveBeenCalledTimes(1));
   }, 15000);
 
-  it('manages live PIP creation, co-sign, milestone update, check-in, and completion', async () => {
+  it('manages live Improvement Plan creation, co-sign, milestone update, check-in, and completion', async () => {
     const user = userEvent.setup();
     mockAuth(adminUser);
 
@@ -351,7 +357,7 @@ describe('live appraisal phase 2-4 workflows', () => {
     const pipAdminView = renderWithQuery(<GrowthPipPage />);
 
     expect(await screen.findAllByText('Improve Incident Triage')).toHaveLength(2);
-    await user.click(screen.getByRole('button', { name: 'HR Co-sign' }));
+    await user.click(screen.getByRole('button', { name: 'Approve plan' }));
     await waitFor(() => expect(cosignPip).toHaveBeenCalledWith('cycle-1', 'pip-1'));
 
     await chooseOption(user, screen.getAllByLabelText('Day 30 status')[1], 'In Progress');
@@ -371,25 +377,32 @@ describe('live appraisal phase 2-4 workflows', () => {
       expect(addCheckIn).toHaveBeenCalledWith('cycle-1', 'pip-2', { note: 'Weekly sync completed' }),
     );
 
-    await user.type(screen.getByLabelText('PIP close reason'), 'Met all targets');
+    await user.type(screen.getByLabelText('Improvement Plan close reason'), 'Met all targets');
     await user.click(screen.getByRole('button', { name: 'Complete' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(completePip).toHaveBeenCalledWith('cycle-1', 'pip-2', 'Met all targets'));
 
-    await user.click(screen.getByRole('button', { name: /Create PIP/i }));
-    await user.type(screen.getByLabelText('PIP Goal'), 'Raise test coverage');
+    await user.click(screen.getByRole('button', { name: /Create Improvement Plan/i }));
+    await user.type(screen.getByLabelText('Improvement Plan Goal'), 'Raise test coverage');
     await user.type(screen.getByLabelText('Success Criteria'), 'Maintain 85% coverage');
     await user.type(screen.getByLabelText('Day 30 Objective'), 'Audit flaky suites');
     await user.type(screen.getByLabelText('Day 60 Objective'), 'Add integration checks');
     await user.type(screen.getByLabelText('Day 90 Objective'), 'Sustain CI gate');
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Create PIP' }));
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Create Improvement Plan' }),
+    );
     await waitFor(() => expect(createPip).toHaveBeenCalledTimes(1));
     pipAdminView.unmount();
 
     mockAuth(employeeUser);
+    // The server only shows the employee a plan after an admin approved it.
+    jest
+      .spyOn(api, 'getEmployeePips')
+      .mockResolvedValue([{ ...pendingPlan, cosignedAtUtc: '2026-04-02T00:00:00Z' }, activePlan]);
     const ackPip = jest.spyOn(api, 'acknowledgePip').mockResolvedValue(activePlan);
     renderWithQuery(<GrowthPipPage />);
-    expect(await screen.findByLabelText('PIP acknowledgement')).toBeInTheDocument();
-    await user.type(screen.getByLabelText('PIP acknowledgement'), 'I acknowledge receipt');
+    expect(await screen.findByLabelText('Improvement Plan acknowledgement')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Improvement Plan acknowledgement'), 'I acknowledge receipt');
     await user.click(screen.getByRole('button', { name: 'Acknowledge' }));
     await waitFor(() => expect(ackPip).toHaveBeenCalledWith('cycle-1', 'pip-1', 'I acknowledge receipt'));
   }, 15000);
@@ -601,7 +614,7 @@ describe('live appraisal phase 2-4 workflows', () => {
     });
 
     renderWithQuery(<AnalyticsPage />);
-    expect(await screen.findByText('Calibrated Rating Distribution')).toBeInTheDocument();
+    expect(await screen.findByText('Final rating split')).toBeInTheDocument();
 
     const handleRefreshAccessStatus = jest.fn();
     renderWithQuery(
@@ -645,8 +658,8 @@ describe('live appraisal phase 2-4 workflows', () => {
     jest.spyOn(api, 'getCompetencyFrameworks').mockResolvedValue(frameworks);
 
     const calibratedSelf = renderWithQuery(<SelfReviewPage />);
-    expect(await screen.findByText('Final Calibrated Appraisal Summary')).toBeInTheDocument();
-    expect(screen.getByText('Strong ownership')).toBeInTheDocument();
+    expect(await screen.findByText(/Your appraisal is complete/)).toBeInTheDocument();
+    expect(screen.queryByText('Strong ownership')).not.toBeInTheDocument();
     calibratedSelf.unmount();
 
     jest.spyOn(api, 'getMyAppraisalReview').mockResolvedValue({
@@ -655,7 +668,7 @@ describe('live appraisal phase 2-4 workflows', () => {
     });
     const sealedSelf = renderWithQuery(<SelfReviewPage />);
     expect(
-      await screen.findByText(/Uncalibrated L1\/L2 scores and feedback stay sealed/i),
+      await screen.findByText(/Manager scores and feedback stay with your reporting line/i),
     ).toBeInTheDocument();
     sealedSelf.unmount();
 
@@ -669,15 +682,17 @@ describe('live appraisal phase 2-4 workflows', () => {
           reviewerName: 'Kavita Rao',
           reviewerRole: UserRole.Manager,
           decision: 'ChangesRequested',
-          comment: 'Clarify SLO target',
+          comment: null,
           createdAtUtc: '2026-12-10T00:00:00Z',
+          kraComments: [{ kraId: 'kra-1', kraTitle: 'Service Reliability', comment: 'Clarify SLO target' }],
         },
       ],
     });
     const changesGoals = renderWithQuery(<MyGoalsPage />);
+    // The feedback sits on its KRA; there is no plan-wide feedback panel.
     expect(await screen.findByText('Clarify SLO target')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Activity & Feedback \(1\)/i }));
-    expect(await screen.findByText('Activity & Feedback Timeline')).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Manager feedback on this Goal' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Activity & Feedback/i })).not.toBeInTheDocument();
     changesGoals.unmount();
 
     jest.spyOn(api, 'getMyGoals').mockResolvedValue({
@@ -731,23 +746,14 @@ describe('live appraisal phase 2-4 workflows', () => {
     await user.click(await screen.findByRole('button', { name: /Approve All/i }));
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() =>
-      expect(reviewGoals).toHaveBeenCalledWith(
-        'cycle-1',
-        'emp-1',
-        GoalStatus.Approved,
-        'Approved after review.',
-      ),
+      expect(reviewGoals).toHaveBeenCalledWith('cycle-1', 'emp-1', GoalStatus.Approved, []),
     );
+    await user.type(screen.getByLabelText('Feedback on Goal 1'), 'Add latency target');
     await user.click(screen.getByRole('button', { name: /Request Changes/i }));
-    await user.type(screen.getByPlaceholderText(/Please refine KPI targets/i), 'Add latency target');
-    await user.click(screen.getByRole('button', { name: /Send Back for Revision/i }));
     await waitFor(() =>
-      expect(reviewGoals).toHaveBeenCalledWith(
-        'cycle-1',
-        'emp-1',
-        GoalStatus.ChangesRequested,
-        'Add latency target',
-      ),
+      expect(reviewGoals).toHaveBeenCalledWith('cycle-1', 'emp-1', GoalStatus.ChangesRequested, [
+        { kraId: 'kra-1', comment: 'Add latency target' },
+      ]),
     );
   }, 15000);
 });

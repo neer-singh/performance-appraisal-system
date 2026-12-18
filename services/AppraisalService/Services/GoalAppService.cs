@@ -3,6 +3,7 @@ using System.Text.Json;
 using AppraisalService.Contracts;
 using AppraisalService.Data;
 using AppraisalService.Domain;
+using AppraisalService.Validators;
 
 using Contracts.Events;
 using Contracts.Security;
@@ -25,11 +26,11 @@ public sealed class GoalAppService(
         Guid cycleId,
         Guid targetEmployeeId,
         Guid actorId,
-        IReadOnlyCollection<string> actorRoles,
+        IReadOnlyCollection<string> permissions,
         CancellationToken ct = default)
     {
-        bool isAdmin = actorRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase);
-        bool isManager = actorRoles.Contains(AppRoles.Manager, StringComparer.OrdinalIgnoreCase);
+        bool isAdmin = Perm.Has(permissions, "people.read.all");
+        bool isManager = Perm.Has(permissions, "goals.review");
         if (targetEmployeeId != actorId && !isAdmin)
         {
             if (!isManager)
@@ -76,10 +77,10 @@ public sealed class GoalAppService(
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status409Conflict, Error: "Goals can only be edited during an Active cycle.");
         }
 
-        if (request.Kras is null || request.Kras.Count == 0 || request.Kras.Count > cycle.MaxKras) // the minimum applies at submit, so drafts can be built up
+        if (request.Kras is null || request.Kras.Count > cycle.MaxKras) // the minimum applies at submit, so drafts can be built up
         {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status400BadRequest,
-                Error: $"A goal plan must contain between 1 and {cycle.MaxKras} KRAs.");
+                Error: $"A goal plan must contain between 1 and {cycle.MaxKras} goals.");
         }
 
         GoalPlan? plan = await db.GoalPlans
@@ -88,6 +89,13 @@ public sealed class GoalAppService(
             .FirstOrDefaultAsync(p => p.CycleId == cycleId && p.EmployeeId == employeeId, ct);
 
         string? beforeJson = null;
+
+        // An empty save only makes sense to delete the last KRA of a saved plan.
+        if (plan is null && request.Kras.Count == 0)
+        {
+            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status400BadRequest,
+                Error: $"A goal plan must contain between 1 and {cycle.MaxKras} goals.");
+        }
 
         if (plan is null)
         {
@@ -109,6 +117,18 @@ public sealed class GoalAppService(
                     Error: $"Goals in '{plan.Status}' state cannot be edited. Ask your manager for changes or HR to unlock.");
             }
 
+            // Saving replaces the KRAs. In a draft the employee's own ratings against them are hard
+            // deleted with them; anything a manager has rated is never removed.
+            List<Guid> kraIds = plan.Kras.Select(k => k.Id).ToList();
+            List<GoalSelfRating> selfRatings = await db.GoalSelfRatings.Where(r => kraIds.Contains(r.KraId)).ToListAsync(ct);
+            if ((selfRatings.Count > 0 && plan.Status != GoalPlanStatus.Draft) ||
+                await db.ManagerKraRatings.AnyAsync(r => kraIds.Contains(r.KraId), ct))
+            {
+                return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status409Conflict,
+                    Error: "These goals have already been rated, so they can no longer be changed.");
+            }
+            db.GoalSelfRatings.RemoveRange(selfRatings);
+
             beforeJson = JsonSerializer.Serialize(new { plan.Status, KraCount = plan.Kras.Count });
             foreach (Kra? oldKra in plan.Kras.ToList())
             {
@@ -120,6 +140,8 @@ public sealed class GoalAppService(
         }
 
         int kraOrder = 1;
+        // Weightage is no longer asked from people; split 100% equally so scoring still adds up.
+        decimal equalShare = request.Kras.Count == 0 ? 0m : Math.Round(100m / request.Kras.Count, 2, MidpointRounding.AwayFromZero);
         foreach (KraInput kraIn in request.Kras)
         {
             var kra = new Kra
@@ -128,12 +150,14 @@ public sealed class GoalAppService(
                 GoalPlanId = plan.Id,
                 Title = kraIn.Title.Trim(),
                 Description = kraIn.Description?.Trim() ?? string.Empty,
-                Weightage = Math.Round(kraIn.Weightage, 2, MidpointRounding.AwayFromZero),
+                Weightage = kraOrder == request.Kras.Count ? 100m - equalShare * (request.Kras.Count - 1) : equalShare,
+                Category = kraIn.Category,
+                Status = "NotStarted",
                 SortOrder = kraOrder++
             };
 
             int kpiOrder = 1;
-            foreach (KpiInput kpiIn in kraIn.Kpis)
+            foreach (KpiInput kpiIn in kraIn.Kpis ?? [])
             {
                 var kpi = new Kpi
                 {
@@ -143,6 +167,7 @@ public sealed class GoalAppService(
                     TargetValue = kpiIn.TargetValue.Trim(),
                     Unit = kpiIn.Unit.Trim(),
                     MeasurementMethod = kpiIn.MeasurementMethod?.Trim() ?? string.Empty,
+                    Direction = KpiUnits.NormalizeDirection(kpiIn.Direction),
                     SortOrder = kpiOrder++
                 };
                 kra.Kpis.Add(kpi);
@@ -196,8 +221,8 @@ public sealed class GoalAppService(
         if (plan is null)
         {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status400BadRequest,
-                Error: "Please save your KRA goals before submitting.",
-                Errors: [$"At least {cycle.MinKras} KRA(s) totaling 100.00% weightage are required."]);
+                Error: "Please save your goal goals before submitting.",
+                Errors: [$"At least {cycle.MinKras} goal(s) totaling 100.00% weightage are required."]);
         }
 
         if (!GoalStateMachine.CanSubmit(plan.Status))
@@ -256,18 +281,380 @@ public sealed class GoalAppService(
         return new ServiceResult<GoalPlanDto>(true, StatusCodes.Status200OK, ToDto(plan));
     }
 
+    /// <summary>
+    /// Changes the progress status of one approved goal. The employee can only move it forward and never after
+    /// it is Completed; a manager (in their tree) or an Admin can set any status at any time.
+    /// </summary>
+    public async Task<ServiceResult<GoalPlanDto>> UpdateGoalStatusAsync(
+        Guid cycleId,
+        Guid kraId,
+        Guid actorId,
+        IReadOnlyCollection<string> permissions,
+        string actorRole,
+        string correlationId,
+        UpdateGoalStatusRequest request,
+        CancellationToken ct = default)
+    {
+        if (GoalOptions.StatusRank(request.Status) < 0)
+        {
+            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status400BadRequest,
+                Error: "Status must be NotStarted, InProgress or Completed.");
+        }
+
+        Kra? kra = await db.Kras.Include(k => k.GoalPlan).FirstOrDefaultAsync(k => k.Id == kraId && k.GoalPlan!.CycleId == cycleId, ct);
+        if (kra?.GoalPlan is null)
+        {
+            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status404NotFound, Error: "Goal not found.");
+        }
+
+        GoalPlan plan = kra.GoalPlan;
+        if (plan.Status is not (GoalPlanStatus.Approved or GoalPlanStatus.Locked))
+        {
+            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status409Conflict,
+                Error: "Progress can be updated only after your manager approves the goals.");
+        }
+
+        bool isOwner = plan.EmployeeId == actorId;
+        bool isAdmin = Perm.Has(permissions, "people.read.all");
+        if (isOwner)
+        {
+            if (kra.Status == "Completed")
+            {
+                return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status409Conflict,
+                    Error: "A completed goal can be changed only by your manager or an admin.");
+            }
+
+            if (GoalOptions.StatusRank(request.Status) <= GoalOptions.StatusRank(kra.Status))
+            {
+                return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status409Conflict,
+                    Error: "Progress can only move forward: Not started, In progress, Completed.");
+            }
+        }
+        else if (!isAdmin)
+        {
+            CanManageDto canManage = Perm.Has(permissions, "goals.review")
+                ? await orgClient.CanManageAsync(actorId, plan.EmployeeId, cycleId, ct)
+                : new CanManageDto(false, "None");
+            if (!canManage.CanManage)
+            {
+                return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden,
+                    Error: "Only the employee, their manager or an admin can change this goal's progress.");
+            }
+        }
+
+        string before = kra.Status;
+        kra.Status = request.Status;
+        if (kra.Status != "Completed")
+        {
+            kra.ManagerRating = null;
+        }
+
+        plan.UpdatedAtUtc = DateTime.UtcNow;
+        db.AuditLogs.Add(new AuditLog
+        {
+            Id = Guid.NewGuid(),
+            ActorId = actorId,
+            ActorRole = actorRole,
+            Action = "GoalStatusChanged",
+            EntityType = nameof(Kra),
+            EntityId = kra.Id,
+            CycleId = cycleId,
+            EmployeeId = plan.EmployeeId,
+            BeforeJson = JsonSerializer.Serialize(new { Status = before }),
+            AfterJson = JsonSerializer.Serialize(new { Status = kra.Status, kra.Title }),
+            CorrelationId = correlationId
+        });
+        await db.SaveChangesAsync(ct);
+
+        GoalPlan? saved = await LoadGoalPlanAsync(cycleId, plan.EmployeeId, ct);
+        return new ServiceResult<GoalPlanDto>(true, StatusCodes.Status200OK, ToDto(saved!));
+    }
+
+    private static bool IsApprovedPlan(GoalPlan plan) => plan.Status is GoalPlanStatus.Approved or GoalPlanStatus.Locked;
+
+    private static ServiceResult<GoalPlanDto> GoalError(int code, string message) => new(false, code, Error: message);
+
+    private async Task<bool> IsManagerOrAdminAsync(
+        IReadOnlyCollection<string> permissions, Guid actorId, Guid employeeId, Guid cycleId, CancellationToken ct)
+    {
+        if (Perm.Has(permissions, "people.read.all"))
+        {
+            return true;
+        }
+
+        return Perm.Has(permissions, "goals.review") && actorId != employeeId
+            && (await orgClient.CanManageAsync(actorId, employeeId, cycleId, ct)).CanManage;
+    }
+
+    private void AddGoalAudit(Guid actorId, string actorRole, string action, Kra kra, Guid cycleId, Guid employeeId, string correlationId, object after) =>
+        db.AuditLogs.Add(new AuditLog
+        {
+            Id = Guid.NewGuid(),
+            ActorId = actorId,
+            ActorRole = actorRole,
+            Action = action,
+            EntityType = nameof(Kra),
+            EntityId = kra.Id,
+            CycleId = cycleId,
+            EmployeeId = employeeId,
+            BeforeJson = null,
+            AfterJson = JsonSerializer.Serialize(after),
+            CorrelationId = correlationId
+        });
+
+    /// <summary>The employee adds a new goal at any time, even after the plan is approved.</summary>
+    public async Task<ServiceResult<GoalPlanDto>> AddGoalAsync(
+        Guid cycleId, Guid employeeId, string actorRole, string correlationId, AddGoalRequest request, CancellationToken ct = default)
+    {
+        string title = request.Title?.Trim() ?? string.Empty;
+        string description = request.Description?.Trim() ?? string.Empty;
+        if (title.Length is 0 or > 200 || description.Length > 2000 || !GoalOptions.Categories.Contains(request.Category))
+        {
+            return GoalError(StatusCodes.Status400BadRequest, "A goal needs a title (up to 200 letters), a category and a short description.");
+        }
+
+        GoalPlan? plan = await LoadGoalPlanAsync(cycleId, employeeId, ct);
+        if (plan is null || !IsApprovedPlan(plan))
+        {
+            return GoalError(StatusCodes.Status409Conflict, "Use Save Draft and Submit until your first goals are approved.");
+        }
+
+        var kra = new Kra
+        {
+            Id = Guid.NewGuid(),
+            GoalPlanId = plan.Id,
+            Title = title,
+            Description = description,
+            Weightage = 0m,
+            Category = request.Category,
+            Status = "NotStarted",
+            SortOrder = plan.Kras.Count == 0 ? 1 : plan.Kras.Max(k => k.SortOrder) + 1
+        };
+        db.Kras.Add(kra);
+        plan.UpdatedAtUtc = DateTime.UtcNow;
+        AddGoalAudit(employeeId, actorRole, "GoalAdded", kra, cycleId, employeeId, correlationId, new { kra.Title, kra.Category });
+        await db.SaveChangesAsync(ct);
+
+        GoalPlan? saved = await LoadGoalPlanAsync(cycleId, employeeId, ct);
+        return new ServiceResult<GoalPlanDto>(true, StatusCodes.Status200OK, ToDto(saved!));
+    }
+
+    /// <summary>The employee asks to change an approved goal.</summary>
+    public async Task<ServiceResult<GoalPlanDto>> RequestGoalEditAsync(
+        Guid cycleId, Guid kraId, Guid actorId, string actorRole, string correlationId, GoalEditRequest request, CancellationToken ct = default)
+    {
+        string reason = request.Reason?.Trim() ?? string.Empty;
+        if (reason.Length is 0 or > 1000)
+        {
+            return GoalError(StatusCodes.Status400BadRequest, "Tell your manager why you want to change this goal.");
+        }
+
+        Kra? kra = await db.Kras.Include(k => k.GoalPlan).FirstOrDefaultAsync(k => k.Id == kraId && k.GoalPlan!.CycleId == cycleId, ct);
+        if (kra?.GoalPlan is null)
+        {
+            return GoalError(StatusCodes.Status404NotFound, "Goal not found.");
+        }
+
+        if (kra.GoalPlan.EmployeeId != actorId)
+        {
+            return GoalError(StatusCodes.Status403Forbidden, "Only the goal's owner can ask to change it.");
+        }
+
+        if (!IsApprovedPlan(kra.GoalPlan) || kra.EditRequestStatus != "None")
+        {
+            return GoalError(StatusCodes.Status409Conflict, "This goal cannot be sent for a change request right now.");
+        }
+
+        kra.EditRequestStatus = "Requested";
+        kra.EditRequestReason = reason;
+        AddGoalAudit(actorId, actorRole, "GoalEditRequested", kra, cycleId, actorId, correlationId, new { kra.Title, Reason = reason });
+        OrgUserDto? employee = await orgClient.GetUserAsync(actorId, ct);
+        await NotificationHelper.SendAsync(
+            publishEndpoint,
+            employee?.L1ManagerEmail,
+            employee?.L1ManagerName,
+            "GoalChangeRequested",
+            $"Goal change request from {employee?.FullName}",
+            "Goal change requested",
+            $"{employee?.FullName} wants to change the goal \"{kra.Title}\". Reason: {reason}. Open Team Alignment to approve or reject.",
+            Guid.NewGuid(),
+            ct);
+        await db.SaveChangesAsync(ct);
+
+        GoalPlan? saved = await LoadGoalPlanAsync(cycleId, actorId, ct);
+        return new ServiceResult<GoalPlanDto>(true, StatusCodes.Status200OK, ToDto(saved!));
+    }
+
+    /// <summary>The manager (or Admin) approves or rejects a goal change request.</summary>
+    public async Task<ServiceResult<GoalPlanDto>> DecideGoalEditAsync(
+        Guid cycleId, Guid kraId, Guid actorId, IReadOnlyCollection<string> permissions, string actorRole,
+        string correlationId, GoalEditDecisionRequest request, CancellationToken ct = default)
+    {
+        Kra? kra = await db.Kras.Include(k => k.GoalPlan).FirstOrDefaultAsync(k => k.Id == kraId && k.GoalPlan!.CycleId == cycleId, ct);
+        if (kra?.GoalPlan is null)
+        {
+            return GoalError(StatusCodes.Status404NotFound, "Goal not found.");
+        }
+
+        Guid employeeId = kra.GoalPlan.EmployeeId;
+        if (!await IsManagerOrAdminAsync(permissions, actorId, employeeId, cycleId, ct))
+        {
+            return GoalError(StatusCodes.Status403Forbidden, "Only the employee's manager or an admin can decide this request.");
+        }
+
+        if (kra.EditRequestStatus != "Requested")
+        {
+            return GoalError(StatusCodes.Status409Conflict, "There is no change request waiting on this goal.");
+        }
+
+        kra.EditRequestStatus = request.Approve ? "Approved" : "None";
+        AddGoalAudit(actorId, actorRole, request.Approve ? "GoalEditApproved" : "GoalEditRejected", kra, cycleId, employeeId, correlationId, new { kra.Title });
+        OrgUserDto? owner = await orgClient.GetUserAsync(employeeId, ct);
+        await NotificationHelper.SendAsync(
+            publishEndpoint,
+            owner?.Email,
+            owner?.FullName,
+            request.Approve ? "GoalChangeApproved" : "GoalChangeRejected",
+            request.Approve ? "Your goal change was approved" : "Your goal change was not approved",
+            request.Approve ? "Goal change approved" : "Goal change not approved",
+            request.Approve
+                ? $"You can now edit the goal \"{kra.Title}\" in My Goals."
+                : $"Your request to change the goal \"{kra.Title}\" was not approved.",
+            Guid.NewGuid(),
+            ct);
+        await db.SaveChangesAsync(ct);
+
+        GoalPlan? saved = await LoadGoalPlanAsync(cycleId, employeeId, ct);
+        return new ServiceResult<GoalPlanDto>(true, StatusCodes.Status200OK, ToDto(saved!));
+    }
+
+    /// <summary>The employee changes a goal after the manager approved the change request.</summary>
+    public async Task<ServiceResult<GoalPlanDto>> EditGoalAsync(
+        Guid cycleId, Guid kraId, Guid actorId, IReadOnlyCollection<string> permissions, string actorRole,
+        string correlationId, EditGoalRequest request, CancellationToken ct = default)
+    {
+        string title = request.Title?.Trim() ?? string.Empty;
+        string description = request.Description?.Trim() ?? string.Empty;
+        if (title.Length is 0 or > 200 || description.Length > 2000 || !GoalOptions.Categories.Contains(request.Category))
+        {
+            return GoalError(StatusCodes.Status400BadRequest, "A goal needs a title (up to 200 letters), a category and a short description.");
+        }
+
+        Kra? kra = await db.Kras.Include(k => k.GoalPlan).FirstOrDefaultAsync(k => k.Id == kraId && k.GoalPlan!.CycleId == cycleId, ct);
+        if (kra?.GoalPlan is null)
+        {
+            return GoalError(StatusCodes.Status404NotFound, "Goal not found.");
+        }
+
+        Guid employeeId = kra.GoalPlan.EmployeeId;
+        bool isAdmin = Perm.Has(permissions, "people.read.all");
+        if (employeeId != actorId && !isAdmin)
+        {
+            return GoalError(StatusCodes.Status403Forbidden, "Only the goal's owner or an admin can change this goal.");
+        }
+
+        if (!isAdmin && kra.EditRequestStatus != "Approved")
+        {
+            return GoalError(StatusCodes.Status409Conflict, "Ask your manager to approve a change first.");
+        }
+
+        string before = kra.Title;
+        kra.Title = title;
+        kra.Description = description;
+        kra.Category = request.Category;
+        kra.EditRequestStatus = "None";
+        kra.EditRequestReason = null;
+        kra.GoalPlan.UpdatedAtUtc = DateTime.UtcNow;
+        AddGoalAudit(actorId, actorRole, "GoalEdited", kra, cycleId, employeeId, correlationId, new { Before = before, kra.Title, kra.Category });
+        await db.SaveChangesAsync(ct);
+
+        GoalPlan? saved = await LoadGoalPlanAsync(cycleId, employeeId, ct);
+        return new ServiceResult<GoalPlanDto>(true, StatusCodes.Status200OK, ToDto(saved!));
+    }
+
+    /// <summary>Manager (in their tree) or Admin rates a Completed goal from 1 to 5.</summary>
+    public async Task<ServiceResult<GoalPlanDto>> RateGoalAsync(
+        Guid cycleId,
+        Guid kraId,
+        Guid actorId,
+        IReadOnlyCollection<string> permissions,
+        string actorRole,
+        string correlationId,
+        RateGoalRequest request,
+        CancellationToken ct = default)
+    {
+        if (request.Rating is < 1 or > 5)
+        {
+            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status400BadRequest,
+                Error: "Rating must be between 1 and 5.");
+        }
+
+        Kra? kra = await db.Kras.Include(k => k.GoalPlan).FirstOrDefaultAsync(k => k.Id == kraId && k.GoalPlan!.CycleId == cycleId, ct);
+        if (kra?.GoalPlan is null)
+        {
+            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status404NotFound, Error: "Goal not found.");
+        }
+
+        GoalPlan plan = kra.GoalPlan;
+        if (plan.EmployeeId == actorId && !Perm.Has(permissions, "people.read.all"))
+        {
+            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden,
+                Error: "You cannot rate your own goal.");
+        }
+
+        if (!Perm.Has(permissions, "people.read.all"))
+        {
+            CanManageDto canManage = Perm.Has(permissions, "goals.review")
+                ? await orgClient.CanManageAsync(actorId, plan.EmployeeId, cycleId, ct)
+                : new CanManageDto(false, "None");
+            if (!canManage.CanManage)
+            {
+                return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden,
+                    Error: "Only the employee's manager or an admin can rate this goal.");
+            }
+        }
+
+        if (kra.Status != "Completed")
+        {
+            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status409Conflict,
+                Error: "A goal can be rated only after it is completed.");
+        }
+
+        int? before = kra.ManagerRating;
+        kra.ManagerRating = request.Rating;
+        plan.UpdatedAtUtc = DateTime.UtcNow;
+        db.AuditLogs.Add(new AuditLog
+        {
+            Id = Guid.NewGuid(),
+            ActorId = actorId,
+            ActorRole = actorRole,
+            Action = "GoalRated",
+            EntityType = nameof(Kra),
+            EntityId = kra.Id,
+            CycleId = cycleId,
+            EmployeeId = plan.EmployeeId,
+            BeforeJson = JsonSerializer.Serialize(new { Rating = before }),
+            AfterJson = JsonSerializer.Serialize(new { Rating = kra.ManagerRating, kra.Title }),
+            CorrelationId = correlationId
+        });
+        await db.SaveChangesAsync(ct);
+
+        GoalPlan? saved = await LoadGoalPlanAsync(cycleId, plan.EmployeeId, ct);
+        return new ServiceResult<GoalPlanDto>(true, StatusCodes.Status200OK, ToDto(saved!));
+    }
+
     public async Task<ServiceResult<GoalPlanDto>> ReviewAsync(
         Guid cycleId,
         Guid targetEmployeeId,
         Guid reviewerId,
         string reviewerName,
-        IReadOnlyCollection<string> reviewerRoles,
+        IReadOnlyCollection<string> permissions,
         string correlationId,
         ReviewGoalPlanRequest request,
         CancellationToken ct = default)
     {
-        bool isAdminRole = reviewerRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase);
-        bool isManagerRole = reviewerRoles.Contains(AppRoles.Manager, StringComparer.OrdinalIgnoreCase);
+        bool isAdminRole = Perm.Has(permissions, "people.read.all");
+        bool isManagerRole = Perm.Has(permissions, "goals.review");
 
         if (!isManagerRole && !isAdminRole)
         {
@@ -302,6 +689,14 @@ public sealed class GoalAppService(
                 Error: $"Goal plan must be in 'Submitted' status to review (currently '{plan.Status}').");
         }
 
+        List<KraCommentInput> kraComments = (request.KraComments ?? [])
+            .Where(c => !string.IsNullOrWhiteSpace(c.Comment)).ToList();
+        if (kraComments.Any(c => plan.Kras.All(k => k.Id != c.KraId)))
+        {
+            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status400BadRequest,
+                Error: "A comment refers to a goal that is not in this plan.");
+        }
+
         GoalPlanStatus prevStatus = plan.Status;
         if (request.Decision == "Approved")
         {
@@ -316,7 +711,7 @@ public sealed class GoalAppService(
 
         plan.UpdatedAtUtc = DateTime.UtcNow;
 
-        db.KraReviews.Add(new KraReview
+        var review = new KraReview
         {
             Id = Guid.NewGuid(),
             GoalPlanId = plan.Id,
@@ -325,7 +720,22 @@ public sealed class GoalAppService(
             ReviewerRole = canManage.Relationship,
             Decision = request.Decision,
             Comment = request.Comment?.Trim()
-        });
+        };
+        foreach (KraCommentInput input in kraComments)
+        {
+            Kra kra = plan.Kras.First(k => k.Id == input.KraId);
+            review.KraComments.Add(new KraFeedback
+            {
+                Id = Guid.NewGuid(),
+                KraReviewId = review.Id,
+                KraId = kra.Id,
+                KraTitle = kra.Title,
+                Comment = input.Comment.Trim()
+            });
+        }
+
+        db.KraReviews.Add(review);
+        string feedbackSummary = string.Join("\n", review.KraComments.Select(c => $"{c.KraTitle}: {c.Comment}"));
 
         db.AuditLogs.Add(new AuditLog
         {
@@ -339,7 +749,7 @@ public sealed class GoalAppService(
             EmployeeId = targetEmployeeId,
             BeforeJson = JsonSerializer.Serialize(new { Status = prevStatus.ToString() }),
             AfterJson = JsonSerializer.Serialize(new { Status = plan.Status.ToString() }),
-            Reason = request.Comment?.Trim(),
+            Reason = review.KraComments.Count > 0 ? $"{review.KraComments.Count} goal comment(s)" : request.Comment?.Trim(),
             CorrelationId = correlationId
         });
 
@@ -358,7 +768,7 @@ public sealed class GoalAppService(
             ReviewerId = reviewerId,
             ReviewerName = string.IsNullOrWhiteSpace(reviewerName) ? "Manager" : reviewerName,
             Decision = request.Decision,
-            Comment = request.Comment?.Trim()
+            Comment = feedbackSummary.Length > 0 ? feedbackSummary : request.Comment?.Trim()
         }, ct);
 
         await db.SaveChangesAsync(ct);
@@ -371,13 +781,13 @@ public sealed class GoalAppService(
         Guid cycleId,
         Guid targetEmployeeId,
         Guid hrActorId,
-        IReadOnlyCollection<string> actorRoles,
+        IReadOnlyCollection<string> permissions,
         string correlationId,
         CancellationToken ct = default)
     {
-        if (!actorRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase))
+        if (!Perm.Has(permissions, "cycles.manage"))
         {
-            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden, Error: "Only Admins can lock goal plans.");
+            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden, Error: "You do not have permission to lock goal plans.");
         }
 
         GoalPlan? plan = await LoadGoalPlanAsync(cycleId, targetEmployeeId, ct);
@@ -420,14 +830,14 @@ public sealed class GoalAppService(
         Guid targetEmployeeId,
         Guid hrActorId,
         string hrActorName,
-        IReadOnlyCollection<string> actorRoles,
+        IReadOnlyCollection<string> permissions,
         string correlationId,
         UnlockGoalPlanRequest request,
         CancellationToken ct = default)
     {
-        if (!actorRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase))
+        if (!Perm.Has(permissions, "cycles.manage"))
         {
-            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden, Error: "Only Admins can unlock goals.");
+            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden, Error: "You do not have permission to unlock goals.");
         }
 
         if (targetEmployeeId == hrActorId)
@@ -505,11 +915,11 @@ public sealed class GoalAppService(
     public async Task<ServiceResult<List<TeamGoalRowDto>>> GetTeamGoalsAsync(
         Guid cycleId,
         Guid actorId,
-        IReadOnlyCollection<string> actorRoles,
+        IReadOnlyCollection<string> permissions,
         CancellationToken ct = default)
     {
-        bool isAdmin = actorRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase);
-        bool isManager = actorRoles.Contains(AppRoles.Manager, StringComparer.OrdinalIgnoreCase);
+        bool isAdmin = Perm.Has(permissions, "people.read.all");
+        bool isManager = Perm.Has(permissions, "goals.review");
 
         if (!isAdmin && !isManager)
         {
@@ -542,7 +952,8 @@ public sealed class GoalAppService(
                     plan?.Status.ToString() ?? "NotStarted",
                     plan?.Kras.Count ?? 0,
                     plan?.Kras.Sum(k => k.Weightage) ?? 0m,
-                    plan?.UpdatedAtUtc);
+                    plan?.UpdatedAtUtc,
+                    e.JoinedAtUtc);
             })
             .OrderBy(r => r.FullName)
             .ToList();
@@ -554,11 +965,11 @@ public sealed class GoalAppService(
         Guid cycleId,
         Guid targetEmployeeId,
         Guid actorId,
-        IReadOnlyCollection<string> actorRoles,
+        IReadOnlyCollection<string> permissions,
         CancellationToken ct = default)
     {
-        bool isAdmin = actorRoles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase);
-        bool isManager = actorRoles.Contains(AppRoles.Manager, StringComparer.OrdinalIgnoreCase);
+        bool isAdmin = Perm.Has(permissions, "people.read.all");
+        bool isManager = Perm.Has(permissions, "goals.review");
         if (targetEmployeeId != actorId && !isAdmin)
         {
             if (!isManager)
@@ -575,8 +986,8 @@ public sealed class GoalAppService(
 
         List<AuditEventDto> logs = await db.AuditLogs
             .Where(l => l.CycleId == cycleId && l.EmployeeId == targetEmployeeId)
-            // The employee never sees 360° feedback activity about themselves (the old peer rows included).
-            .Where(l => targetEmployeeId != actorId || !(l.Action.StartsWith("Feedback") || l.Action.StartsWith("Peer")))
+            // The employee never sees 360° feedback or pay decision activity about themselves.
+            .Where(l => targetEmployeeId != actorId || !(l.Action.StartsWith("Feedback") || l.Action.StartsWith("Peer") || l.Action.StartsWith("Compensation")))
             .OrderByDescending(l => l.CreatedAtUtc)
             .Select(l => new AuditEventDto(l.Id, l.ActorId, l.ActorRole, l.Action, l.Reason, l.CreatedAtUtc))
             .ToListAsync(ct);
@@ -587,7 +998,7 @@ public sealed class GoalAppService(
     private async Task<GoalPlan?> LoadGoalPlanAsync(Guid cycleId, Guid employeeId, CancellationToken ct) =>
         await db.GoalPlans
             .Include(p => p.Kras.OrderBy(k => k.SortOrder)).ThenInclude(k => k.Kpis.OrderBy(kpi => kpi.SortOrder))
-            .Include(p => p.Reviews.OrderByDescending(r => r.CreatedAtUtc))
+            .Include(p => p.Reviews.OrderByDescending(r => r.CreatedAtUtc)).ThenInclude(r => r.KraComments)
             .FirstOrDefaultAsync(p => p.CycleId == cycleId && p.EmployeeId == employeeId, ct);
 
     private static GoalPlanDto ToDto(GoalPlan plan) =>
@@ -605,10 +1016,12 @@ public sealed class GoalAppService(
             [.. plan.Kras.OrderBy(k => k.SortOrder).Select(k => new KraDto(
                 k.Id, k.Title, k.Description, k.Weightage, k.SortOrder,
                 [.. k.Kpis.OrderBy(kpi => kpi.SortOrder).Select(kpi => new KpiDto(
-                    kpi.Id, kpi.MetricName, kpi.TargetValue, kpi.Unit, kpi.MeasurementMethod, kpi.SortOrder))]
+                    kpi.Id, kpi.MetricName, kpi.TargetValue, kpi.Unit, kpi.MeasurementMethod, kpi.SortOrder, kpi.Direction))],
+                k.Category, k.Status, k.ManagerRating, k.EditRequestStatus, k.EditRequestReason
             ))],
             [.. plan.Reviews.OrderByDescending(r => r.CreatedAtUtc).Select(r => new KraReviewDto(
-                r.Id, r.ReviewerId, r.ReviewerName, r.ReviewerRole, r.Decision, r.Comment, r.CreatedAtUtc))]);
+                r.Id, r.ReviewerId, r.ReviewerName, r.ReviewerRole, r.Decision, r.Comment, r.CreatedAtUtc,
+                [.. r.KraComments.Select(c => new KraCommentDto(c.KraId, c.KraTitle, c.Comment))]))]);
 
     private async Task SafePublishAsync<T>(T message, CancellationToken ct) where T : class
     {

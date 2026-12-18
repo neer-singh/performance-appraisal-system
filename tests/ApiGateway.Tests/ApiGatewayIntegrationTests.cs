@@ -162,18 +162,28 @@ public class ApiGatewayIntegrationTests
         int port = ((IPEndPoint)tcp.LocalEndpoint).Port;
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        // The gateway first asks this stand-in for OrgService for the user's permissions, then proxies the call.
         Task<string> captureTask = Task.Run(async () =>
         {
-            using TcpClient accepted = await tcp.AcceptTcpClientAsync(cts.Token);
-            using NetworkStream stream = accepted.GetStream();
-            byte[] buf = new byte[4096];
-            int read = await stream.ReadAsync(buf, cts.Token);
-            string rawReq = Encoding.UTF8.GetString(buf, 0, read);
-            string body = "{\"ok\":true}";
-            byte[] respBytes = Encoding.UTF8.GetBytes(
-                $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}");
-            await stream.WriteAsync(respBytes, cts.Token);
-            return rawReq;
+            string proxied = string.Empty;
+            for (int i = 0; i < 2; i++)
+            {
+                using TcpClient accepted = await tcp.AcceptTcpClientAsync(cts.Token);
+                using NetworkStream stream = accepted.GetStream();
+                byte[] buf = new byte[4096];
+                int read = await stream.ReadAsync(buf, cts.Token);
+                string rawReq = Encoding.UTF8.GetString(buf, 0, read);
+                string body = rawReq.Contains("/me/permissions") ? "{\"permissions\":[\"goals.read\"]}" : "{\"ok\":true}";
+                byte[] respBytes = Encoding.UTF8.GetBytes(
+                    $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}");
+                await stream.WriteAsync(respBytes, cts.Token);
+                if (!rawReq.Contains("/me/permissions"))
+                {
+                    proxied = rawReq;
+                }
+            }
+
+            return proxied;
         });
 
         await using var baseFactory = new ApiGatewayTestFactory(
@@ -213,6 +223,7 @@ public class ApiGatewayIntegrationTests
         var req = new HttpRequestMessage(HttpMethod.Get, "/api/org/me");
         req.Headers.Add(InternalHeaders.GatewaySecret, "spoofed-secret");
         req.Headers.Add(InternalHeaders.UserRoles, "Admin");
+        req.Headers.Add(InternalHeaders.UserPermissions, "spoofed.permission");
         req.Headers.Add("Cf-Access-Jwt-Assertion", "spoofed-jwt");
 
         HttpResponseMessage resp = await client.SendAsync(req);
@@ -223,6 +234,8 @@ public class ApiGatewayIntegrationTests
         captured.Should().NotContain("spoofed-secret");
         captured.Should().NotContain("spoofed-jwt");
         captured.Should().Contain("X-User-Roles: Employee");
+        captured.Should().NotContain("spoofed.permission");
+        captured.Should().Contain($"{InternalHeaders.UserPermissions}: goals.read");
     }
 
     [Fact]

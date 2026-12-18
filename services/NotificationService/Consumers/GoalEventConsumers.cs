@@ -16,7 +16,7 @@ public sealed class GoalSubmittedConsumer(IEmailSender emailSender, InAppNotific
         string recipientEmail = !string.IsNullOrWhiteSpace(e.L1ManagerEmail) ? e.L1ManagerEmail : e.EmployeeEmail;
         string recipientName = !string.IsNullOrWhiteSpace(e.L1ManagerName) ? e.L1ManagerName : e.EmployeeName;
         string subject = $"[Appraisal] {e.EmployeeName} submitted goals ({e.CycleName})";
-        string summary = $"{e.EmployeeName} submitted {e.KraCount} KRA(s) totaling {e.TotalWeightage:0.00}% for {e.CycleName}.";
+        string summary = $"{e.EmployeeName} submitted {e.KraCount} {(e.KraCount == 1 ? "goal" : "goals")} for {e.CycleName}.";
 
         string html = $"""
             <div style="font-family:Inter,Arial,sans-serif;max-width:560px;padding:24px;border:1px solid #e2e8f0;border-radius:12px;">

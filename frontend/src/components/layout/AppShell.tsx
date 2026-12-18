@@ -6,11 +6,16 @@ import {
   CalendarRange,
   CheckCircle2,
   ClipboardCheck,
+  FileText,
+  GraduationCap,
   Grid2X2,
   HeartHandshake,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   ShieldCheck,
+  Sparkles,
   Target,
   TrendingUp,
   Users,
@@ -18,9 +23,10 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useSession } from '@/components/auth/sessionContext';
-import { isManagerOrAdmin } from '@/lib/appraisalUtils';
-import { NavTab, UserRole } from '@/types/enums';
-import { DesktopBrandPill, MobileBrandLockup } from '@/components/ui/BrandLockup';
+import { TAB_PERMISSION } from '@/lib/permissions';
+import { usePermissions } from '@/context/usePermissions';
+import { NavTab } from '@/types/enums';
+import { BrandMarkTile, DesktopBrandPill, MobileBrandLockup } from '@/components/ui/BrandLockup';
 import { Flex } from '@/components/ui/Layout';
 import { AccessRequestView } from '@/components/layout/AccessRequestView';
 import { NotificationCenter } from '@/components/layout/NotificationCenter';
@@ -35,7 +41,6 @@ interface NavItemConfig {
   label: string;
   section: 'goals' | 'reviews';
   icon: React.ReactNode;
-  visible: boolean;
 }
 
 interface AppShellProps {
@@ -47,10 +52,12 @@ interface AppShellProps {
 function SidebarNavButton({
   item,
   active,
+  compact,
   onSelect,
 }: {
   item: NavItemConfig;
   active: boolean;
+  compact: boolean;
   onSelect: (tab: NavTab) => void;
 }) {
   const handleSelectNavigationItem = () => {
@@ -61,12 +68,14 @@ function SidebarNavButton({
     <Button
       type="button"
       onClick={handleSelectNavigationItem}
-      className={`pp-nav-item ${active ? 'pp-nav-item-active' : 'pp-nav-item-idle'}`}
+      className={`pp-nav-item ${active ? 'pp-nav-item-active' : 'pp-nav-item-idle'} ${compact ? 'pp-nav-item-compact' : ''}`}
       variant="ghost"
+      title={compact ? item.label : undefined}
+      aria-label={compact ? item.label : undefined}
     >
       {active && <span aria-hidden="true" className="pp-nav-marker" />}
       <span className={active ? 'text-primary' : 'text-zinc-400'}>{item.icon}</span>
-      <span>{item.label}</span>
+      {!compact && <span>{item.label}</span>}
     </Button>
   );
 }
@@ -77,6 +86,13 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
   const session = useSession();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  // The desktop sidebar can shrink to icons; the choice is remembered on this device.
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('pp-sidebar-collapsed') === '1');
+  const handleToggleSidebar = () =>
+    setCollapsed((current) => {
+      localStorage.setItem('pp-sidebar-collapsed', current ? '0' : '1');
+      return !current;
+    });
 
   // Keep the selected tab visible in the scrolling phone tab strip.
   useEffect(() => {
@@ -84,84 +100,90 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
   }, [activeTab]);
   const showRestrictedShell = authError || Boolean(pendingAccess);
 
-  const role = currentUser?.role ?? UserRole.Employee;
-  const isAdmin = role === UserRole.Admin;
-  const canLead = isManagerOrAdmin(role);
+  const { can } = usePermissions();
 
   const navItems: NavItemConfig[] = [
     {
       id: NavTab.OkrsGoals,
-      label: 'OKRs & Goals',
+      label: 'My Goals',
       section: 'goals',
       icon: <Target className="pp-icon-md" />,
-      visible: true,
+    },
+    {
+      id: NavTab.MySkills,
+      label: 'My Skills',
+      section: 'goals',
+      icon: <Sparkles className="pp-icon-md" />,
     },
     {
       id: NavTab.TeamAlignment,
       label: 'Team Alignment',
       section: 'goals',
       icon: <Users className="pp-icon-md" />,
-      visible: canLead,
     },
     {
       id: NavTab.PeopleCycles,
       label: 'People & Cycles',
       section: 'goals',
       icon: <ShieldCheck className="pp-icon-md" />,
-      visible: isAdmin,
     },
     {
       id: NavTab.SelfReview,
       label: 'Self-Review',
       section: 'reviews',
       icon: <ClipboardCheck className="pp-icon-md" />,
-      visible: true,
+    },
+    {
+      id: NavTab.ReviewForm,
+      label: 'Review Form',
+      section: 'reviews',
+      icon: <FileText className="pp-icon-md" />,
+    },
+    {
+      id: NavTab.Idp,
+      label: 'Development Plan',
+      section: 'reviews',
+      icon: <GraduationCap className="pp-icon-md" />,
     },
     {
       id: NavTab.ManagerReviews,
       label: 'Manager Reviews',
       section: 'reviews',
       icon: <CheckCircle2 className="pp-icon-md" />,
-      visible: canLead,
     },
     {
       id: NavTab.Feedback360,
-      label: '360° Feedback',
+      label: '360 Degree Feedback',
       section: 'reviews',
       icon: <HeartHandshake className="pp-icon-md" />,
-      visible: true,
     },
     {
       id: NavTab.Calibration,
-      label: 'Calibration & 9-Box',
+      label: 'Calibration & Talent Grid',
       section: 'reviews',
       icon: <Grid2X2 className="pp-icon-md" />,
-      visible: canLead,
     },
     {
       id: NavTab.Compensation,
       label: 'Compensation & Promos',
       section: 'reviews',
       icon: <Award className="pp-icon-md" />,
-      visible: canLead,
     },
     {
       id: NavTab.GrowthPip,
-      label: 'Growth Plans (PIP)',
+      label: 'Improvement Plans',
       section: 'reviews',
       icon: <TrendingUp className="pp-icon-md" />,
-      visible: true,
     },
     {
       id: NavTab.PeopleAnalytics,
       label: 'People Analytics',
       section: 'reviews',
       icon: <BarChart3 className="pp-icon-md" />,
-      visible: canLead,
     },
   ];
 
-  const visibleItems = navItems.filter((i) => i.visible);
+  const visibleItems = navItems.filter((i) => TAB_PERMISSION[i.id].some(can));
   const currentTabConfig = visibleItems.find((i) => i.id === activeTab) ?? visibleItems[0];
 
   const handleSelectNavigationTab = (tab: NavTab) => {
@@ -190,18 +212,19 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
     refreshAccessStatus();
   };
 
-  const renderNavSection = (title: string, sectionKey: 'goals' | 'reviews') => {
+  const renderNavSection = (title: string, sectionKey: 'goals' | 'reviews', compact = false) => {
     const items = visibleItems.filter((i) => i.section === sectionKey);
     if (items.length === 0) return null;
     return (
       <Flex direction="col">
-        <Flex className="pp-nav-heading">{title}</Flex>
+        {compact ? <Flex className="pp-nav-divider" /> : <Flex className="pp-nav-heading">{title}</Flex>}
         <Flex className="pp-nav-group" direction="col">
           {items.map((item) => (
             <SidebarNavButton
               key={item.id}
               item={item}
               active={activeTab === item.id}
+              compact={compact}
               onSelect={handleSelectNavigationTab}
             />
           ))}
@@ -210,10 +233,10 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
     );
   };
 
-  const renderSidebarFooter = () =>
+  const renderSidebarFooter = (compact = false) =>
     currentUser ? (
-      <Flex className="pp-sidebar-footer">
-        <Flex direction="row" className="pp-sidebar-user">
+      <Flex className={`pp-sidebar-footer ${compact ? 'pp-sidebar-footer-compact' : ''}`}>
+        <Flex direction="row" className="pp-sidebar-user" title={compact ? currentUser.fullName : undefined}>
           <Flex className="pp-avatar">
             {currentUser.fullName
               .split(' ')
@@ -221,12 +244,14 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
               .slice(0, 2)
               .join('')}
           </Flex>
-          <Flex direction="col" className="min-w-0">
-            <Flex className="pp-sidebar-user-name">{currentUser.fullName}</Flex>
-            <Flex className="pp-sidebar-user-role">
-              {currentUser.designation} · {currentUser.departmentName}
+          {!compact && (
+            <Flex direction="col" className="min-w-0">
+              <Flex className="pp-sidebar-user-name">{currentUser.fullName}</Flex>
+              <Flex className="pp-sidebar-user-role">
+                {currentUser.designation} · {currentUser.departmentName}
+              </Flex>
             </Flex>
-          </Flex>
+          )}
         </Flex>
       </Flex>
     ) : null;
@@ -234,21 +259,41 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
   return (
     <Flex direction="row" className="pp-app-root">
       {/* Desktop Obsidian Left Rail (full document height — zero bottom gap) */}
-      <aside className="pp-sidebar">
+      <aside className={`pp-sidebar ${collapsed ? 'pp-sidebar-collapsed' : ''}`}>
         <Flex direction="col">
-          <Flex className="pp-sidebar-brand">
-            <DesktopBrandPill />
+          <Flex
+            direction={collapsed ? 'col' : 'row'}
+            align="center"
+            gap="2"
+            className={`pp-sidebar-brand ${collapsed ? 'pp-sidebar-brand-compact' : ''}`}
+          >
+            {collapsed ? <BrandMarkTile /> : <DesktopBrandPill />}
+            <Button
+              type="button"
+              onClick={handleToggleSidebar}
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!collapsed}
+              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              size="icon"
+              variant="inverse"
+            >
+              {collapsed ? (
+                <PanelLeftOpen className="pp-icon-lg" />
+              ) : (
+                <PanelLeftClose className="pp-icon-lg" />
+              )}
+            </Button>
           </Flex>
           <nav className="pp-sidebar-nav" aria-label="Primary navigation">
             {!showRestrictedShell && (
               <>
-                {renderNavSection('Goals & Alignment', 'goals')}
-                {renderNavSection('Reviews & Talent', 'reviews')}
+                {renderNavSection('Goals & Alignment', 'goals', collapsed)}
+                {renderNavSection('Reviews & Talent', 'reviews', collapsed)}
               </>
             )}
           </nav>
         </Flex>
-        {renderSidebarFooter()}
+        {renderSidebarFooter(collapsed)}
       </aside>
 
       {/* Mobile Slide-Over Obsidian Drawer */}
@@ -371,24 +416,26 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
         >
           Skip to content
         </Button>
-        <main id="main-content" tabIndex={-1} className="pp-app-main">
-          {activeCycle?.status === CycleStatus.Closed && (
-            <p role="status" className="pp-closed-banner">
-              This cycle is closed and read-only. Growth plans can still be updated.
-            </p>
-          )}
-          {authError ? (
-            <section role="alert" className="pp-app-error">
-              {session
-                ? 'Your account is not linked to an active employee profile. Contact the administrator.'
-                : 'Your Cloudflare Access email is not linked to an active employee profile. Contact the administrator to have your email assigned.'}
-            </section>
-          ) : pendingAccess ? (
-            <AccessRequestView status={pendingAccess} onRefreshStatus={handleRefreshAccessStatus} />
-          ) : (
-            children
-          )}
-        </main>
+        <Flex direction="col" className="pp-app-scroll">
+          <main id="main-content" tabIndex={-1} className="pp-app-main">
+            {activeCycle?.status === CycleStatus.Closed && (
+              <p role="status" className="pp-closed-banner">
+                This cycle is closed and read-only. Growth plans can still be updated.
+              </p>
+            )}
+            {authError ? (
+              <section role="alert" className="pp-app-error">
+                {session
+                  ? 'Your account is not linked to an active employee profile. Contact the administrator.'
+                  : 'Your Cloudflare Access email is not linked to an active employee profile. Contact the administrator to have your email assigned.'}
+              </section>
+            ) : pendingAccess ? (
+              <AccessRequestView status={pendingAccess} onRefreshStatus={handleRefreshAccessStatus} />
+            ) : (
+              children
+            )}
+          </main>
+        </Flex>
       </Flex>
     </Flex>
   );

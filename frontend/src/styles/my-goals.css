@@ -1,26 +1,10 @@
 @layer utilities {
-  .pp-goal-activity {
-    @apply mt-4 rounded-lg border border-zinc-200 bg-zinc-50/70 p-3.5;
-  }
-
-  .pp-kpi-columns {
-    @apply hidden px-2.5 pb-1 text-xs font-medium text-zinc-500 sm:grid sm:grid-cols-12;
-  }
-
-  .pp-kpi-row {
-    @apply items-start rounded-lg border border-zinc-200 bg-white p-2.5 sm:grid-cols-12;
-  }
-
   .pp-goals-title {
     @apply text-xl font-semibold tracking-tight text-zinc-900;
   }
 
   .pp-goals-subtitle {
     @apply mt-1 text-sm text-muted-foreground;
-  }
-
-  .pp-goals-icon {
-    @apply h-4 w-4 text-zinc-500;
   }
 
   .pp-goals-alert {
@@ -35,36 +19,8 @@
     @apply mt-0.5 text-amber-800;
   }
 
-  .pp-goals-success {
-    @apply flex items-center gap-2 p-3;
-  }
-
-  .pp-success-icon {
-    @apply h-4 w-4 text-emerald-600;
-  }
-
-  .pp-weight-bar {
-    @apply sticky top-16 z-20 rounded-xl border border-zinc-200 bg-white/95 p-4 shadow-sm backdrop-blur;
-  }
-
-  .pp-weight-bar-layout {
-    @apply lg:items-center lg:justify-between;
-  }
-
-  .pp-medium-xs {
-    @apply text-xs font-medium;
-  }
-
-  .pp-weight-track {
-    @apply mt-2 h-2.5 w-full overflow-hidden rounded-full bg-zinc-100;
-  }
-
-  .pp-weight-note {
-    @apply mt-1.5 text-xs text-zinc-500;
-  }
-
   .pp-goals-actions {
-    @apply grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center;
+    @apply grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center lg:ml-auto lg:justify-end;
   }
 
   .pp-goals-submit {
@@ -103,51 +59,20 @@
     @apply -mt-2 pl-8;
   }
 
-  .pp-kra-weight {
-    @apply text-right font-semibold tabular-nums;
-  }
-
   .pp-goals-feedback {
     @apply rounded-lg border border-zinc-200 bg-zinc-50 p-3.5 text-sm;
-  }
-
-  .pp-goals-approved {
-    @apply font-semibold text-emerald-700 tabular-nums;
   }
 
   .pp-goals-info {
     @apply mt-2 text-xs text-blue-700;
   }
+}
 
-  .pp-goals-muted {
-    @apply mt-2 text-sm text-muted-foreground;
+@layer utilities {
+  .pp-goals-when {
+    @apply whitespace-nowrap text-xs text-zinc-500;
   }
-
-  .pp-goals-thread {
-    @apply mt-3 gap-3;
-  }
-
-  .pp-goals-comment {
-    @apply rounded-lg border border-zinc-200 p-3.5 text-sm;
-  }
-
-  .pp-goals-comment-author {
-    @apply text-xs font-semibold text-blue-700;
-  }
-
-  .pp-goals-comment-body {
-    @apply mt-1.5 text-zinc-600;
-  }
-
-  .pp-goals-comment-time {
-    @apply mt-1.5 text-[11px] text-zinc-500;
-  }
-
-  .pp-goals-audit-icon {
-    @apply mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-500;
-  }
-
-  .pp-goals-audit-text {
-    @apply mt-0.5 text-zinc-600;
+  .pp-goals-note {
+    @apply min-w-48 break-words;
   }
 }

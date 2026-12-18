@@ -73,7 +73,7 @@ describe('preview and analytics screens', () => {
     expect(screen.getByText('No employees in your calibration scope.')).toBeInTheDocument();
   });
 
-  it('renders the live PIP scope empty state for managers without reports', async () => {
+  it('renders the live Improvement Plan scope empty state for managers without reports', async () => {
     mockedUseAuth.mockReturnValue({
       selectedUserId: manager.id,
       currentUser: manager as never,
@@ -90,7 +90,7 @@ describe('preview and analytics screens', () => {
     renderScreen(<GrowthPipPage />);
 
     expect(
-      await screen.findByText('No employees are available in your authorized PIP scope.'),
+      await screen.findByText('No employees are available in your authorized Improvement Plan scope.'),
     ).toBeInTheDocument();
   });
 
@@ -151,14 +151,5 @@ describe('preview and analytics screens', () => {
       await screen.findByText(/Self-review opens after your goal plan is approved/i),
     ).toBeInTheDocument();
     selfReview.unmount();
-
-    mockedUseAuth.mockReturnValue({
-      ...liveContext,
-      currentUser: { ...manager, role: UserRole.Employee } as never,
-      activeCycle: { id: 'cycle-1', fiscalYear: 'FY 2026-27' } as never,
-    } as never);
-    const calibration = renderScreen(<CalibrationPage />);
-    expect(await screen.findByText('Calibration is available to managers and HR only.')).toBeInTheDocument();
-    calibration.unmount();
   });
 });

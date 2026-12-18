@@ -4,14 +4,44 @@ using FluentValidation;
 
 namespace AppraisalService.Validators;
 
+public static class GoalOptions
+{
+    public static readonly string[] Categories = ["Objective", "Behaviour", "Innovative", "PersonalDevelopment"];
+    public static readonly string[] Statuses = ["NotStarted", "InProgress", "Completed"];
+
+    public static int StatusRank(string? status) => Array.FindIndex(Statuses, x => x == status);
+}
+
+public static class KpiUnits
+{
+    public static string NormalizeDirection(string? direction) =>
+        string.Equals(direction?.Trim(), "Lower", StringComparison.OrdinalIgnoreCase) ? "Lower" : "Higher";
+
+    public static readonly string[] All = ["%", "count", "score", "points", "mins", "hours", "days", "INR"];
+}
+
 public class KpiInputValidator : AbstractValidator<KpiInput>
 {
     public KpiInputValidator()
     {
         RuleFor(x => x.MetricName).NotEmpty().MaximumLength(200);
         RuleFor(x => x.TargetValue).NotEmpty().MaximumLength(120);
-        RuleFor(x => x.Unit).NotEmpty().MaximumLength(40);
+        RuleFor(x => x.Unit)
+            .NotEmpty()
+            .Must(u => KpiUnits.All.Contains(u?.Trim(), StringComparer.OrdinalIgnoreCase))
+            .WithMessage("Unit must be one of: " + string.Join(", ", KpiUnits.All) + ".");
+        RuleFor(x => x.TargetValue)
+            .Must(t => decimal.TryParse(t?.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _))
+            .WithMessage("Target must be a number.");
+        RuleFor(x => x)
+            .Must(k => !string.Equals(k.Unit?.Trim(), "%", StringComparison.Ordinal)
+                || !decimal.TryParse(k.TargetValue?.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v)
+                || (v >= 0m && v <= 100m))
+            .WithMessage("A percent target must be between 0 and 100.");
         RuleFor(x => x.MeasurementMethod).MaximumLength(500);
+        RuleFor(x => x.Direction)
+            .Must(d => d is null || d.Trim().Equals("Higher", StringComparison.OrdinalIgnoreCase) || d.Trim().Equals("Lower", StringComparison.OrdinalIgnoreCase))
+            .WithMessage("Direction must be Higher or Lower.");
     }
 }
 
@@ -21,8 +51,9 @@ public class KraInputValidator : AbstractValidator<KraInput>
     {
         RuleFor(x => x.Title).NotEmpty().MaximumLength(200);
         RuleFor(x => x.Description).MaximumLength(2000);
-        RuleFor(x => x.Weightage).GreaterThan(0m).LessThanOrEqualTo(100m);
-        RuleFor(x => x.Kpis).NotNull().NotEmpty().WithMessage("Each KRA must have at least one KPI.");
+        RuleFor(x => x.Category)
+            .Must(c => GoalOptions.Categories.Contains(c))
+            .WithMessage("Category must be one of: Objective, Behaviour, Innovative, PersonalDevelopment.");
         RuleForEach(x => x.Kpis)
             .Cascade(CascadeMode.Stop)
             .NotNull()
@@ -35,18 +66,13 @@ public class SaveGoalPlanValidator : AbstractValidator<SaveGoalPlanRequest>
     public SaveGoalPlanValidator()
     {
         RuleFor(x => x.Kras)
-            .NotNull()
-            .NotEmpty()
-            .WithMessage("A goal plan must contain at least one KRA.")
+            .NotNull() // empty is valid: it deletes the last KRA of a saved draft
             .DependentRules(() =>
             {
                 RuleForEach(x => x.Kras)
                     .Cascade(CascadeMode.Stop)
                     .NotNull()
                     .SetValidator(new KraInputValidator());
-                RuleFor(x => x.Kras)
-                    .Must(kras => kras!.OfType<KraInput>().Sum(k => k.Weightage) <= 100.00m)
-                    .WithMessage("Total KRA weightage cannot exceed 100.00%.");
             });
     }
 }
@@ -59,11 +85,15 @@ public class ReviewGoalPlanValidator : AbstractValidator<ReviewGoalPlanRequest>
             .Must(d => d is "Approved" or "ChangesRequested")
             .WithMessage("Decision must be either 'Approved' or 'ChangesRequested'.");
 
-        RuleFor(x => x.Comment)
-            .NotEmpty()
+        // Feedback belongs to a KRA: asking for changes needs at least one KRA comment.
+        RuleFor(x => x.KraComments)
+            .Must(comments => comments is not null && comments.Any(c => !string.IsNullOrWhiteSpace(c.Comment)))
             .When(x => x.Decision == "ChangesRequested")
-            .WithMessage("A review comment is required when requesting changes.");
+            .WithMessage("Comment on at least one goal when requesting changes.");
         RuleFor(x => x.Comment).MaximumLength(2000);
+        RuleFor(x => x.KraComments).Must(comments => comments is null || comments.Count <= 20)
+            .WithMessage("Too many goal comments.");
+        RuleForEach(x => x.KraComments).ChildRules(c => c.RuleFor(k => k.Comment).MaximumLength(1000));
     }
 }
 

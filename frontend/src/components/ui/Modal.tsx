@@ -3,6 +3,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Flex } from '@/components/ui/Layout';
+import { handleOutsideInteraction } from '@/components/ui/toastHost';
 import { Button } from '@/components/ui/Button';
 
 interface ModalProps {
@@ -49,6 +50,7 @@ export function Modal({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="pp-modal-overlay" />
         <DialogPrimitive.Content
+          onInteractOutside={handleOutsideInteraction}
           className={cn('pp-modal', maxWidthClass)}
           {...(description ? {} : { 'aria-describedby': undefined })}
         >

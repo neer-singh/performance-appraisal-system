@@ -86,7 +86,7 @@ def test_production_settings_reject_placeholder_internal_secret():
 def test_rejects_missing_gateway_secret():
     resp = client.get(
         "/internal/analytics/goals-summary?cycleId=33333333-3333-3333-3333-333333333301",
-        headers={"X-User-Id": "u1", "X-User-Roles": "HR"},
+        headers={"X-User-Id": "u1", "X-User-Permissions": "analytics.read,analytics.org"},
     )
     assert resp.status_code == 401
 
@@ -95,7 +95,7 @@ def test_rejects_invalid_secret_and_missing_user_context():
     verify_args = {
         "x_internal_gateway_secret": "wrong",
         "x_user_id": "u1",
-        "x_user_roles": "HR",
+        "x_user_permissions": "analytics.read,analytics.org",
     }
     with pytest.raises(HTTPException) as exc:
         verify_internal_gateway(**verify_args)
@@ -111,18 +111,17 @@ def test_rejects_invalid_secret_and_missing_user_context():
 def test_security_role_parsing_and_actor_admin_context():
     with pytest.raises(HTTPException) as exc:
         verify_internal_gateway(
-            settings.internal_gateway_secret, "u1", " , Employee, "
+            settings.internal_gateway_secret, "u1", " , goals.read, "
         )
     assert exc.value.status_code == 403
 
     manager = verify_internal_gateway(
-        settings.internal_gateway_secret, "m1", " , Manager, "
+        settings.internal_gateway_secret, "m1", " , analytics.read, "
     )
     assert manager.user_id == "m1"
-    assert manager.roles == {"Manager"}
+    assert manager.permissions == {"analytics.read"}
     assert manager.is_admin is False
-    assert ActorContext("hr", {"HR"}).is_admin is True
-    assert ActorContext("admin", {"Admin"}).is_admin is True
+    assert ActorContext("hr", {"analytics.read", "analytics.org"}).is_admin is True
 
 
 def test_rejects_employee_role():
@@ -131,7 +130,7 @@ def test_rejects_employee_role():
         headers={
             "X-Internal-Gateway-Secret": settings.internal_gateway_secret,
             "X-User-Id": "u1",
-            "X-User-Roles": "Employee",
+            "X-User-Permissions": "goals.read",
         },
     )
     assert resp.status_code == 403
@@ -253,7 +252,7 @@ def test_admin_role_passes_auth_guard_with_mocked_fetch(monkeypatch):
         headers={
             "X-Internal-Gateway-Secret": settings.internal_gateway_secret,
             "X-User-Id": "admin-1",
-            "X-User-Roles": "Admin",
+            "X-User-Permissions": "analytics.read,analytics.org",
         },
     )
     assert resp.status_code == 200
@@ -440,7 +439,7 @@ def test_people_analytics_endpoint_requires_auth_and_returns_aggregates(monkeypa
     monkeypatch.setattr("app.main.fetch_and_compute_people_analytics", fake_fetch)
     unauthorized = client.get(
         "/internal/analytics/people-summary?cycleId=cycle",
-        headers={"X-User-Id": "manager", "X-User-Roles": "Manager"},
+        headers={"X-User-Id": "manager", "X-User-Permissions": "analytics.read"},
     )
     assert unauthorized.status_code == 401
     authorized = client.get(
@@ -448,7 +447,7 @@ def test_people_analytics_endpoint_requires_auth_and_returns_aggregates(monkeypa
         headers={
             "X-Internal-Gateway-Secret": settings.internal_gateway_secret,
             "X-User-Id": "manager",
-            "X-User-Roles": "Manager",
+            "X-User-Permissions": "analytics.read",
         },
     )
     assert authorized.status_code == 200

@@ -45,7 +45,7 @@ public class AppraisalInputValidationTests
             null);
 
         ServiceResult<AppraisalReviewDto> result = await service.SubmitManagerReviewAsync(
-            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), [AppRoles.Manager], "", ReviewLevel.L1, request, default);
+            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), PermissionCatalog.Defaults(AppRoles.Manager), "", ReviewLevel.L1, request, default);
 
         result.StatusCode.Should().Be(400);
     }

@@ -1,3 +1,6 @@
+import { usePermissions } from '@/context/usePermissions';
+import { ConfirmButton } from '@/components/ui/ConfirmButton';
+import { Toast } from '@/components/ui/Toast';
 import { formatStatus } from '@/lib/utils';
 import { PageShell } from '@/components/ui/Shell';
 import { FormField } from '@/components/ui/Form';
@@ -6,14 +9,13 @@ import { Select } from '@/components/ui/Select';
 import React, { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Lock, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
-import { isManagerOrAdmin } from '@/lib/appraisalUtils';
 import { formatDateTime, formatShortDate, getErrorMessage } from '@/lib/utils';
-import { BadgeTone, PipMilestoneStatus, PipStatus, UserRole } from '@/types/enums';
+import { BadgeTone, PipMilestoneStatus, PipStatus } from '@/types/enums';
 import {
   AlertBanner,
   Badge,
@@ -37,7 +39,7 @@ export function GrowthPipPage() {
 }
 
 const createPipSchema = z.object({
-  goal: z.string().trim().min(1, 'PIP goal is required').max(1000, 'Maximum 1000 characters'),
+  goal: z.string().trim().min(1, 'Improvement Plan goal is required').max(1000, 'Maximum 1000 characters'),
   successCriteria: z
     .string()
     .trim()
@@ -73,8 +75,10 @@ function PipMilestoneRow({
   planStatus,
   milestone,
   isPending,
+  canEdit,
   handleChangeStatus,
 }: {
+  canEdit: boolean;
   planId: string;
   planStatus: PipStatus;
   milestone: PipMilestoneDto;
@@ -96,7 +100,7 @@ function PipMilestoneRow({
         value={milestone.status}
         onValueChange={handleMilestoneStatusChange}
         aria-label={`Day ${milestone.dayNumber} status`}
-        disabled={planStatus !== PipStatus.Active || isPending}
+        disabled={!canEdit || planStatus !== PipStatus.Active || isPending}
         data-testid="milestone-status-change-select"
         size="sm"
         className="w-auto"
@@ -211,15 +215,34 @@ function LivePipPlanCard({
         {plan.status === PipStatus.PendingApprovals && (
           <Grid cols="1-md-2" gap="3" className="pp-pip-alert">
             <Flex direction="col" className="text-sm">
+              <Flex className="font-semibold">Admin approval</Flex>
+              <Flex className="text-xs">
+                {plan.cosignedAtUtc
+                  ? `Approved ${formatShortDate(plan.cosignedAtUtc)}`
+                  : 'Waiting for an admin'}
+              </Flex>
+              {canCosign && (
+                <Button size="sm" className="mt-2" disabled={isCosignPending} onClick={handleCosignPlan}>
+                  Approve plan
+                </Button>
+              )}
+            </Flex>
+            <Flex direction="col" className="text-sm">
               <Flex className="font-semibold">Employee acknowledgement</Flex>
-              <Flex className="text-xs">{plan.employeeAcknowledgedAtUtc ? 'Acknowledged' : 'Pending'}</Flex>
-              {isEmployee && !plan.employeeAcknowledgedAtUtc && (
+              <Flex className="text-xs">
+                {plan.employeeAcknowledgedAtUtc
+                  ? 'Acknowledged'
+                  : plan.cosignedAtUtc
+                    ? `Waiting. It counts as acknowledged automatically 48 hours after approval (${formatShortDate(new Date(new Date(plan.cosignedAtUtc).getTime() + 48 * 3600 * 1000).toISOString())}).`
+                    : 'Starts after the admin approves'}
+              </Flex>
+              {isEmployee && plan.cosignedAtUtc && !plan.employeeAcknowledgedAtUtc && (
                 <Flex direction="row" gap="2" className="mt-2">
                   <Input
-                    aria-label="PIP acknowledgement"
+                    aria-label="Improvement Plan acknowledgement"
                     value={acknowledgement}
                     onChange={handleAcknowledgementInput}
-                    placeholder="I acknowledge receipt"
+                    placeholder="I have read this plan"
                     className="pp-grow"
                     size="sm"
                   />
@@ -231,15 +254,6 @@ function LivePipPlanCard({
                     Acknowledge
                   </Button>
                 </Flex>
-              )}
-            </Flex>
-            <Flex direction="col" className="text-sm">
-              <Flex className="font-semibold">HR/Admin co-sign</Flex>
-              <Flex className="text-xs">{plan.cosignedAtUtc ? 'Co-signed' : 'Pending'}</Flex>
-              {canCosign && (
-                <Button size="sm" className="mt-2" disabled={isCosignPending} onClick={handleCosignPlan}>
-                  HR Co-sign
-                </Button>
               )}
             </Flex>
           </Grid>
@@ -254,6 +268,7 @@ function LivePipPlanCard({
                 planStatus={plan.status}
                 milestone={milestone}
                 isPending={isMilestonePending}
+                canEdit={!isEmployee}
                 handleChangeStatus={handleMilestoneStatusChange}
               />
             ))}
@@ -275,7 +290,7 @@ function LivePipPlanCard({
                     <span>
                       {entry.authorId === currentUserId
                         ? 'You'
-                        : (authorNames.get(entry.authorId) ?? 'Manager or HR')}
+                        : (authorNames.get(entry.authorId) ?? 'Manager or Admin')}
                     </span>
                     <span>{formatDateTime(entry.createdAtUtc)}</span>
                   </Flex>
@@ -289,32 +304,36 @@ function LivePipPlanCard({
         {canClose && (
           <Flex direction="row" align="center" wrap="wrap" gap="2" className="pp-pip-section">
             <Input
-              aria-label="PIP close reason"
+              aria-label="Improvement Plan close reason"
               value={closeReason}
               onChange={handleCloseReasonInput}
-              placeholder="Reason to close PIP"
+              placeholder="Reason to close Improvement Plan"
               className="pp-pip-field"
               size="sm"
             />
-            <Button
+            <ConfirmButton
               size="sm"
+              question="Complete this Improvement Plan?"
+              detail="The plan is closed as completed and cannot be reopened."
               disabled={
                 !closeReason.trim() ||
                 isClosePending ||
                 plan.milestones.some((milestone) => milestone.status !== PipMilestoneStatus.Completed)
               }
-              onClick={handleCompletePipPlan}
+              onConfirm={handleCompletePipPlan}
             >
               Complete
-            </Button>
-            <Button
+            </ConfirmButton>
+            <ConfirmButton
               size="sm"
               variant="secondary"
+              question="Cancel this Improvement Plan?"
+              detail="The plan is closed as cancelled and cannot be reopened."
               disabled={!closeReason.trim() || isClosePending}
-              onClick={handleCancelPipPlan}
+              onConfirm={handleCancelPipPlan}
             >
-              Cancel PIP
-            </Button>
+              Cancel Improvement Plan
+            </ConfirmButton>
           </Flex>
         )}
       </CardContent>
@@ -347,17 +366,15 @@ function LiveGrowthPipPage() {
     mode: 'onChange',
     defaultValues: { note: '' },
   });
-  const canManagePips = isManagerOrAdmin(currentUser?.role);
+  const { can } = usePermissions();
+  const canManagePips = can('pip.manage');
   const teamQuery = useQuery({
     queryKey: ['team-goals', cycleId, selectedUserId],
     queryFn: () => api.getTeamGoals(cycleId),
     enabled: Boolean(cycleId && canManagePips),
   });
   const reports = teamQuery.data ?? [];
-  const employeeId =
-    selectedEmployeeId ||
-    (currentUser?.role === UserRole.Employee ? currentUser.id : reports[0]?.employeeId) ||
-    '';
+  const employeeId = selectedEmployeeId || (canManagePips ? reports[0]?.employeeId : currentUser?.id) || '';
   const plansQuery = useQuery({
     queryKey: ['employee-pips', cycleId, employeeId, selectedUserId],
     queryFn: () => api.getEmployeePips(cycleId, employeeId),
@@ -481,10 +498,10 @@ function LiveGrowthPipPage() {
   }
   if (canManagePips && teamQuery.isLoading) return <LoadingSkeleton className="h-72" />;
   if (canManagePips && teamQuery.isError) {
-    return <AlertBanner tone="error">Unable to load PIP access scope.</AlertBanner>;
+    return <AlertBanner tone="error">Unable to load Improvement Plan access scope.</AlertBanner>;
   }
   if (!employeeId) {
-    return <AlertBanner>No employees are available in your authorized PIP scope.</AlertBanner>;
+    return <AlertBanner>No employees are available in your authorized Improvement Plan scope.</AlertBanner>;
   }
 
   const plans = plansQuery.data ?? [];
@@ -497,23 +514,21 @@ function LiveGrowthPipPage() {
     closeMutation.error,
   ].find((error) => error !== null);
   const activePlan = plans.some((plan) => plan.status === PipStatus.Active);
-  const employeeName =
-    currentUser?.role === UserRole.Employee
-      ? currentUser.fullName
-      : (reports.find((person) => person.employeeId === employeeId)?.fullName ?? 'Employee');
+  const employeeName = !canManagePips
+    ? (currentUser?.fullName ?? 'Employee')
+    : (reports.find((person) => person.employeeId === employeeId)?.fullName ?? 'Employee');
 
   return (
     <PageShell data-testid="growth-pip-page">
       <PageHeader
-        title="Growth & Coaching Plan (PIP)"
-        subtitle="Confidential, cycle-scoped plans and check-ins."
+        title="Growth & Coaching Plan"
+        subtitle="Cycle-scoped plans and check-ins."
         actions={
           <>
-            <Badge tone={BadgeTone.Amber}>Confidential</Badge>
             {canManagePips && (
               <Button onClick={handleOpenCreatePipModal}>
                 <Plus className="pp-icon" />
-                <span>Create PIP</span>
+                <span>Create Improvement Plan</span>
               </Button>
             )}
           </>
@@ -526,7 +541,7 @@ function LiveGrowthPipPage() {
           <Select
             value={employeeId}
             onValueChange={handleSelectPipEmployee}
-            aria-label="Select PIP employee"
+            aria-label="Select Improvement Plan employee"
             data-testid="pip-employee-select"
             options={[
               ...reports.map((person) => ({
@@ -538,16 +553,18 @@ function LiveGrowthPipPage() {
         </Label>
       )}
       {plansQuery.isLoading && <LoadingSkeleton className="h-48" />}
-      {plansQuery.isError && <AlertBanner tone="error">Unable to load confidential PIP records.</AlertBanner>}
+      {plansQuery.isError && (
+        <AlertBanner tone="error">Unable to load confidential Improvement Plan records.</AlertBanner>
+      )}
       {!plansQuery.isLoading && !plansQuery.isError && !activePlan && plans.length === 0 && (
         <AlertBanner>
-          {currentUser?.role === UserRole.Employee
-            ? 'No PIP is associated with your account.'
-            : `No PIP plans for ${employeeName}.`}
+          {!canManagePips
+            ? 'No Improvement Plan is associated with your account.'
+            : `No Improvement Plan plans for ${employeeName}.`}
         </AlertBanner>
       )}
       {mutationError && (
-        <AlertBanner tone="error">{getErrorMessage(mutationError, 'PIP operation failed.')}</AlertBanner>
+        <Toast tone="error">{getErrorMessage(mutationError, 'Improvement Plan operation failed.')}</Toast>
       )}
 
       {plans.map((plan: PipPlanDto) => (
@@ -557,9 +574,7 @@ function LiveGrowthPipPage() {
           employeeName={employeeName}
           currentUserId={currentUser?.id}
           authorNames={authorNames}
-          canCosign={
-            currentUser?.role === UserRole.Admin && currentUser.id !== plan.createdById && !plan.cosignedAtUtc
-          }
+          canCosign={can('pip.cosign') && currentUser?.id !== plan.createdById && !plan.cosignedAtUtc}
           canClose={canManagePips && plan.status === PipStatus.Active}
           acknowledgement={acknowledgements[plan.id] ?? ''}
           closeReason={closeReasons[plan.id] ?? ''}
@@ -577,28 +592,15 @@ function LiveGrowthPipPage() {
         />
       ))}
 
-      <Card>
-        <CardContent className="pp-pip-item">
-          <Lock className="pp-pip-item-icon" />
-          <Flex direction="col">
-            <Flex className="pp-bold-xs">Privacy &amp; Access Notice</Flex>
-            <p className="pp-pip-item-note">
-              PIP records are available only to the employee, assigned L1/L2 managers, and HR/Admin. Access is
-              enforced by the service.
-            </p>
-          </Flex>
-        </CardContent>
-      </Card>
-
       <Modal
         open={createOpen}
         onClose={handleCloseCreatePipModal}
-        title={`Create PIP for ${employeeName}`}
-        description="All three milestone objectives are required. The plan activates only after employee acknowledgement and HR co-sign."
+        title={`Create Improvement Plan for ${employeeName}`}
+        description="All three milestone objectives are required. An admin must approve it first. Only then does the employee see it and acknowledge it."
       >
         <form className="space-y-3" onSubmit={createForm.handleSubmit(handleSubmitCreatePipForm)}>
           <FormField
-            label="PIP Goal"
+            label="Improvement Plan Goal"
             htmlFor="create-goal-input"
             error={createForm.formState.errors.goal?.message}
           >
@@ -623,26 +625,19 @@ function LiveGrowthPipPage() {
             );
           })}
           {createMutation.isError && (
-            <AlertBanner tone="error">
-              {getErrorMessage(createMutation.error, 'Unable to create the plan.')}
-            </AlertBanner>
+            <Toast tone="error">{getErrorMessage(createMutation.error, 'Unable to create the plan.')}</Toast>
           )}
           <Flex direction="row" justify="end" gap="2">
             <Button type="button" variant="secondary" onClick={handleCloseCreatePipModal}>
               Cancel
             </Button>
             <Button type="submit" disabled={!createForm.formState.isValid || createMutation.isPending}>
-              Create PIP
+              Create Improvement Plan
             </Button>
           </Flex>
         </form>
       </Modal>
-      <Modal
-        open={checkInPlanId !== null}
-        onClose={handleCloseCheckInModal}
-        title="Log Coaching Check-In"
-        description="This confidential note is visible only to authorized PIP participants."
-      >
+      <Modal open={checkInPlanId !== null} onClose={handleCloseCheckInModal} title="Log Coaching Check-In">
         <form className="space-y-3" onSubmit={checkInForm.handleSubmit(handleSubmitCheckInForm)}>
           <Flex direction="col">
             <Textarea

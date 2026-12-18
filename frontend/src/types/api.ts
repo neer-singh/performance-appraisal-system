@@ -82,6 +82,9 @@ export interface EmployeeProfile {
   l2ManagerName?: string | null;
   role: UserRole;
   isActive?: boolean;
+  responsibility?: string;
+  joinedAtUtc?: string | null;
+  keyResponsibilities?: string;
 }
 
 export interface AppraisalCycle {
@@ -96,6 +99,9 @@ export interface AppraisalCycle {
   snapshotCount: number;
   createdAtUtc: string;
   activatedAtUtc?: string | null;
+  cycleType?: 'MidYear' | 'FinalYear';
+  reviewPeriodStart?: string | null;
+  reviewPeriodEnd?: string | null;
 }
 
 export interface KpiDto {
@@ -104,6 +110,7 @@ export interface KpiDto {
   targetValue: string;
   unit: string;
   measurementMethod: string;
+  direction?: 'Higher' | 'Lower';
   sortOrder?: number;
 }
 
@@ -114,6 +121,17 @@ export interface KraDto {
   weightage: number;
   sortOrder?: number;
   kpis: KpiDto[];
+  category?: string;
+  status?: string;
+  managerRating?: number | null;
+  editRequestStatus?: string;
+  editRequestReason?: string | null;
+}
+
+export interface KraCommentDto {
+  kraId: string;
+  kraTitle: string;
+  comment: string;
 }
 
 export interface KraReviewDto {
@@ -124,6 +142,7 @@ export interface KraReviewDto {
   decision: string;
   comment?: string | null;
   createdAtUtc: string;
+  kraComments?: KraCommentDto[];
 }
 
 export interface GoalPlanDto {
@@ -156,6 +175,58 @@ export interface TeamGoalRowDto {
   kraCount: number;
   totalWeightage: number;
   updatedAtUtc?: string | null;
+  joinedAtUtc?: string | null;
+}
+
+export interface CycleProgressRow {
+  employeeId: string;
+  employeeCode: string;
+  fullName: string;
+  project: string;
+  manager?: string | null;
+  goals: string;
+  selfReview: string;
+  managerReviewed: boolean;
+  needsSeniorReview: boolean;
+  seniorReviewed: boolean;
+  calibrated: boolean;
+  employeeSigned: boolean;
+  managerSigned: boolean;
+  idp: string;
+}
+
+export interface IdpDto {
+  cycleId: string;
+  employeeId: string;
+  shortTermGoals: string;
+  longTermGoals: string;
+  strengths: string;
+  areasForImprovement: string;
+  developmentActivities: string;
+  supportNeeded: string;
+  progressTracking: string;
+  managerNote?: string | null;
+  employeeSignedAtUtc?: string | null;
+  managerSignedAtUtc?: string | null;
+  updatedAtUtc?: string | null;
+}
+
+export type IdpFields = Pick<
+  IdpDto,
+  | 'shortTermGoals'
+  | 'longTermGoals'
+  | 'strengths'
+  | 'areasForImprovement'
+  | 'developmentActivities'
+  | 'supportNeeded'
+  | 'progressTracking'
+>;
+
+export interface SkillDto {
+  id?: string;
+  skillName: string;
+  years: number;
+  rating: number;
 }
 
 export interface AuditEventDto {
@@ -190,6 +261,7 @@ export interface GoalSelfRatingDto {
   achievementSummary: string;
   evidenceLinks?: string | null;
   score: number;
+  kpiActuals?: { kpiId: string; actualValue: string }[];
 }
 
 export interface ManagerKraRatingDto {
@@ -226,6 +298,11 @@ export interface CompetencyFrameworkDto {
 }
 
 export interface AppraisalReviewDto {
+  overallRating?: string | null;
+  overallComments?: string | null;
+  developmentPlan?: string | null;
+  employeeSignedAtUtc?: string | null;
+  managerSignedAtUtc?: string | null;
   id: string;
   cycleId: string;
   employeeId: string;
@@ -267,6 +344,9 @@ export interface SubmitManagerReviewRequest {
   strengths?: string | null;
   growthAreas?: string | null;
   privateNote?: string | null;
+  overallRating?: string | null;
+  overallComments?: string | null;
+  developmentPlan?: string | null;
 }
 
 export interface CalibrationAdjustmentDto {

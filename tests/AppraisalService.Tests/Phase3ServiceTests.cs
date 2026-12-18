@@ -36,11 +36,11 @@ public class Phase3ServiceTests
     public async Task CalibrationSessionListingRequiresManagerOrAdmin()
     {
         (AppraisalDbContext _, Phase3Service? service) = Create();
-        await service.CreateCalibrationSessionAsync(Cycle, Admin, [AppRoles.Admin],
+        await service.CreateCalibrationSessionAsync(Cycle, Admin, PermissionCatalog.Defaults(AppRoles.Admin),
             new CreateCalibrationSessionRequest("FY Calibration"), default);
 
-        ServiceResult<List<CalibrationSessionDto>> visible = await service.GetCalibrationSessionsAsync(Cycle, [AppRoles.Manager], default);
-        ServiceResult<List<CalibrationSessionDto>> forbidden = await service.GetCalibrationSessionsAsync(Cycle, [AppRoles.Employee], default);
+        ServiceResult<List<CalibrationSessionDto>> visible = await service.GetCalibrationSessionsAsync(Cycle, PermissionCatalog.Defaults(AppRoles.Manager), default);
+        ServiceResult<List<CalibrationSessionDto>> forbidden = await service.GetCalibrationSessionsAsync(Cycle, PermissionCatalog.Defaults(AppRoles.Employee), default);
 
         visible.Success.Should().BeTrue();
         visible.Data.Should().ContainSingle().Which.Name.Should().Be("FY Calibration");
@@ -51,13 +51,13 @@ public class Phase3ServiceTests
     public async Task CalibrationOverrideWritesImmutableAuditRecord()
     {
         (AppraisalDbContext? db, Phase3Service? service) = Create();
-        ServiceResult<Guid> created = await service.CreateCalibrationSessionAsync(Cycle, Admin, [AppRoles.Admin],
+        ServiceResult<Guid> created = await service.CreateCalibrationSessionAsync(Cycle, Admin, PermissionCatalog.Defaults(AppRoles.Admin),
             new CreateCalibrationSessionRequest("FY Calibration"), default);
         Guid sessionId = created.Data;
-        ServiceResult<CalibrationAdjustmentDto> changed = await service.AdjustCalibrationAsync(Cycle, sessionId, Employee, Admin, [AppRoles.Admin],
+        ServiceResult<CalibrationAdjustmentDto> changed = await service.AdjustCalibrationAsync(Cycle, sessionId, Employee, Admin, PermissionCatalog.Defaults(AppRoles.Admin),
             "corr", new CalibrationAdjustmentRequest(3, 2, "Evidence reviewed"), default);
         changed.Success.Should().BeTrue();
-        ServiceResult<List<CalibrationAuditDto>> audit = await service.GetCalibrationAuditAsync(Cycle, sessionId, Employee, Admin, [AppRoles.Admin], default);
+        ServiceResult<List<CalibrationAuditDto>> audit = await service.GetCalibrationAuditAsync(Cycle, sessionId, Employee, Admin, PermissionCatalog.Defaults(AppRoles.Admin), default);
         audit.Data.Should().ContainSingle().Which.Action.Should().Be("CalibrationOverride");
         db.CalibrationAdjustments.Should().ContainSingle();
     }
@@ -66,11 +66,11 @@ public class Phase3ServiceTests
     public async Task CompensationEnforcesHierarchyAndIncrementCap()
     {
         (AppraisalDbContext _, Phase3Service? service) = Create();
-        ServiceResult<CompensationRecommendationDto> unauthorized = await service.RecommendCompensationAsync(Cycle, Employee, Guid.NewGuid(), [AppRoles.Manager],
+        ServiceResult<CompensationRecommendationDto> unauthorized = await service.RecommendCompensationAsync(Cycle, Employee, Guid.NewGuid(), PermissionCatalog.Defaults(AppRoles.Manager),
             new CompensationRecommendationRequest(5, false, "Reason"), default);
         unauthorized.StatusCode.Should().Be(403);
 
-        ServiceResult<CompensationRecommendationDto> overCap = await service.RecommendCompensationAsync(Cycle, Employee, Manager, [AppRoles.Manager],
+        ServiceResult<CompensationRecommendationDto> overCap = await service.RecommendCompensationAsync(Cycle, Employee, Manager, PermissionCatalog.Defaults(AppRoles.Manager),
             new CompensationRecommendationRequest(20.01m, false, "Reason"), default);
         overCap.StatusCode.Should().Be(400);
     }
@@ -79,7 +79,7 @@ public class Phase3ServiceTests
     public async Task CycleCompensationListingReturnsScopedRecordsWithoutNotFoundErrors()
     {
         (AppraisalDbContext? db, Phase3Service? service) = Create();
-        ServiceResult<List<CompensationRecommendationDto>> emptyResult = await service.GetCycleCompensationAsync(Cycle, Admin, [AppRoles.Admin], default);
+        ServiceResult<List<CompensationRecommendationDto>> emptyResult = await service.GetCycleCompensationAsync(Cycle, Admin, PermissionCatalog.Defaults(AppRoles.Admin), default);
         emptyResult.Success.Should().BeTrue();
         emptyResult.Data.Should().BeEmpty();
 
@@ -105,19 +105,19 @@ public class Phase3ServiceTests
             });
         await db.SaveChangesAsync();
 
-        ServiceResult<List<CompensationRecommendationDto>> adminAll = await service.GetCycleCompensationAsync(Cycle, Admin, [AppRoles.Admin], default);
+        ServiceResult<List<CompensationRecommendationDto>> adminAll = await service.GetCycleCompensationAsync(Cycle, Admin, PermissionCatalog.Defaults(AppRoles.Admin), default);
         adminAll.Data.Should().HaveCount(2);
 
         // Unapproved PendingManager recommendations must remain hidden from the employee
-        ServiceResult<List<CompensationRecommendationDto>> empBeforeApproval = await service.GetCycleCompensationAsync(Cycle, Employee, [AppRoles.Employee], default);
+        ServiceResult<List<CompensationRecommendationDto>> empBeforeApproval = await service.GetCycleCompensationAsync(Cycle, Employee, PermissionCatalog.Defaults(AppRoles.Employee), default);
         empBeforeApproval.Data.Should().BeEmpty();
-        ServiceResult<CompensationRecommendationDto> singleBeforeApproval = await service.GetCompensationAsync(Cycle, Employee, Employee, [AppRoles.Employee], default);
+        ServiceResult<CompensationRecommendationDto> singleBeforeApproval = await service.GetCompensationAsync(Cycle, Employee, Employee, PermissionCatalog.Defaults(AppRoles.Employee), default);
         singleBeforeApproval.StatusCode.Should().Be(404);
 
         db.CompensationRecommendations.First(x => x.EmployeeId == Employee).Status = CompensationStatus.Approved;
         await db.SaveChangesAsync();
 
-        ServiceResult<List<CompensationRecommendationDto>> empAfterApproval = await service.GetCycleCompensationAsync(Cycle, Employee, [AppRoles.Employee], default);
+        ServiceResult<List<CompensationRecommendationDto>> empAfterApproval = await service.GetCycleCompensationAsync(Cycle, Employee, PermissionCatalog.Defaults(AppRoles.Employee), default);
         empAfterApproval.Data.Should().ContainSingle().Which.EmployeeId.Should().Be(Employee);
     }
 

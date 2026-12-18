@@ -36,6 +36,9 @@ builder.Services.AddSingleton<LoginThrottle>();
 builder.Services.AddSingleton(revocationCache);
 builder.Services.AddScoped<ISessionStore, OrgHttpSessionStore>();
 builder.Services.AddSingleton(new SessionLiveness(TimeProvider.System));
+builder.Services.AddSingleton<PermissionLookup>(sp => new PermissionLookup(
+    sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<IConfiguration>(), TimeProvider.System));
+builder.Services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, PermissionHandler>();
 
 const string smartScheme = "SmartAuth";
 const string gatewayJwtScheme = "GatewayJwt";
@@ -276,7 +279,7 @@ builder.Services.AddHttpClient("OrgInternal", client =>
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("AuthenticatedUser", policy => policy.RequireRole(AppRoles.Admin, AppRoles.Manager, AppRoles.Employee))
     .AddPolicy("AccessRequestUser", policy => policy.RequireRole(AppRoles.Admin, AppRoles.Manager, AppRoles.Employee, AppRoles.Pending))
-    .AddPolicy("ManagerOrAdmin", policy => policy.RequireRole(AppRoles.Admin, AppRoles.Manager));
+    .AddPolicy("AnalyticsRead", policy => policy.Requirements.Add(new PermissionRequirement("analytics.read")));
 
 string[] allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
                      ?? (builder.Environment.IsDevelopment()
@@ -328,13 +331,14 @@ builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
     .AddTransforms(transformBuilderContext =>
     {
-        transformBuilderContext.AddRequestTransform(transformContext =>
+        transformBuilderContext.AddRequestTransform(async transformContext =>
         {
             HttpRequestHeaders headers = transformContext.ProxyRequest.Headers;
             // Strip any client-supplied internal/identity headers to prevent spoofing
             headers.Remove(InternalHeaders.GatewaySecret);
             headers.Remove(InternalHeaders.UserId);
             headers.Remove(InternalHeaders.UserRoles);
+            headers.Remove(InternalHeaders.UserPermissions);
             headers.Remove(InternalHeaders.UserEmail);
             headers.Remove(InternalHeaders.UserName);
             headers.Remove(InternalHeaders.CorrelationId);
@@ -354,11 +358,12 @@ builder.Services.AddReverseProxy()
 
                 headers.TryAddWithoutValidation(InternalHeaders.UserId, userId);
                 headers.TryAddWithoutValidation(InternalHeaders.UserRoles, string.Join(",", roles));
+                IReadOnlyList<string> keys = await transformContext.HttpContext.RequestServices
+                    .GetRequiredService<PermissionLookup>().KeysAsync(userId, transformContext.HttpContext.RequestAborted);
+                headers.TryAddWithoutValidation(InternalHeaders.UserPermissions, string.Join(",", keys));
                 headers.TryAddWithoutValidation(InternalHeaders.UserEmail, email);
                 headers.TryAddWithoutValidation(InternalHeaders.UserName, name);
             }
-
-            return ValueTask.CompletedTask;
         });
     });
 

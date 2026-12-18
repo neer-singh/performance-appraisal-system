@@ -35,6 +35,7 @@ public class OrgAccessRequestsTests(OrgApiFactory factory) : IClassFixture<OrgAp
         if (role is not null)
         {
             request.Headers.Add(InternalHeaders.UserRoles, role);
+            request.Headers.Add(InternalHeaders.UserPermissions, string.Join(",", (role).Split(',').SelectMany(PermissionCatalog.Defaults).Distinct()));
         }
         if (email is not null)
         {

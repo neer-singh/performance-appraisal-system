@@ -84,7 +84,7 @@ describe('shared UI states', () => {
 });
 
 describe('shared utility edge cases', () => {
-  it('handles empty and zero-weight KRA lists and all goal lock states', () => {
+  it('handles empty and zero-weight Goal lists and all goal lock states', () => {
     expect(computeWeightedKraAverage([])).toBe(0);
     expect(computeWeightedKraAverage([{ score: 5, weightage: 0 }])).toBe(0);
     expect(isGoalApprovedOrLocked(GoalStatus.Approved)).toBe(true);

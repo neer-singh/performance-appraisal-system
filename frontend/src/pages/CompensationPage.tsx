@@ -1,3 +1,5 @@
+import { usePermissions } from '@/context/usePermissions';
+import { Toast } from '@/components/ui/Toast';
 import { formatStatus, formatPercent } from '@/lib/utils';
 import { ConfirmButton } from '@/components/ui/ConfirmButton';
 import { RowDetails } from '@/components/ui/RowDetails';
@@ -6,12 +8,10 @@ import { PageShell } from '@/components/ui/Shell';
 import { Checkbox, Input, Label } from '@/components/ui/Form';
 import React, { useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Shield } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
-import { isManagerOrAdmin } from '@/lib/appraisalUtils';
 import { getErrorMessage } from '@/lib/utils';
-import { AppraisalReviewStatus, BadgeTone, UserRole } from '@/types/enums';
+import { AppraisalReviewStatus, BadgeTone } from '@/types/enums';
 import {
   AlertBanner,
   Badge,
@@ -250,7 +250,8 @@ function LiveCompensationPage() {
   const [nameFilter, setNameFilter] = useState('');
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
-  const canAccessCompensation = isManagerOrAdmin(currentUser?.role);
+  const { can } = usePermissions();
+  const canAccessCompensation = can('compensation.read');
   const [values, setValues] = useState<
     Record<string, { increment: string; promotion: boolean; reason: string }>
   >({});
@@ -370,22 +371,10 @@ function LiveCompensationPage() {
   if (teamQuery.isError) {
     return <AlertBanner tone="error">Unable to load compensation review scope.</AlertBanner>;
   }
-  if (!canAccessCompensation) {
-    return <AlertBanner>Compensation recommendations are available to managers and HR.</AlertBanner>;
-  }
 
   return (
     <PageShell data-testid="compensation-page">
-      <PageHeader
-        title="Compensation & Promos"
-        subtitle="Recommend and approve increments and promotions. Amounts are percentages only."
-        actions={
-          <Badge tone={BadgeTone.Emerald}>
-            <Shield className="pp-icon-xs" />
-            <span>% Only · Zero Raw CTC</span>
-          </Badge>
-        }
-      />
+      <PageHeader title="Compensation & Promos" subtitle="Recommend and approve increments and promotions." />
       <Grid cols="1-sm-2" gap="4" className="pp-comp-stats">
         <BentoStatCard label="Increment Cap" value="11.0%" subtext="Maximum allowed recommendation" />
         <BentoStatCard
@@ -403,14 +392,12 @@ function LiveCompensationPage() {
       </Grid>
 
       {recommendMutation.isError && (
-        <AlertBanner tone="error">
+        <Toast tone="error">
           {getErrorMessage(recommendMutation.error, 'Unable to save recommendation.')}
-        </AlertBanner>
+        </Toast>
       )}
       {decisionMutation.isError && (
-        <AlertBanner tone="error">
-          {getErrorMessage(decisionMutation.error, 'Unable to save approval.')}
-        </AlertBanner>
+        <Toast tone="error">{getErrorMessage(decisionMutation.error, 'Unable to save approval.')}</Toast>
       )}
 
       <Input
@@ -425,8 +412,8 @@ function LiveCompensationPage() {
         <CardHeader>
           <CardTitle>Merit &amp; Promotion Recommendations</CardTitle>
           <CardDescription>
-            Recommendations require a calibrated appraisal; approval stages are handled by assigned L2 and
-            Admin reviewers.
+            Recommendations require a calibrated appraisal; approval stages are handled by the assigned senior
+            manager and Admin reviewers.
           </CardDescription>
         </CardHeader>
         <Flex direction="col" className="pp-comp-list">
@@ -438,18 +425,18 @@ function LiveCompensationPage() {
               recommendation={recommendation}
               isCompensationLoading={compensationQuery.isLoading}
               isL1={
-                (currentUser?.role === UserRole.Manager && person.l1ManagerId === currentUser.id) ||
-                (currentUser?.role === UserRole.Admin && person.employeeId !== currentUser.id)
+                can('compensation.recommend') &&
+                person.employeeId !== currentUser?.id &&
+                (person.l1ManagerId === currentUser?.id || can('compensation.finalize'))
               }
               canManagerApprove={
                 recommendation?.status === 'PendingManager' &&
-                ((currentUser?.role === UserRole.Manager &&
-                  recommendation.recommendedById !== currentUser.id) ||
-                  currentUser?.role === UserRole.Admin)
+                can('compensation.approve') &&
+                (recommendation.recommendedById !== currentUser?.id || can('compensation.finalize'))
               }
               canAdminApprove={
-                currentUser?.role === UserRole.Admin &&
-                person.employeeId !== currentUser.id &&
+                can('compensation.finalize') &&
+                person.employeeId !== currentUser?.id &&
                 recommendation?.status === 'PendingAdmin'
               }
               form={values[person.employeeId] ?? { increment: '0', promotion: false, reason: '' }}

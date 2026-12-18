@@ -112,11 +112,11 @@
   }
 
   .pp-app-root {
-    @apply flex min-h-screen items-stretch overflow-x-hidden bg-muted text-foreground;
+    @apply flex h-screen h-dvh items-stretch overflow-hidden bg-muted text-foreground;
   }
 
   .pp-sidebar {
-    @apply hidden w-64 shrink-0 flex-col justify-between self-stretch bg-sidebar text-white lg:flex;
+    @apply hidden w-64 shrink-0 flex-col justify-between self-stretch overflow-y-auto bg-sidebar text-white lg:flex;
   }
 
   .pp-sidebar-brand {
@@ -136,11 +136,11 @@
   }
 
   .pp-app-column {
-    @apply flex min-w-0 flex-1 flex-col;
+    @apply flex min-h-0 min-w-0 flex-1 flex-col;
   }
 
   .pp-mobile-bar {
-    @apply h-14 bg-sidebar px-3 text-white lg:hidden;
+    @apply h-14 shrink-0 bg-sidebar px-3 text-white lg:hidden;
   }
 
   .pp-mobile-role {
@@ -148,7 +148,7 @@
   }
 
   .pp-app-header {
-    @apply sticky top-0 z-30 flex min-h-14 flex-nowrap lg:min-h-16 lg:flex-wrap items-center justify-between gap-2 border-b border-border bg-white px-3 py-2 lg:gap-2.5 lg:py-2.5 sm:px-6;
+    @apply z-30 flex shrink-0 min-h-14 flex-nowrap lg:min-h-16 lg:flex-wrap items-center justify-between gap-2 border-b border-border bg-white px-3 py-2 lg:gap-2.5 lg:py-2.5 sm:px-6;
   }
 
   .pp-header-start {
@@ -189,6 +189,11 @@
 
   .pp-sm-inline {
     @apply hidden sm:inline;
+  }
+
+  /* Only this area scrolls; the sidebar and header stay put so the user keeps their place. */
+  .pp-app-scroll {
+    @apply min-h-0 flex-1 overflow-y-auto;
   }
 
   .pp-app-main {
@@ -248,10 +253,58 @@
   }
 
   .pp-notice {
-    @apply h-auto w-full cursor-pointer flex-col items-stretch gap-0 whitespace-normal rounded-xl border p-3.5 text-left transition-colors;
+    @apply flex h-auto min-h-fit w-full shrink-0 cursor-pointer flex-col items-stretch gap-0 whitespace-normal rounded-xl border p-3.5 text-left transition-colors;
   }
 
   .pp-live-dot {
     @apply h-2 w-2 rounded-full;
+  }
+}
+
+@layer utilities {
+  .pp-popover {
+    @apply z-50 rounded-xl border border-zinc-200 bg-white text-foreground shadow-xl outline-none;
+  }
+  .pp-notice-popover {
+    @apply flex w-[min(24rem,calc(100vw-1.5rem))] max-h-[min(32rem,calc(100vh-6rem))] flex-col overflow-hidden;
+  }
+  .pp-notice-head {
+    @apply border-b border-zinc-100 px-4 py-3;
+  }
+  .pp-notice-list {
+    @apply gap-2 overflow-y-auto p-3;
+  }
+}
+
+@layer utilities {
+  .pp-sidebar {
+    @apply transition-[width] duration-200;
+  }
+  .pp-sidebar-collapsed {
+    @apply w-16;
+  }
+  .pp-sidebar-brand-compact {
+    @apply px-2 py-3;
+  }
+  .pp-sidebar-brand > :first-child {
+    @apply min-w-0 flex-1;
+  }
+  .pp-sidebar-brand-compact > :first-child {
+    @apply flex-none;
+  }
+  .pp-brand-tile {
+    @apply h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white;
+  }
+  .pp-brand-mark-only {
+    @apply h-7 w-7 max-w-none object-cover object-left;
+  }
+  .pp-nav-item-compact {
+    @apply justify-center px-0;
+  }
+  .pp-nav-divider {
+    @apply mx-3 border-t border-zinc-800;
+  }
+  .pp-sidebar-footer-compact {
+    @apply px-0 flex items-center justify-center;
   }
 }

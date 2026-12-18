@@ -1,3 +1,5 @@
+using AppraisalService.Validators;
+
 namespace AppraisalService.Domain;
 
 public static class GoalStateMachine
@@ -26,36 +28,25 @@ public static class GoalStateMachine
 
         if (kras.Count < minKras)
         {
-            errors.Add($"Add at least {minKras} KRA(s) before submitting.");
+            errors.Add($"Add at least {minKras} goal(s) before submitting.");
         }
 
         if (kras.Count > maxKras)
         {
-            errors.Add($"At most {maxKras} KRAs are allowed in this cycle.");
+            errors.Add($"At most {maxKras} goals are allowed in this cycle.");
         }
 
         foreach (Kra kra in kras)
         {
             if (string.IsNullOrWhiteSpace(kra.Title))
             {
-                errors.Add("Every KRA must have a title.");
+                errors.Add("Every goal must have a title.");
             }
 
-            if (kra.Weightage <= 0m || kra.Weightage > 100m)
+            if (!GoalOptions.Categories.Contains(kra.Category))
             {
-                errors.Add($"KRA '{kra.Title}' weightage must be > 0% and <= 100%.");
+                errors.Add($"Goal '{kra.Title}' needs a category.");
             }
-
-            if (kra.Kpis.Count == 0)
-            {
-                errors.Add($"KRA '{kra.Title}' must contain at least 1 measurable KPI.");
-            }
-        }
-
-        decimal totalWeightage = Math.Round(kras.Sum(k => k.Weightage), 2, MidpointRounding.AwayFromZero);
-        if (totalWeightage != 100.00m)
-        {
-            errors.Add($"Total KRA weightage must equal 100.00% before submission (currently {totalWeightage:0.00}%).");
         }
 
         return errors;

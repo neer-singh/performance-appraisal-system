@@ -1,11 +1,13 @@
+import { usePermissions } from '@/context/usePermissions';
 import { PageShell } from '@/components/ui/Shell';
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { EChartsOption } from 'echarts';
+import { OVERALL_RATINGS } from '@/lib/reviewForm';
 import { api } from '@/lib/api';
+import { CycleProgressSection } from '@/pages/analytics/CycleProgressSection';
 import { useAuth } from '@/context/AuthContext';
-import { isManagerOrAdmin } from '@/lib/appraisalUtils';
-import { BadgeTone, UserRole } from '@/types/enums';
+import { BadgeTone } from '@/types/enums';
 import { EChartBox } from '@/components/charts/EChartBox';
 import {
   AlertBanner,
@@ -24,12 +26,13 @@ import {
 import { themeColor } from '@/lib/theme';
 import { splitStatusLabel } from '@/lib/chartLabels';
 
-const BELL_CURVE_LABELS = ['1 · Dev', '2 · Emg', '3 · Prof', '4 · Strg', '5 · Role'];
+const RATING_BAND_NAMES = [...OVERALL_RATINGS].reverse();
 
 export function AnalyticsPage() {
   const { activeCycle, currentUser } = useAuth();
   const cycleId = activeCycle?.id ?? '';
-  const canAccessAnalytics = isManagerOrAdmin(currentUser?.role);
+  const { can } = usePermissions();
+  const canAccessAnalytics = can('analytics.read');
 
   const analyticsQuery = useQuery({
     queryKey: ['analytics-goals', cycleId, currentUser?.id],
@@ -130,10 +133,6 @@ export function AnalyticsPage() {
   if (analyticsQuery.isLoading || peopleQuery.isLoading) {
     return <LoadingSkeleton />;
   }
-  if (!canAccessAnalytics) {
-    return <AlertBanner>People analytics are available to managers and HR only.</AlertBanner>;
-  }
-
   if (analyticsQuery.isError || peopleQuery.isError || !data || !people) {
     return <AlertBanner tone="error">Unable to load analytics right now. Please try again.</AlertBanner>;
   }
@@ -143,7 +142,7 @@ export function AnalyticsPage() {
   return (
     <PageShell data-testid="people-analytics-page">
       <PageHeader
-        title="People Analytics & Org Pulse"
+        title="People Analytics"
         subtitle="Progress and rating patterns for this cycle."
         actions={<Badge tone={BadgeTone.Emerald}>{activeCycle?.fiscalYear ?? 'FY 2026-27'} · Active</Badge>}
       />
@@ -151,21 +150,21 @@ export function AnalyticsPage() {
       {/* 4 Bento KPI Cards */}
       <Grid cols="1-sm-2" gap="4" className="pp-stat-grid">
         <BentoStatCard
-          label="Cycle Completion"
+          label="Cycle progress"
           value={`${data.completionRatePct}%`}
-          subtext={'Submitted, approved, and locked goals'}
+          subtext={'Goals submitted, approved or locked'}
           accent="emerald"
         />
         <BentoStatCard
-          label="Calibrated / Approved"
+          label="Reviews finalised"
           value={`${data.approvedOrLockedCount} / ${data.totalEmployees}`}
           subtext={`${Math.round((data.approvedOrLockedCount / Math.max(1, data.totalEmployees)) * 100)}% complete`}
           accent="cobalt"
         />
         <BentoStatCard
-          label="Avg KRAs / Person"
+          label="Average goals per person"
           value={data.avgKrasPerEmployee.toFixed(1)}
-          subtext="Across active cycle"
+          subtext="In the active cycle"
         />
       </Grid>
 
@@ -173,10 +172,8 @@ export function AnalyticsPage() {
       <Grid cols="1" gap="6" className="lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Goal Workflow Funnel</CardTitle>
-            <CardDescription>
-              Distribution across lifecycle stages within your authorized scope.
-            </CardDescription>
+            <CardTitle>Goals by stage</CardTitle>
+            <CardDescription>How many goals are at each stage, for the people you can see.</CardDescription>
           </CardHeader>
           <CardContent>
             <EChartBox option={funnelOption} height={260} />
@@ -186,10 +183,9 @@ export function AnalyticsPage() {
         {
           <Card>
             <CardHeader>
-              <CardTitle>Calibrated Rating Distribution</CardTitle>
+              <CardTitle>Final rating split</CardTitle>
               <CardDescription>
-                Actual calibrated ratings compared with the configured guideline. Sample:{' '}
-                {people?.ratingDistribution.sampleSize}.
+                Final ratings compared with the target split. Sample: {people?.ratingDistribution.sampleSize}.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -201,8 +197,7 @@ export function AnalyticsPage() {
                   xAxis: {
                     type: 'category',
                     data: people?.ratingDistribution.bands.map(
-                      (band) =>
-                        `${band.rating} · ${BELL_CURVE_LABELS[band.rating - 1]?.split(' · ')[1] ?? ''}`,
+                      (band) => `${band.rating} · ${RATING_BAND_NAMES[band.rating - 1] ?? ''}`,
                     ),
                   },
                   yAxis: { type: 'value', axisLabel: { formatter: '{value}%' } },
@@ -231,8 +226,10 @@ export function AnalyticsPage() {
       <Grid cols="1" gap="6" className="lg:grid-cols-12">
         <Card className="lg:col-span-12">
           <CardHeader>
-            <CardTitle>Department Completion Progress</CardTitle>
-            <CardDescription>Approved/Locked vs. Submitted vs. Pending across departments.</CardDescription>
+            <CardTitle>Progress by project or team</CardTitle>
+            <CardDescription>
+              Approved or locked, submitted and pending goals for each project or team.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <EChartBox option={deptOption} height={240} />
@@ -242,47 +239,48 @@ export function AnalyticsPage() {
       {people && (
         <Grid cols="1-sm-2" gap="4" className="pp-stat-grid">
           <BentoStatCard
-            label="Manager Calibration"
+            label="Managers with enough reviews"
             value={`${people.managerCalibration.eligibleManagerCount} / ${people.managerCalibration.managerCount}`}
-            subtext={`Eligible managers · minimum ${people.managerCalibration.minimumEmployeesPerManager} employees each`}
+            subtext={`Managers with at least ${people.managerCalibration.minimumEmployeesPerManager} employees each`}
             accent="cobalt"
           />
           <BentoStatCard
-            label="PIP Completion"
+            label="Improvement plans completed"
             value={`${people.pipCompletion.completionPct}%`}
             subtext={`${people.pipCompletion.completedCount} of ${people.pipCompletion.planCount} plans completed`}
             accent="emerald"
           />
           <BentoStatCard
-            label="Reserved Increment"
+            label="Increment set aside"
             value={`${people.compensationBudget.reservedIncrementPercentPoints.toFixed(2)} pts`}
             subtext={`Approved ${people.compensationBudget.approvedIncrementPercentPoints.toFixed(2)} · pending ${people.compensationBudget.pendingIncrementPercentPoints.toFixed(2)}`}
           />
           <BentoStatCard
-            label="Budget Utilization"
+            label="Increment budget used"
             value={
               people.compensationBudget.utilizationPct == null
                 ? '—'
                 : `${people.compensationBudget.utilizationPct}%`
             }
-            subtext="Increment-percent-points only; not salary-weighted"
+            subtext="Counted in percentage points, not in salary amounts"
             accent="crimson"
           />
         </Grid>
       )}
+      <CycleProgressSection cycleId={cycleId} />
       {people && (
         <Card>
           <CardHeader>
-            <CardTitle>Manager Rating Calibration</CardTitle>
+            <CardTitle>How you rate compared with other managers</CardTitle>
             <CardDescription>
-              {currentUser?.role === UserRole.Admin
+              {can('analytics.org')
                 ? `Only anonymized scores for managers with at least ${people.managerCalibration.minimumEmployeesPerManager} reviewed employees are shown.`
                 : `Your score is shown only when your sample meets the ${people.managerCalibration.minimumEmployeesPerManager}-employee minimum.`}
             </CardDescription>
           </CardHeader>
           <CardContent className="pp-analytics-grid">
             <Flex direction="row" className="pp-tile">
-              Your leniency z-score:{' '}
+              Your leniency score (higher means you rate more generously):{' '}
               <strong>
                 {people.managerCalibration.actorLeniencyZScore == null
                   ? 'Suppressed / unavailable'
@@ -290,7 +288,7 @@ export function AnalyticsPage() {
               </strong>
             </Flex>
             <Flex direction="row" className="pp-tile">
-              Your severity z-score:{' '}
+              Your strictness score (higher means you rate more strictly):{' '}
               <strong>
                 {people.managerCalibration.actorSeverityZScore == null
                   ? 'Suppressed / unavailable'

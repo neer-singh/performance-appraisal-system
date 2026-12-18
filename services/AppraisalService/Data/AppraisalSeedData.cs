@@ -19,10 +19,15 @@ public static class AppraisalSeedData
             var framework = new CompetencyFramework { Id = Guid.NewGuid(), Name = "AndorTech Core Competencies" };
             (string, string, string)[] competencyItems =
             [
-                ("Technical Depth", "Applies sound technical judgment to complex problems.", "1: Needs guidance; 3: Independently delivers; 5: Sets technical direction."),
-                ("System Ownership", "Owns reliability, quality, and operational outcomes.", "1: Reactive; 3: Reliable ownership; 5: Anticipates systemic risk."),
-                ("Cross-Team Collaboration", "Coordinates effectively across teams and stakeholders.", "1: Creates friction; 3: Communicates clearly; 5: Unblocks broad collaboration."),
-                ("Code Quality", "Produces maintainable, secure, well-tested changes.", "1: Frequent rework; 3: Consistent quality; 5: Establishes durable standards.")
+                ("Quality of Work", "Delivers accurate, thorough and reliable work.", "1: Frequent rework; 3: Consistent quality; 5: Sets the standard."),
+                ("Productivity", "Gets the right amount of work done on time.", "1: Misses commitments; 3: Meets commitments; 5: Consistently exceeds."),
+                ("Communication Skills", "Shares information clearly with colleagues and stakeholders.", "1: Unclear; 3: Clear and timely; 5: Influences and aligns others."),
+                ("Teamwork", "Works well with others toward shared goals.", "1: Works alone; 3: Cooperates well; 5: Lifts the whole team."),
+                ("Problem Solving", "Finds practical solutions to difficult problems.", "1: Needs guidance; 3: Solves independently; 5: Solves complex, unclear problems."),
+                ("Initiative", "Takes action without being asked.", "1: Waits for direction; 3: Acts when needed; 5: Starts improvements on their own."),
+                ("Time Management", "Plans and uses time well.", "1: Often late; 3: Plans and delivers on time; 5: Manages others' time too."),
+                ("Adaptability", "Adjusts to change and new situations.", "1: Resists change; 3: Adjusts well; 5: Helps others through change."),
+                ("Technical/Job Knowledge", "Knows the tools and skills the job needs.", "1: Learning; 3: Strong working knowledge; 5: Expert others rely on.")
             ];
             for (int index = 0; index < competencyItems.Length; index++)
             {
@@ -54,9 +59,9 @@ public static class AppraisalSeedData
             kras:
             [
                 ("Engineering Squad Delivery & Velocity", "Deliver Q1-Q2 roadmap commitments with predictable sprint throughput.", 50.00m,
-                    [("Sprint Commitment Predictability", ">=90", "%", "Jira velocity report"), ("Production Incident MTTR", "<30", "mins", "Incident log")]),
-                ("Team Coaching & Performance Reviews", "Conduct regular 1:1s and timely KRA reviews for direct reports.", 50.00m,
-                    [("On-Time Goal Reviews", "100", "%", "PeoplePulse audit"), ("Engineer Retention", ">=95", "%", "People Ops report")])
+                    [("Sprint Commitment Predictability", "90", "%", "Jira velocity report"), ("Production Incident MTTR", "30", "mins", "Incident log")]),
+                ("Team Coaching & Performance Reviews", "Conduct regular 1:1s and timely goal reviews for direct reports.", 50.00m,
+                    [("On-Time Goal Reviews", "100", "%", "PeoplePulse audit"), ("Engineer Retention", "95", "%", "People Ops report")])
             ]);
         kavitaPlan.Reviews.Add(new KraReview
         {
@@ -66,7 +71,7 @@ public static class AppraisalSeedData
             ReviewerName = "Shrikanth Rao",
             ReviewerRole = "L1",
             Decision = "Approved",
-            Comment = "Strong squad ownership and measurable delivery KPIs.",
+            Comment = "Strong squad ownership and measurable delivery measures.",
             CreatedAtUtc = DateTime.UtcNow.AddDays(-3)
         });
 
@@ -79,7 +84,7 @@ public static class AppraisalSeedData
                 ("E2E Automation & Release Quality", "Expand automated regression coverage across core appraisal workflows.", 60.00m,
                     [("Critical Flows Automated", "95", "%", "CI Vitest & Playwright suite"), ("Escaped P1 Defects", "0", "count", "Release tracker")]),
                 ("Design System & Accessibility", "Verify responsive layouts and WCAG AA compliance across mobile/desktop.", 40.00m,
-                    [("Lighthouse Accessibility Score", ">=95", "score", "Automated CI audit")])
+                    [("Lighthouse Accessibility Score", "95", "score", "Automated CI audit")])
             ]);
 
         // 3. Rakesh Mandal (Employee under Swopna / L2 Shrikanth) -> Draft (80% weightage -> demonstrates sticky 100% guard)
@@ -99,7 +104,7 @@ public static class AppraisalSeedData
             {
                 Id = Guid.NewGuid(), ActorId = MgrShrikanthId, ActorRole = "L1",
                 Action = "GoalsApproved", EntityType = nameof(GoalPlan), EntityId = kavitaPlan.Id,
-                CycleId = ActiveCycleId, EmployeeId = MgrSwopnaId, Reason = "Strong squad ownership and measurable delivery KPIs.",
+                CycleId = ActiveCycleId, EmployeeId = MgrSwopnaId, Reason = "Strong squad ownership and measurable delivery measures.",
                 CorrelationId = "seed-1", CreatedAtUtc = DateTime.UtcNow.AddDays(-3)
             },
             new AuditLog
@@ -157,6 +162,7 @@ public static class AppraisalSeedData
                     MetricName = metric,
                     TargetValue = target,
                     Unit = unit,
+                    Direction = metric!.Contains("MTTR", StringComparison.Ordinal) || metric.Contains("Issues", StringComparison.Ordinal) || metric.Contains("Defects", StringComparison.Ordinal) ? "Lower" : "Higher",
                     MeasurementMethod = method,
                     SortOrder = kpiOrder++
                 });

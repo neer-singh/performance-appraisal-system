@@ -1,0 +1,48 @@
+@layer components {
+  .pp-form-title {
+    @apply text-xl font-semibold;
+  }
+  .pp-form-section {
+    @apply border-t border-zinc-200 pt-4;
+  }
+  .pp-form-text {
+    @apply whitespace-pre-line text-sm;
+  }
+  .pp-check-on,
+  .pp-check-off {
+    @apply inline-flex h-5 w-5 items-center justify-center rounded border border-zinc-400;
+  }
+  .pp-check-on {
+    @apply border-emerald-600 bg-emerald-600 text-white;
+  }
+  .pp-sign-done {
+    @apply text-sm font-medium;
+  }
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .pp-review-form,
+  .pp-review-form * {
+    visibility: visible;
+  }
+  .pp-review-form {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    border: none;
+    box-shadow: none;
+  }
+  .pp-print-hide {
+    display: none !important;
+  }
+}
+
+@layer components {
+  .pp-idp-list {
+    @apply list-disc space-y-1 pl-5 text-sm;
+  }
+}

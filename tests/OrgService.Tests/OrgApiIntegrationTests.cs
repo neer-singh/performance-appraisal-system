@@ -46,6 +46,7 @@ public class OrgApiIntegrationTests(OrgApiFactory factory) : IClassFixture<OrgAp
         req.Headers.Add(InternalHeaders.GatewaySecret, "test-secret");
         req.Headers.Add(InternalHeaders.UserId, actorId.ToString());
         req.Headers.Add(InternalHeaders.UserRoles, role);
+        req.Headers.Add(InternalHeaders.UserPermissions, string.Join(",", (role).Split(',').SelectMany(PermissionCatalog.Defaults).Distinct()));
         return req;
     }
 

@@ -21,12 +21,12 @@ public sealed class Phase3Service(
     private readonly decimal _incrementCap = configuration.GetValue("Compensation:MaxIncrementPercent", 11m);
 
     public async Task<ServiceResult<Guid>> CreateCalibrationSessionAsync(
-        Guid cycleId, Guid actorId, IReadOnlyCollection<string> roles, CreateCalibrationSessionRequest request,
+        Guid cycleId, Guid actorId, IReadOnlyCollection<string> permissions, CreateCalibrationSessionRequest request,
         CancellationToken ct)
     {
-        if (!HasRole(roles, AppRoles.Admin))
+        if (!Perm.Has(permissions, "calibration.manage"))
         {
-            return Forbidden<Guid>("Only HR/Admin can create calibration sessions.");
+            return Forbidden<Guid>("You do not have permission to create calibration sessions.");
         }
 
         if (!await ValidCycle(cycleId, ct))
@@ -41,18 +41,18 @@ public sealed class Phase3Service(
 
         var session = new CalibrationSession { Id = Guid.NewGuid(), CycleId = cycleId, Name = request.Name.Trim(), CreatedById = actorId };
         db.CalibrationSessions.Add(session);
-        AddAudit(actorId, roles, "CalibrationSessionCreated", nameof(CalibrationSession), session.Id, cycleId, Guid.Empty,
+        AddAudit(actorId, permissions, "CalibrationSessionCreated", nameof(CalibrationSession), session.Id, cycleId, Guid.Empty,
             null, null, request.Name);
         await db.SaveChangesAsync(ct);
         return Ok(session.Id);
     }
 
     public async Task<ServiceResult<List<CalibrationSessionDto>>> GetCalibrationSessionsAsync(
-        Guid cycleId, IReadOnlyCollection<string> roles, CancellationToken ct)
+        Guid cycleId, IReadOnlyCollection<string> permissions, CancellationToken ct)
     {
-        if (!HasRole(roles, AppRoles.Admin) && !HasRole(roles, AppRoles.Manager))
+        if (!Perm.Has(permissions, "calibration.read"))
         {
-            return Forbidden<List<CalibrationSessionDto>>("Manager or HR/Admin role required.");
+            return Forbidden<List<CalibrationSessionDto>>("You do not have permission to view calibration.");
         }
 
         if (!await ValidCycle(cycleId, ct))
@@ -69,7 +69,7 @@ public sealed class Phase3Service(
     }
 
     public async Task<ServiceResult<CalibrationAdjustmentDto>> AdjustCalibrationAsync(
-        Guid cycleId, Guid sessionId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> roles,
+        Guid cycleId, Guid sessionId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> permissions,
         string correlationId, CalibrationAdjustmentRequest request, CancellationToken ct)
     {
         if (request.Performance is < 1 or > 3 || request.Potential is < 1 or > 3 ||
@@ -83,9 +83,9 @@ public sealed class Phase3Service(
             return Forbidden<CalibrationAdjustmentDto>("You cannot calibrate your own rating.");
         }
 
-        if (!HasRole(roles, AppRoles.Admin))
+        if (!Perm.Has(permissions, "calibration.manage"))
         {
-            ServiceResult<CalibrationAdjustmentDto>? auth = await CheckManager<CalibrationAdjustmentDto>(actorId, employeeId, cycleId, roles, ct);
+            ServiceResult<CalibrationAdjustmentDto>? auth = await CheckManager<CalibrationAdjustmentDto>(actorId, employeeId, cycleId, permissions, "calibration.read", ct);
             if (auth is not null)
             {
                 return auth;
@@ -132,7 +132,7 @@ public sealed class Phase3Service(
         {
             Id = Guid.NewGuid(),
             ActorId = actorId,
-            ActorRole = HasRole(roles, AppRoles.Admin) ? AppRoles.Admin : AppRoles.Manager,
+            ActorRole = Perm.Label(permissions),
             Action = "CalibrationOverride",
             EntityType = nameof(CalibrationAdjustment),
             EntityId = adjustment.Id,
@@ -149,14 +149,14 @@ public sealed class Phase3Service(
     }
 
     public async Task<ServiceResult<List<CalibrationAdjustmentDto>>> GetCalibrationAsync(
-        Guid cycleId, Guid sessionId, Guid actorId, IReadOnlyCollection<string> roles, CancellationToken ct)
+        Guid cycleId, Guid sessionId, Guid actorId, IReadOnlyCollection<string> permissions, CancellationToken ct)
     {
-        if (!HasRole(roles, AppRoles.Admin) && !HasRole(roles, AppRoles.Manager))
+        if (!Perm.Has(permissions, "calibration.read"))
         {
-            return Forbidden<List<CalibrationAdjustmentDto>>("Manager or HR/Admin role required.");
+            return Forbidden<List<CalibrationAdjustmentDto>>("You do not have permission to view calibration.");
         }
 
-        if (!HasRole(roles, AppRoles.Admin))
+        if (!Perm.Has(permissions, "people.read.all"))
         {
             List<OrgUserDto> team = await org.GetReportingTreeAsync(actorId, cycleId, false, ct);
             var ids = team.Select(x => x.Id).ToHashSet();
@@ -170,11 +170,11 @@ public sealed class Phase3Service(
     }
 
     public async Task<ServiceResult<List<CalibrationAuditDto>>> GetCalibrationAuditAsync(
-        Guid cycleId, Guid sessionId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> roles, CancellationToken ct)
+        Guid cycleId, Guid sessionId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> permissions, CancellationToken ct)
     {
-        if (!HasRole(roles, AppRoles.Admin))
+        if (!Perm.Has(permissions, "people.read.all"))
         {
-            ServiceResult<List<CalibrationAuditDto>>? auth = await CheckManager<List<CalibrationAuditDto>>(actorId, employeeId, cycleId, roles, ct);
+            ServiceResult<List<CalibrationAuditDto>>? auth = await CheckManager<List<CalibrationAuditDto>>(actorId, employeeId, cycleId, permissions, "calibration.read", ct);
             if (auth is not null)
             {
                 return auth;
@@ -188,10 +188,10 @@ public sealed class Phase3Service(
     }
 
     public async Task<ServiceResult<CompensationRecommendationDto>> RecommendCompensationAsync(
-        Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> roles,
+        Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> permissions,
         CompensationRecommendationRequest request, CancellationToken ct)
     {
-        ServiceResult<CompensationRecommendationDto>? auth = await CheckManager<CompensationRecommendationDto>(actorId, employeeId, cycleId, roles, ct);
+        ServiceResult<CompensationRecommendationDto>? auth = await CheckManager<CompensationRecommendationDto>(actorId, employeeId, cycleId, permissions, "compensation.recommend", ct);
         if (auth is not null)
         {
             return auth;
@@ -205,7 +205,12 @@ public sealed class Phase3Service(
         }
 
         CanManageDto relationship = await org.CanManageAsync(actorId, employeeId, cycleId, ct);
-        if (!HasRole(roles, AppRoles.Admin) &&
+        if (!Perm.Has(permissions, "compensation.recommend"))
+        {
+            return Forbidden<CompensationRecommendationDto>("You do not have permission to recommend compensation.");
+        }
+
+        if (!Perm.Has(permissions, "people.read.all") &&
             !string.Equals(relationship.Relationship, "L1", StringComparison.OrdinalIgnoreCase))
         {
             return Forbidden<CompensationRecommendationDto>("The employee's assigned L1 manager must make the recommendation.");
@@ -258,7 +263,7 @@ public sealed class Phase3Service(
     }
 
     public async Task<ServiceResult<CompensationRecommendationDto>> DecideCompensationAsync(
-        Guid cycleId, Guid recommendationId, Guid actorId, IReadOnlyCollection<string> roles,
+        Guid cycleId, Guid recommendationId, Guid actorId, IReadOnlyCollection<string> permissions,
         string stage, CompensationDecisionRequest request, CancellationToken ct)
     {
         CompensationRecommendation? item = await db.CompensationRecommendations.FirstOrDefaultAsync(x => x.Id == recommendationId && x.CycleId == cycleId, ct);
@@ -280,10 +285,10 @@ public sealed class Phase3Service(
 
         if (stage == "manager")
         {
-            bool adminActor = HasRole(roles, AppRoles.Admin);
-            if (!adminActor && !HasRole(roles, AppRoles.Manager))
+            bool adminActor = Perm.Has(permissions, "compensation.finalize");
+            if (!Perm.Has(permissions, "compensation.approve"))
             {
-                return Forbidden<CompensationRecommendationDto>("Manager role required.");
+                return Forbidden<CompensationRecommendationDto>("You do not have permission to approve compensation.");
             }
 
             if (!adminActor && actorId == item.RecommendedById)
@@ -291,7 +296,7 @@ public sealed class Phase3Service(
                 return Forbidden<CompensationRecommendationDto>("A separate manager must approve.");
             }
 
-            ServiceResult<CompensationRecommendationDto>? auth = await CheckManager<CompensationRecommendationDto>(actorId, item.EmployeeId, cycleId, roles, ct);
+            ServiceResult<CompensationRecommendationDto>? auth = await CheckManager<CompensationRecommendationDto>(actorId, item.EmployeeId, cycleId, permissions, "compensation.approve", ct);
             if (auth is not null)
             {
                 return auth;
@@ -300,7 +305,7 @@ public sealed class Phase3Service(
             CanManageDto relationship = await org.CanManageAsync(actorId, item.EmployeeId, cycleId, ct);
             if (!adminActor && !string.Equals(relationship.Relationship, "L2", StringComparison.OrdinalIgnoreCase))
             {
-                return Forbidden<CompensationRecommendationDto>("The assigned L2 manager must review the recommendation.");
+                return Forbidden<CompensationRecommendationDto>("The assigned senior manager must review the recommendation.");
             }
 
             if (item.Status != CompensationStatus.PendingManager)
@@ -313,9 +318,9 @@ public sealed class Phase3Service(
         }
         else
         {
-            if (!HasRole(roles, AppRoles.Admin))
+            if (!Perm.Has(permissions, "compensation.finalize"))
             {
-                return Forbidden<CompensationRecommendationDto>("Only HR/Admin can approve the final stage.");
+                return Forbidden<CompensationRecommendationDto>("You do not have permission to approve the final stage.");
             }
 
             if (item.Status != CompensationStatus.PendingAdmin)
@@ -379,7 +384,7 @@ public sealed class Phase3Service(
     }
 
     public async Task<ServiceResult<List<CompensationRecommendationDto>>> GetCycleCompensationAsync(
-        Guid cycleId, Guid actorId, IReadOnlyCollection<string> roles, CancellationToken ct)
+        Guid cycleId, Guid actorId, IReadOnlyCollection<string> permissions, CancellationToken ct)
     {
         if (!await ValidCycle(cycleId, ct))
         {
@@ -387,13 +392,13 @@ public sealed class Phase3Service(
         }
 
         IQueryable<CompensationRecommendation> query = db.CompensationRecommendations.Where(x => x.CycleId == cycleId);
-        if (HasRole(roles, AppRoles.Admin))
+        if (Perm.Has(permissions, "people.read.all"))
         {
             List<CompensationRecommendation> all = await query.OrderBy(x => x.CreatedAtUtc).ToListAsync(ct);
             return Ok(all.Select(ToDto).ToList());
         }
 
-        if (HasRole(roles, AppRoles.Manager))
+        if (Perm.Has(permissions, "compensation.read"))
         {
             List<OrgUserDto> tree = await org.GetReportingTreeAsync(actorId, cycleId, false, ct);
             var allowedIds = tree.Select(u => u.Id).Append(actorId).ToHashSet();
@@ -401,9 +406,9 @@ public sealed class Phase3Service(
             return Ok(scoped.Select(ToDto).ToList());
         }
 
-        if (!HasRole(roles, AppRoles.Employee))
+        if (!Perm.IsParticipant(permissions))
         {
-            return Forbidden<List<CompensationRecommendationDto>>("Authorized role required.");
+            return Forbidden<List<CompensationRecommendationDto>>("Access denied.");
         }
 
         List<CompensationRecommendation> own = await query
@@ -414,18 +419,18 @@ public sealed class Phase3Service(
     }
 
     public async Task<ServiceResult<CompensationRecommendationDto>> GetCompensationAsync(
-        Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> roles, CancellationToken ct)
+        Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> permissions, CancellationToken ct)
     {
         // Your own record, whatever your role: only once it is approved.
         bool employeeOnlyView = actorId == employeeId;
-        if (employeeOnlyView && !HasRole(roles, AppRoles.Employee) && !HasRole(roles, AppRoles.Manager) && !HasRole(roles, AppRoles.Admin))
+        if (employeeOnlyView && !Perm.IsParticipant(permissions))
         {
-            return Forbidden<CompensationRecommendationDto>("Employee role required.");
+            return Forbidden<CompensationRecommendationDto>("Access denied.");
         }
 
-        if (!employeeOnlyView && !HasRole(roles, AppRoles.Admin))
+        if (!employeeOnlyView && !Perm.Has(permissions, "people.read.all"))
         {
-            ServiceResult<CompensationRecommendationDto>? auth = await CheckManager<CompensationRecommendationDto>(actorId, employeeId, cycleId, roles, ct);
+            ServiceResult<CompensationRecommendationDto>? auth = await CheckManager<CompensationRecommendationDto>(actorId, employeeId, cycleId, permissions, "compensation.read", ct);
             if (auth is not null)
             {
                 return auth;
@@ -445,16 +450,16 @@ public sealed class Phase3Service(
     private async Task<bool> ValidCycleAndEmployee(Guid cycleId, Guid employeeId, CancellationToken ct) =>
         await ValidCycle(cycleId, ct) && await org.GetUserAsync(employeeId, ct) is not null;
     private async Task<ServiceResult<T>?> CheckManager<T>(Guid actorId, Guid employeeId, Guid cycleId,
-        IReadOnlyCollection<string> roles, CancellationToken ct)
+        IReadOnlyCollection<string> permissions, string key, CancellationToken ct)
     {
-        if (HasRole(roles, AppRoles.Admin))
+        if (Perm.Has(permissions, "people.read.all"))
         {
             return actorId == employeeId ? Forbidden<T>("Self-approval is not permitted.") : null;
         }
 
-        if (!HasRole(roles, AppRoles.Manager))
+        if (!Perm.Has(permissions, key))
         {
-            return Forbidden<T>("Manager role required.");
+            return Forbidden<T>("You do not have permission for this action.");
         }
 
         if (actorId == employeeId)
@@ -465,15 +470,13 @@ public sealed class Phase3Service(
         CanManageDto relation = await org.CanManageAsync(actorId, employeeId, cycleId, ct);
         return relation.CanManage ? null : Forbidden<T>("Employee is outside your reporting hierarchy.");
     }
-    private static bool HasRole(IReadOnlyCollection<string> roles, string role) =>
-        roles.Contains(role, StringComparer.OrdinalIgnoreCase);
-    private void AddAudit(Guid actorId, IReadOnlyCollection<string> roles, string action, string entityType,
+    private void AddAudit(Guid actorId, IReadOnlyCollection<string> permissions, string action, string entityType,
         Guid entityId, Guid cycleId, Guid employeeId, string? beforeJson, string? afterJson, string? reason) =>
         db.AuditLogs.Add(new AuditLog
         {
             Id = Guid.NewGuid(),
             ActorId = actorId,
-            ActorRole = HasRole(roles, AppRoles.Admin) ? AppRoles.Admin : roles.FirstOrDefault() ?? string.Empty,
+            ActorRole = Perm.Label(permissions),
             Action = action,
             EntityType = entityType,
             EntityId = entityId,

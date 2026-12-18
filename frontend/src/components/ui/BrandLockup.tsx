@@ -18,6 +18,15 @@ export function AndorTechLogo({ className = 'pp-brand-mark' }: { className?: str
   return <img src="/andortech-logo.png" alt="AndorTech" className={className} draggable={false} />;
 }
 
+/** Only the triangle of the wordmark, for the collapsed sidebar: the image is cropped to its left edge. */
+export function BrandMarkTile() {
+  return (
+    <Flex className="pp-brand-tile">
+      <AndorTechLogo className="pp-brand-mark-only" />
+    </Flex>
+  );
+}
+
 export function DesktopBrandPill() {
   return (
     <Flex direction="col" className="pp-brand-card">

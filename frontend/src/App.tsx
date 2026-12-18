@@ -1,11 +1,13 @@
 import { Flex } from '@/components/ui/Layout';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { AuthProvider } from '@/context/AuthContext';
 import { PasswordLoginGate } from '@/components/auth/PasswordLoginGate';
 import { resolveIdentityMode } from '@/lib/identityMode';
 import { AppShell } from '@/components/layout/AppShell';
-import { resolveTabForRole } from '@/lib/appraisalUtils';
+import { permittedTabs, resolveTab } from '@/lib/permissions';
+import { useFeatureStatus, usePermissions } from '@/context/usePermissions';
+import { FeatureNotice } from '@/components/layout/FeatureNotice';
 import { NavTab } from '@/types/enums';
 import { hasUnsaved, setUnsaved } from '@/lib/unsaved';
 import { Modal } from '@/components/ui/Modal';
@@ -19,6 +21,13 @@ const TeamGoalsPage = lazy(() =>
 );
 const AdminPortalPage = lazy(() =>
   import('@/pages/AdminPortalPage').then((module) => ({ default: module.AdminPortalPage })),
+);
+const SkillsPage = lazy(() =>
+  import('@/pages/SkillsPage').then((module) => ({ default: module.SkillsPage })),
+);
+const IdpPage = lazy(() => import('@/pages/IdpPage').then((module) => ({ default: module.IdpPage })));
+const ReviewFormPage = lazy(() =>
+  import('@/pages/ReviewFormPage').then((module) => ({ default: module.ReviewFormPage })),
 );
 const SelfReviewPage = lazy(() =>
   import('@/pages/SelfReviewPage').then((module) => ({ default: module.SelfReviewPage })),
@@ -42,6 +51,22 @@ const AnalyticsPage = lazy(() =>
   import('@/pages/AnalyticsPage').then((module) => ({ default: module.AnalyticsPage })),
 );
 
+const PAGES: Record<NavTab, React.LazyExoticComponent<() => React.JSX.Element | null>> = {
+  [NavTab.OkrsGoals]: MyGoalsPage,
+  [NavTab.MySkills]: SkillsPage,
+  [NavTab.TeamAlignment]: TeamGoalsPage,
+  [NavTab.PeopleCycles]: AdminPortalPage,
+  [NavTab.SelfReview]: SelfReviewPage,
+  [NavTab.ReviewForm]: ReviewFormPage,
+  [NavTab.Idp]: IdpPage,
+  [NavTab.ManagerReviews]: ManagerReviewsPage,
+  [NavTab.Feedback360]: Feedback360Page,
+  [NavTab.Calibration]: CalibrationPage,
+  [NavTab.Compensation]: CompensationPage,
+  [NavTab.GrowthPip]: GrowthPipPage,
+  [NavTab.PeopleAnalytics]: AnalyticsPage,
+};
+
 function PageLoadingFallback() {
   return <Flex className="animate-pulse pp-loading-block" aria-label="Loading page" />;
 }
@@ -62,7 +87,6 @@ function readTabFromHash(): NavTab {
 }
 
 function MainRouter() {
-  const { currentUser } = useAuth();
   // The tab lives in the URL hash so refresh, back/forward and shared links keep the same screen.
   const [activeTab, setActiveTab] = useState<NavTab>(readTabFromHash);
 
@@ -87,7 +111,19 @@ function MainRouter() {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  const resolvedTab = resolveTabForRole(activeTab, currentUser?.role);
+  const { can, isLoading: permissionsLoading } = usePermissions();
+  const featureStatus = useFeatureStatus();
+  // Routes exist only for pages the user may open; anything else in the URL falls back to the first one.
+  const routes = permissionsLoading ? [] : permittedTabs(can);
+  const resolvedTab = permissionsLoading ? activeTab : resolveTab(activeTab, can);
+  const status = resolvedTab ? featureStatus(resolvedTab) : 'Working';
+  const Page =
+    resolvedTab && routes.includes(resolvedTab) && status === 'Working' ? PAGES[resolvedTab] : null;
+
+  useEffect(() => {
+    if (permissionsLoading || !resolvedTab || resolvedTab === activeTab) return;
+    window.history.replaceState(null, '', `#${resolvedTab}`);
+  }, [permissionsLoading, resolvedTab, activeTab]);
 
   const goToTab = (tab: NavTab) => {
     setActiveTab(tab);
@@ -105,18 +141,12 @@ function MainRouter() {
   };
 
   return (
-    <AppShell activeTab={resolvedTab} onSelectTab={handleSelectNavigationTab}>
+    <AppShell activeTab={resolvedTab ?? activeTab} onSelectTab={handleSelectNavigationTab}>
       <Suspense fallback={<PageLoadingFallback />}>
-        {resolvedTab === NavTab.OkrsGoals && <MyGoalsPage />}
-        {resolvedTab === NavTab.TeamAlignment && <TeamGoalsPage />}
-        {resolvedTab === NavTab.PeopleCycles && <AdminPortalPage />}
-        {resolvedTab === NavTab.SelfReview && <SelfReviewPage />}
-        {resolvedTab === NavTab.ManagerReviews && <ManagerReviewsPage />}
-        {resolvedTab === NavTab.Feedback360 && <Feedback360Page />}
-        {resolvedTab === NavTab.Calibration && <CalibrationPage />}
-        {resolvedTab === NavTab.Compensation && <CompensationPage />}
-        {resolvedTab === NavTab.GrowthPip && <GrowthPipPage />}
-        {resolvedTab === NavTab.PeopleAnalytics && <AnalyticsPage />}
+        {permissionsLoading && <PageLoadingFallback />}
+        {status !== 'Working' && <FeatureNotice status={status} />}
+        {!permissionsLoading && routes.length === 0 && <FeatureNotice status="NoAccess" />}
+        {Page && <Page />}
       </Suspense>
       <Modal
         open={Boolean(leavingTo)}

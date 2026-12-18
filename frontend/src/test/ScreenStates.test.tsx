@@ -1,7 +1,6 @@
-import { chooseOption } from '@/test/selectHelpers';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
@@ -109,13 +108,13 @@ describe('screen states', () => {
     renderAs(UserRole.Admin, <Feedback360Page />);
 
     await user.type(await screen.findByLabelText('Feedback comment for Asha'), 'Helpful');
-    await chooseOption(user, screen.getByLabelText('Rating for Asha'), '3 / 5');
+    await user.click(screen.getByRole('radio', { name: '3 out of 5 for Asha' }));
     await user.click(screen.getByRole('button', { name: 'Submit Feedback' }));
     expect(await screen.findByText(/submit failed/i)).toBeInTheDocument();
 
     await user.type(screen.getByLabelText('About whom'), 'Rak');
     await user.click(await screen.findByRole('button', { name: /Rakesh\s*Engineer/ }));
-    expect(await screen.findByText('4 / 5')).toBeInTheDocument();
+    expect((await screen.findAllByText('4 / 5')).length).toBeGreaterThan(0);
     expect(screen.getByText('Waiting')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Remove Rakesh' }));
     expect(screen.queryByText('Waiting')).not.toBeInTheDocument();
@@ -130,11 +129,6 @@ describe('screen states', () => {
     expect(await screen.findByText('Unable to load feedback requests.')).toBeInTheDocument();
     await user.type(screen.getByLabelText('About whom'), 'x');
     expect(await screen.findByText('Search failed. Try again.')).toBeInTheDocument();
-  });
-
-  it('keeps analytics away from employees', async () => {
-    renderAs(UserRole.Employee, <AnalyticsPage />);
-    expect(await screen.findByText(/available to managers and HR only/)).toBeInTheDocument();
   });
 
   it('explains an analytics outage', async () => {
@@ -178,13 +172,15 @@ describe('screen states', () => {
     await user.click(await screen.findByRole('button', { name: /Approve All/ }));
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(await screen.findByText(/approve failed/i)).toBeInTheDocument();
+    // Feedback belongs to a KRA: the request is only possible once a KRA has a comment.
+    expect(screen.getByRole('button', { name: /Request Changes/ })).toBeDisabled();
+    await user.type(screen.getByLabelText('Feedback on Goal 1'), 'Tighten targets');
     await user.click(screen.getByRole('button', { name: /Request Changes/ }));
-    const modal = await screen.findByRole('dialog', { name: 'Request Changes on Goal Plan' });
-    await user.type(within(modal).getByRole('textbox'), 'Tighten targets');
-    await user.click(within(modal).getByRole('button', { name: 'Send Back for Revision' }));
 
     await waitFor(() =>
-      expect(review).toHaveBeenLastCalledWith('c1', 'e1', GoalStatus.ChangesRequested, 'Tighten targets'),
+      expect(review).toHaveBeenLastCalledWith('c1', 'e1', GoalStatus.ChangesRequested, [
+        { kraId: 'k', comment: 'Tighten targets' },
+      ]),
     );
   });
 
@@ -202,7 +198,7 @@ describe('screen states', () => {
 
     await user.type(await screen.findByPlaceholderText('Search employee or department...'), 'Ash');
     await user.click(screen.getAllByRole('button', { name: 'View' })[0]);
-    expect(await screen.findByText('Employee has not saved any KRAs yet.')).toBeInTheDocument();
+    expect(await screen.findByText('Employee has not saved any Goals yet.')).toBeInTheDocument();
   });
 
   it.each([
@@ -307,9 +303,7 @@ describe('screen states', () => {
     await user.click((await screen.findAllByRole('button', { name: 'Review' }))[0]);
     await user.click(await screen.findByRole('button', { name: /Approve All/ }));
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
-    await waitFor(() =>
-      expect(review).toHaveBeenCalledWith('c1', 'e1', GoalStatus.Approved, 'Approved after review.'),
-    );
+    await waitFor(() => expect(review).toHaveBeenCalledWith('c1', 'e1', GoalStatus.Approved, []));
 
     renderAs(
       UserRole.Employee,

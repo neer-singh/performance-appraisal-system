@@ -1,4 +1,3 @@
-import { chooseOption } from '@/test/selectHelpers';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -44,7 +43,7 @@ describe('360 feedback', () => {
     renderAs(UserRole.Employee);
 
     await user.type(await screen.findByLabelText('Feedback comment for Asha'), 'Helpful');
-    await chooseOption(user, screen.getByLabelText('Rating for Asha'), '3 / 5');
+    await user.click(screen.getByRole('radio', { name: '3 out of 5 for Asha' }));
     await user.click(screen.getByRole('button', { name: 'Submit Feedback' }));
 
     await waitFor(() => expect(submit).toHaveBeenCalledWith('c1', 'r1', { score: 3, comment: 'Helpful' }));

@@ -6,6 +6,7 @@ using FluentValidation.Results;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Primitives;
 
+using OrgService;
 using OrgService.Contracts;
 using OrgService.Data;
 using OrgService.Directory;
@@ -93,6 +94,11 @@ using (IServiceScope scope = app.Services.CreateScope())
                 ALTER TABLE appraisal_cycles ADD COLUMN IF NOT EXISTS "DeletedAtUtc" timestamp with time zone NULL;
                 ALTER TABLE appraisal_cycles ADD COLUMN IF NOT EXISTS "DeletedBy" uuid NULL;
                 ALTER TABLE appraisal_cycles ADD COLUMN IF NOT EXISTS "DeleteReason" character varying(500) NULL;
+                CREATE TABLE IF NOT EXISTS user_permissions (
+                    "EmployeeId" uuid NOT NULL,
+                    "Key" character varying(64) NOT NULL,
+                    PRIMARY KEY ("EmployeeId", "Key")
+                );
                 CREATE TABLE IF NOT EXISTS cycle_events (
                     "Id" uuid NOT NULL PRIMARY KEY,
                     "CycleId" uuid NOT NULL,
@@ -139,9 +145,37 @@ using (IServiceScope scope = app.Services.CreateScope())
                     "Error" character varying(1000) NULL
                 );
                 CREATE INDEX IF NOT EXISTS "IX_directory_sync_runs_StartedAtUtc" ON directory_sync_runs ("StartedAtUtc");
+                ALTER TABLE employees ADD COLUMN IF NOT EXISTS "Responsibility" character varying(80) NOT NULL DEFAULT '';
+                ALTER TABLE employees ADD COLUMN IF NOT EXISTS "KeyResponsibilities" character varying(2000) NOT NULL DEFAULT '';
+                ALTER TABLE appraisal_cycles ADD COLUMN IF NOT EXISTS "CycleType" character varying(16) NOT NULL DEFAULT 'FinalYear';
+                ALTER TABLE appraisal_cycles ADD COLUMN IF NOT EXISTS "ReviewPeriodStart" date NULL;
+                ALTER TABLE appraisal_cycles ADD COLUMN IF NOT EXISTS "ReviewPeriodEnd" date NULL;
+                CREATE TABLE IF NOT EXISTS lookup_options (
+                    "Id" uuid NOT NULL PRIMARY KEY,
+                    "Kind" character varying(20) NOT NULL,
+                    "Name" character varying(80) NOT NULL
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS "IX_lookup_options_Kind_Name" ON lookup_options ("Kind", "Name");
+                CREATE TABLE IF NOT EXISTS employee_skills (
+                    "Id" uuid NOT NULL PRIMARY KEY,
+                    "EmployeeId" uuid NOT NULL,
+                    "SkillName" character varying(60) NOT NULL,
+                    "Years" numeric(4,1) NOT NULL,
+                    "Rating" integer NOT NULL
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS "IX_employee_skills_EmployeeId_SkillName" ON employee_skills ("EmployeeId", "SkillName");
                 """);
         }
     }
+    foreach ((string kind, string[] names) in LookupDefaults.All)
+    {
+        if (!await db.LookupOptions.AnyAsync(o => o.Kind == kind))
+        {
+            db.LookupOptions.AddRange(names.Select(n => new LookupOption { Id = Guid.NewGuid(), Kind = kind, Name = n }));
+            await db.SaveChangesAsync();
+        }
+    }
+
     if (demoSeedEnabled)
     {
         await OrgSeedData.SeedAsync(db, adminEmail: demoAdminEmail, adminName: demoAdminName);
@@ -172,6 +206,29 @@ static bool HasRole(HttpContext ctx, string role)
 
     return val.ToString().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
         .Any(r => string.Equals(r, role, StringComparison.OrdinalIgnoreCase));
+}
+
+// A pending user has no employee record yet, so identity state rather than a permission decides this.
+static bool HasRoleHeader(HttpContext ctx, string role)
+{
+    if (!ctx.Request.Headers.TryGetValue(InternalHeaders.UserRoles, out StringValues val))
+    {
+        return false;
+    }
+
+    return val.ToString().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Any(r => string.Equals(r, role, StringComparison.OrdinalIgnoreCase));
+}
+
+static bool HasPermission(HttpContext ctx, string key)
+{
+    if (!ctx.Request.Headers.TryGetValue(InternalHeaders.UserPermissions, out StringValues val))
+    {
+        return false;
+    }
+
+    return val.ToString().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Contains(key, StringComparer.OrdinalIgnoreCase);
 }
 
 static (bool canManage, string relationship) CheckHierarchy(
@@ -225,8 +282,172 @@ static EmployeeSummaryDto ToDto(Employee e, IReadOnlyDictionary<Guid, Employee> 
         e.DepartmentId, e.Department?.Name ?? "",
         e.L1ManagerId, l1?.FullName, l1?.Email,
         e.L2ManagerId, l2?.FullName,
-        e.Role, e.IsActive);
+        e.Role, e.IsActive, e.Responsibility, e.JoinedAtUtc, e.KeyResponsibilities);
 }
+
+app.MapPermissionEndpoints();
+
+// ======================== PICK-LISTS AND SKILLS ========================
+
+static string? LookupKind(string kind) => kind.ToLowerInvariant() switch
+{
+    "designations" => "Designation",
+    "responsibilities" => "Responsibility",
+    _ => null
+};
+
+static async Task<List<string>> LookupNamesAsync(OrgDbContext db, string kind, CancellationToken ct)
+{
+    List<string> names = await db.LookupOptions.Where(o => o.Kind == kind).Select(o => o.Name).ToListAsync(ct);
+    if (kind == "Designation")
+    {
+        // People brought in by the directory sync may hold a designation that is not on the list yet.
+        names.AddRange(await db.Employees.Select(e => e.Designation).Distinct().ToListAsync(ct));
+    }
+    else
+    {
+        names.AddRange(await db.Employees.Where(e => e.Responsibility != "").Select(e => e.Responsibility).Distinct().ToListAsync(ct));
+    }
+
+    return [.. names.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
+}
+
+app.MapGet("/api/org/lookups/{kind}", async (string kind, OrgDbContext db, CancellationToken ct) =>
+{
+    string? key = LookupKind(kind);
+    return key is null ? Results.NotFound() : Results.Ok(await LookupNamesAsync(db, key, ct));
+});
+
+app.MapPost("/api/org/lookups/{kind}", async (string kind, LookupNameRequest request, HttpContext ctx, OrgDbContext db, CancellationToken ct) =>
+{
+    string? key = LookupKind(kind);
+    if (key is null)
+    {
+        return Results.NotFound();
+    }
+
+    if (!HasPermission(ctx, "users.manage") && !HasPermission(ctx, "goals.review"))
+    {
+        return Results.Json(new { error = "Only Admins and managers can add to this list." }, statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    string name = request.Name?.Trim() ?? string.Empty;
+    if (name.Length is 0 or > 80)
+    {
+        return Results.BadRequest(new { error = "Enter a name of up to 80 characters." });
+    }
+
+    if ((await LookupNamesAsync(db, key, ct)).Contains(name, StringComparer.OrdinalIgnoreCase))
+    {
+        return Results.Conflict(new { error = $"'{name}' is already on the list." });
+    }
+
+    db.LookupOptions.Add(new LookupOption { Id = Guid.NewGuid(), Kind = key, Name = name });
+    await db.SaveChangesAsync(ct);
+    return Results.Ok(await LookupNamesAsync(db, key, ct));
+});
+
+static SkillDto ToSkillDto(EmployeeSkill s) => new(s.Id, s.SkillName, s.Years, s.Rating);
+
+app.MapGet("/api/org/me/skills", async (HttpContext ctx, OrgDbContext db, CancellationToken ct) =>
+{
+    Guid? actorId = GetActorId(ctx);
+    if (actorId is null)
+    {
+        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    List<EmployeeSkill> skills = await db.EmployeeSkills.Where(s => s.EmployeeId == actorId.Value).OrderBy(s => s.SkillName).ToListAsync(ct);
+    return Results.Ok(skills.Select(ToSkillDto));
+});
+
+app.MapPut("/api/org/me/skills", async (
+    SaveSkillsRequest request,
+    IValidator<SaveSkillsRequest> validator,
+    HttpContext ctx,
+    OrgDbContext db,
+    CancellationToken ct) =>
+{
+    Guid? actorId = GetActorId(ctx);
+    if (actorId is null)
+    {
+        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    ValidationResult validation = await validator.ValidateAsync(request, ct);
+    if (!validation.IsValid)
+    {
+        return Results.ValidationProblem(validation.ToDictionary());
+    }
+
+    db.EmployeeSkills.RemoveRange(await db.EmployeeSkills.Where(s => s.EmployeeId == actorId.Value).ToListAsync(ct));
+    // Saved in two steps so the unique index never sees an old and a new row with the same name.
+    await db.SaveChangesAsync(ct);
+    db.EmployeeSkills.AddRange(request.Skills.Select(s => new EmployeeSkill
+    {
+        Id = Guid.NewGuid(),
+        EmployeeId = actorId.Value,
+        SkillName = s.SkillName.Trim(),
+        Years = Math.Round(s.Years, 1),
+        Rating = s.Rating
+    }));
+    await db.SaveChangesAsync(ct);
+
+    List<EmployeeSkill> saved = await db.EmployeeSkills.Where(s => s.EmployeeId == actorId.Value).OrderBy(s => s.SkillName).ToListAsync(ct);
+    return Results.Ok(saved.Select(ToSkillDto));
+});
+
+app.MapGet("/api/org/skills/{employeeId:guid}", async (Guid employeeId, HttpContext ctx, OrgDbContext db, CancellationToken ct) =>
+{
+    Guid? actorId = GetActorId(ctx);
+    if (actorId is null)
+    {
+        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    Employee? target = await db.Employees.FirstOrDefaultAsync(e => e.Id == employeeId, ct);
+    if (target is null)
+    {
+        return Results.NotFound();
+    }
+
+    bool allowed = employeeId == actorId.Value
+        || HasPermission(ctx, "people.read.all")
+        || (HasPermission(ctx, "goals.review") && (target.L1ManagerId == actorId.Value || target.L2ManagerId == actorId.Value));
+    if (!allowed)
+    {
+        return Results.Json(new { error = "You can only view skills of people who report to you." }, statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    List<EmployeeSkill> skills = await db.EmployeeSkills.Where(s => s.EmployeeId == employeeId).OrderBy(s => s.SkillName).ToListAsync(ct);
+    return Results.Ok(skills.Select(ToSkillDto));
+});
+
+app.MapGet("/api/org/people/{employeeId:guid}", async (Guid employeeId, HttpContext ctx, OrgDbContext db, CancellationToken ct) =>
+{
+    Guid? actorId = GetActorId(ctx);
+    if (actorId is null)
+    {
+        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    Employee? target = await db.Employees.FirstOrDefaultAsync(e => e.Id == employeeId, ct);
+    if (target is null)
+    {
+        return Results.NotFound();
+    }
+
+    bool allowed = employeeId == actorId.Value
+        || HasPermission(ctx, "people.read.all")
+        || (HasPermission(ctx, "goals.review") && (target.L1ManagerId == actorId.Value || target.L2ManagerId == actorId.Value));
+    if (!allowed)
+    {
+        return Results.Json(new { error = "You can only view people who report to you." }, statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    Dictionary<Guid, Employee> all = await db.Employees.Include(e => e.Department).ToDictionaryAsync(e => e.Id, ct);
+    return Results.Ok(ToDto(all[employeeId], all));
+});
 
 app.MapGet("/api/org/users-switcher", async (OrgDbContext db, CancellationToken ct) =>
 {
@@ -277,7 +498,7 @@ app.MapGet("/api/org/directory", async (string? q, bool? reportsOnly, bool? mana
     if (reportsOnly == true)
     {
         query = query.Where(e => e.Id != actorId);
-        bool isAdmin = await db.Employees.AnyAsync(e => e.Id == actorId && e.Role == AppRoles.Admin, ct);
+        bool isAdmin = HasPermission(ctx, "people.read.all");
         if (!isAdmin)
         {
             query = query.Where(e => e.L1ManagerId == actorId || e.L2ManagerId == actorId);
@@ -319,7 +540,7 @@ app.MapGet("/api/org/cycles", async (OrgDbContext db, CancellationToken ct) =>
         .Select(c => new CycleDto(
             c.Id, c.Name, c.FiscalYear, c.Status.ToString(),
             c.GoalSettingStart, c.GoalSettingEnd, c.MinKras, c.MaxKras,
-            c.Snapshots.Count, c.CreatedAtUtc, c.ActivatedAtUtc))
+            c.Snapshots.Count, c.CreatedAtUtc, c.ActivatedAtUtc, c.CycleType, c.ReviewPeriodStart, c.ReviewPeriodEnd))
         .ToListAsync(ct);
     return Results.Ok(cycles);
 });
@@ -331,9 +552,9 @@ app.MapPost("/api/org/cycles", async (
     OrgDbContext db,
     CancellationToken ct) =>
 {
-    if (!HasRole(ctx, AppRoles.Admin))
+    if (!HasPermission(ctx, "cycles.manage"))
     {
-        return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+        return Results.Json(new { error = "You do not have permission to do this." }, statusCode: StatusCodes.Status403Forbidden);
     }
 
     Guid? actorId = GetActorId(ctx);
@@ -360,6 +581,9 @@ app.MapPost("/api/org/cycles", async (
         Name = request.Name.Trim(),
         FiscalYear = request.FiscalYear.Trim(),
         Status = CycleStatus.Draft,
+        CycleType = request.CycleType,
+        ReviewPeriodStart = request.ReviewPeriodStart,
+        ReviewPeriodEnd = request.ReviewPeriodEnd,
         GoalSettingStart = request.GoalSettingStart,
         GoalSettingEnd = request.GoalSettingEnd,
         MinKras = request.MinKras,
@@ -373,7 +597,7 @@ app.MapPost("/api/org/cycles", async (
     return Results.Created($"/api/org/cycles/{cycle.Id}", new CycleDto(
         cycle.Id, cycle.Name, cycle.FiscalYear, cycle.Status.ToString(),
         cycle.GoalSettingStart, cycle.GoalSettingEnd, cycle.MinKras, cycle.MaxKras,
-        0, cycle.CreatedAtUtc, cycle.ActivatedAtUtc));
+        0, cycle.CreatedAtUtc, cycle.ActivatedAtUtc, cycle.CycleType, cycle.ReviewPeriodStart, cycle.ReviewPeriodEnd));
 });
 
 app.MapPut("/api/org/cycles/{id:guid}", async (
@@ -384,9 +608,9 @@ app.MapPut("/api/org/cycles/{id:guid}", async (
     OrgDbContext db,
     CancellationToken ct) =>
 {
-    if (!HasRole(ctx, AppRoles.Admin))
+    if (!HasPermission(ctx, "cycles.manage"))
     {
-        return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+        return Results.Json(new { error = "You do not have permission to do this." }, statusCode: StatusCodes.Status403Forbidden);
     }
 
     ValidationResult validation = await validator.ValidateAsync(request, ct);
@@ -414,6 +638,9 @@ app.MapPut("/api/org/cycles/{id:guid}", async (
 
     cycle.Name = request.Name.Trim();
     cycle.FiscalYear = request.FiscalYear.Trim();
+    cycle.CycleType = request.CycleType;
+    cycle.ReviewPeriodStart = request.ReviewPeriodStart;
+    cycle.ReviewPeriodEnd = request.ReviewPeriodEnd;
     cycle.GoalSettingStart = request.GoalSettingStart;
     cycle.GoalSettingEnd = request.GoalSettingEnd;
     await db.SaveChangesAsync(ct);
@@ -428,9 +655,9 @@ app.MapDelete("/api/org/cycles/{id:guid}", async (
     OrgDbContext db,
     CancellationToken ct) =>
 {
-    if (!HasRole(ctx, AppRoles.Admin))
+    if (!HasPermission(ctx, "cycles.manage"))
     {
-        return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+        return Results.Json(new { error = "You do not have permission to do this." }, statusCode: StatusCodes.Status403Forbidden);
     }
 
     string why = reason?.Trim() ?? string.Empty;
@@ -460,9 +687,9 @@ app.MapDelete("/api/org/cycles/{id:guid}", async (
 app.MapPost("/api/org/cycles/{id:guid}/close", async (
     Guid id, HttpContext ctx, OrgDbContext db, CancellationToken ct) =>
 {
-    if (!HasRole(ctx, AppRoles.Admin))
+    if (!HasPermission(ctx, "cycles.manage"))
     {
-        return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+        return Results.Json(new { error = "You do not have permission to do this." }, statusCode: StatusCodes.Status403Forbidden);
     }
 
     AppraisalCycle? cycle = await db.AppraisalCycles.FirstOrDefaultAsync(c => c.Id == id, ct);
@@ -485,9 +712,9 @@ app.MapPost("/api/org/cycles/{id:guid}/close", async (
 app.MapPost("/api/org/cycles/{id:guid}/reopen", async (
     Guid id, string? reason, HttpContext ctx, OrgDbContext db, CancellationToken ct) =>
 {
-    if (!HasRole(ctx, AppRoles.Admin))
+    if (!HasPermission(ctx, "cycles.manage"))
     {
-        return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+        return Results.Json(new { error = "You do not have permission to do this." }, statusCode: StatusCodes.Status403Forbidden);
     }
 
     string why = reason?.Trim() ?? string.Empty;
@@ -524,9 +751,9 @@ app.MapPost("/api/org/cycles/{id:guid}/activate", async (
     OrgDbContext db,
     CancellationToken ct) =>
 {
-    if (!HasRole(ctx, AppRoles.Admin))
+    if (!HasPermission(ctx, "cycles.manage"))
     {
-        return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+        return Results.Json(new { error = "You do not have permission to do this." }, statusCode: StatusCodes.Status403Forbidden);
     }
 
     AppraisalCycle? cycle = await db.AppraisalCycles.Include(c => c.Snapshots).FirstOrDefaultAsync(c => c.Id == id, ct);
@@ -573,16 +800,16 @@ app.MapPost("/api/org/cycles/{id:guid}/activate", async (
     return Results.Ok(new CycleDto(
         cycle.Id, cycle.Name, cycle.FiscalYear, cycle.Status.ToString(),
         cycle.GoalSettingStart, cycle.GoalSettingEnd, cycle.MinKras, cycle.MaxKras,
-        snapshotCount, cycle.CreatedAtUtc, cycle.ActivatedAtUtc));
+        snapshotCount, cycle.CreatedAtUtc, cycle.ActivatedAtUtc, cycle.CycleType, cycle.ReviewPeriodStart, cycle.ReviewPeriodEnd));
 });
 
 // ======================== ADMIN PORTAL USER & HIERARCHY ENDPOINTS ========================
 
 app.MapGet("/api/org/admin/users", async (HttpContext ctx, OrgDbContext db, CancellationToken ct) =>
 {
-    if (!HasRole(ctx, AppRoles.Admin))
+    if (!HasPermission(ctx, "users.manage"))
     {
-        return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+        return Results.Json(new { error = "You do not have permission to do this." }, statusCode: StatusCodes.Status403Forbidden);
     }
 
     List<Employee> users = await db.Employees.Include(e => e.Department).OrderBy(e => e.EmployeeCode).ToListAsync(ct);
@@ -597,9 +824,9 @@ app.MapPost("/api/org/admin/users", async (
     OrgDbContext db,
     CancellationToken ct) =>
 {
-    if (!HasRole(ctx, AppRoles.Admin))
+    if (!HasPermission(ctx, "users.manage"))
     {
-        return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+        return Results.Json(new { error = "You do not have permission to do this." }, statusCode: StatusCodes.Status403Forbidden);
     }
 
     ValidationResult validation = await validator.ValidateAsync(request, ct);
@@ -658,6 +885,9 @@ app.MapPost("/api/org/admin/users", async (
         L1ManagerId = request.L1ManagerId,
         L2ManagerId = l2ManagerId,
         Role = request.Role,
+        Responsibility = request.Responsibility?.Trim() ?? string.Empty,
+        KeyResponsibilities = request.KeyResponsibilities?.Trim() ?? string.Empty,
+        JoinedAtUtc = request.JoinedOn.HasValue ? request.JoinedOn.Value.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc) : DateTime.UtcNow,
         IsActive = true
     };
 
@@ -694,6 +924,163 @@ app.MapPost("/api/org/admin/users", async (
     return Results.Created($"/api/org/admin/users/{emp.Id}", ToDto(allUsers[emp.Id], allUsers));
 });
 
+app.MapPost("/api/org/departments", async (
+    HttpContext ctx, AddDepartmentRequest request, OrgDbContext db, CancellationToken ct) =>
+{
+    if (!HasPermission(ctx, "users.manage") && !HasPermission(ctx, "goals.review"))
+    {
+        return Results.Json(new { error = "You do not have permission to do this." }, statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    string name = request.Name?.Trim() ?? string.Empty;
+    if (name.Length is 0 or > 120)
+    {
+        return Results.BadRequest(new { error = "Enter a project or team name (up to 120 letters)." });
+    }
+
+    if (await db.Departments.AnyAsync(d => d.Name.ToLower() == name.ToLower(), ct))
+    {
+        return Results.Conflict(new { error = "This project or team already exists." });
+    }
+
+    var dept = new Department { Id = Guid.NewGuid(), Name = name, Code = await DepartmentCodes.NextAsync(db, name, ct) };
+    db.Departments.Add(dept);
+    await db.SaveChangesAsync(ct);
+    return Results.Created($"/api/org/departments/{dept.Id}", new DepartmentDto(dept.Id, dept.Name, dept.Code));
+});
+
+app.MapPost("/api/org/admin/users/import", async (
+    HttpContext ctx, ImportUsersRequest request, OrgDbContext db, CancellationToken ct) =>
+{
+    if (!HasPermission(ctx, "users.manage"))
+    {
+        return Results.Json(new { error = "You do not have permission to do this." }, statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    if (request.Rows is null || request.Rows.Count == 0 || request.Rows.Count > 500)
+    {
+        return Results.BadRequest(new { error = "Upload between 1 and 500 people at a time." });
+    }
+
+    var errors = new List<ImportRowError>();
+    Dictionary<string, Employee> byCode = await db.Employees.ToDictionaryAsync(e => e.EmployeeCode.ToUpper(), ct);
+    HashSet<string> emails = (await db.Employees.Select(e => e.Email.ToLower()).ToListAsync(ct)).ToHashSet();
+    Dictionary<string, Department> depts = await db.Departments.ToDictionaryAsync(d => d.Name.ToLower(), ct);
+    List<AppraisalCycle> activeCycles = await db.AppraisalCycles.Where(c => c.Status == CycleStatus.Active).ToListAsync(ct);
+    int created = 0;
+    int rowNo = 1;
+    foreach (ImportUserRow row in request.Rows)
+    {
+        rowNo++;
+        string code = row.EmployeeCode?.Trim().ToUpperInvariant() ?? string.Empty;
+        string email = row.Email?.Trim().ToLowerInvariant() ?? string.Empty;
+        string role = string.IsNullOrWhiteSpace(row.UserType) ? AppRoles.Employee : row.UserType.Trim();
+        role = new[] { AppRoles.Admin, AppRoles.Manager, AppRoles.Employee }
+            .FirstOrDefault(r => string.Equals(r, role, StringComparison.OrdinalIgnoreCase)) ?? string.Empty;
+        string? problem = null;
+        if (code.Length is 0 or > 32 || string.IsNullOrWhiteSpace(row.FullName) || row.FullName.Trim().Length > 150)
+        {
+            problem = "Employee ID and full name are required.";
+        }
+        else if (!email.Contains('@') || email.Length > 200)
+        {
+            problem = "Work email is not valid.";
+        }
+        else if (string.IsNullOrWhiteSpace(row.JobTitle) || row.JobTitle.Trim().Length > 120)
+        {
+            problem = "Job title is required.";
+        }
+        else if (string.IsNullOrWhiteSpace(row.Project) || row.Project.Trim().Length > 120)
+        {
+            problem = "Project or team is required.";
+        }
+        else if (role.Length == 0)
+        {
+            problem = "User type must be Admin, Manager or Employee.";
+        }
+        else if (byCode.ContainsKey(code))
+        {
+            problem = "This employee ID already exists.";
+        }
+        else if (emails.Contains(email))
+        {
+            problem = "This email already exists.";
+        }
+
+        Employee? manager = null;
+        if (problem is null && !string.IsNullOrWhiteSpace(row.ManagerCode))
+        {
+            if (!byCode.TryGetValue(row.ManagerCode.Trim().ToUpperInvariant(), out manager))
+            {
+                problem = $"Manager ID {row.ManagerCode.Trim()} was not found. List managers above their team.";
+            }
+            else if (string.Equals(manager.Role, AppRoles.Employee, StringComparison.OrdinalIgnoreCase))
+            {
+                problem = "An Employee cannot be a manager.";
+            }
+        }
+        else if (problem is null && role == AppRoles.Employee)
+        {
+            problem = "Every Employee needs a manager ID.";
+        }
+
+        if (problem is not null)
+        {
+            errors.Add(new ImportRowError(rowNo, problem));
+            continue;
+        }
+
+        string projectName = row.Project.Trim();
+        if (!depts.TryGetValue(projectName.ToLower(), out Department? dept))
+        {
+            dept = new Department { Id = Guid.NewGuid(), Name = projectName, Code = await DepartmentCodes.NextAsync(db, projectName, ct) };
+            db.Departments.Add(dept);
+            await db.SaveChangesAsync(ct);
+            depts[projectName.ToLower()] = dept;
+        }
+
+        var emp = new Employee
+        {
+            Id = Guid.NewGuid(),
+            EmployeeCode = code,
+            FullName = row.FullName.Trim(),
+            Email = email,
+            Designation = row.JobTitle.Trim(),
+            DepartmentId = dept.Id,
+            L1ManagerId = manager?.Id,
+            L2ManagerId = manager?.L1ManagerId,
+            Role = role,
+            Responsibility = (row.Responsibility?.Trim() ?? string.Empty) is { Length: <= 80 } r ? r : string.Empty,
+            KeyResponsibilities = (row.KeyResponsibilities?.Trim() ?? string.Empty) is { Length: <= 2000 } k ? k : string.Empty,
+            JoinedAtUtc = row.JoinedOn.HasValue ? row.JoinedOn.Value.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc) : DateTime.UtcNow,
+            IsActive = true
+        };
+        db.Employees.Add(emp);
+        byCode[code] = emp;
+        emails.Add(email);
+        foreach (AppraisalCycle cycle in activeCycles)
+        {
+            db.CycleEmployeeSnapshots.Add(new CycleEmployeeSnapshot
+            {
+                Id = Guid.NewGuid(),
+                CycleId = cycle.Id,
+                EmployeeId = emp.Id,
+                DepartmentId = dept.Id,
+                DepartmentName = dept.Name,
+                L1ManagerId = emp.L1ManagerId,
+                L2ManagerId = emp.L2ManagerId,
+                Designation = emp.Designation,
+                SnapshotAtUtc = DateTime.UtcNow
+            });
+        }
+
+        created++;
+    }
+
+    await db.SaveChangesAsync(ct);
+    return Results.Ok(new ImportUsersResult(created, errors));
+});
+
 app.MapPut("/api/org/admin/users/{id:guid}", async (
     Guid id,
     HttpContext ctx,
@@ -702,9 +1089,9 @@ app.MapPut("/api/org/admin/users/{id:guid}", async (
     OrgDbContext db,
     CancellationToken ct) =>
 {
-    if (!HasRole(ctx, AppRoles.Admin))
+    if (!HasPermission(ctx, "users.manage"))
     {
-        return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+        return Results.Json(new { error = "You do not have permission to do this." }, statusCode: StatusCodes.Status403Forbidden);
     }
 
     ValidationResult validation = await validator.ValidateAsync(request, ct);
@@ -790,6 +1177,13 @@ app.MapPut("/api/org/admin/users/{id:guid}", async (
         ? l1Mgr.L1ManagerId
         : null;
     emp.Role = request.Role;
+    emp.Responsibility = request.Responsibility?.Trim() ?? emp.Responsibility;
+    emp.KeyResponsibilities = request.KeyResponsibilities?.Trim() ?? emp.KeyResponsibilities;
+    if (request.JoinedOn.HasValue)
+    {
+        emp.JoinedAtUtc = request.JoinedOn.Value.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+    }
+
     emp.IsActive = request.IsActive;
 
     // Recompute L2ManagerId for direct reports of this user
@@ -837,11 +1231,11 @@ app.MapGet("/api/org/team", async (Guid? cycleId, HttpContext ctx, OrgDbContext 
         return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
     }
 
-    bool isAdmin = HasRole(ctx, AppRoles.Admin);
-    bool isManager = HasRole(ctx, AppRoles.Manager);
+    bool isAdmin = HasPermission(ctx, "people.read.all");
+    bool isManager = HasPermission(ctx, "goals.review");
     if (!isAdmin && !isManager)
     {
-        return Results.Json(new { error = "Manager or Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+        return Results.Json(new { error = "You do not have permission to view the team." }, statusCode: StatusCodes.Status403Forbidden);
     }
 
     Guid? targetCycleId = cycleId ?? await db.AppraisalCycles
@@ -881,7 +1275,7 @@ app.MapGet("/api/org/access-requests/me", async (
 {
     Guid? actorId = GetActorId(ctx);
     string? email = GetHeaderValue(ctx, InternalHeaders.UserEmail);
-    bool isPending = HasRole(ctx, AppRoles.Pending);
+    bool isPending = HasRoleHeader(ctx, AppRoles.Pending);
 
     if (actorId is null && !(isPending && AccessRequestService.IsValidEmail(AccessRequestService.NormalizeEmail(email))))
     {
@@ -902,7 +1296,7 @@ app.MapPost("/api/org/access-requests", async (
 {
     Guid? actorId = GetActorId(ctx);
     string? email = GetHeaderValue(ctx, InternalHeaders.UserEmail);
-    bool isPending = HasRole(ctx, AppRoles.Pending);
+    bool isPending = HasRoleHeader(ctx, AppRoles.Pending);
 
     if (actorId is null && !(isPending && AccessRequestService.IsValidEmail(AccessRequestService.NormalizeEmail(email))))
     {
@@ -925,9 +1319,9 @@ app.MapGet("/api/org/admin/access-requests", async (
     AccessRequestService accessRequestService,
     CancellationToken ct) =>
 {
-    if (!HasRole(ctx, AppRoles.Admin))
+    if (!HasPermission(ctx, "users.manage"))
     {
-        return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+        return Results.Json(new { error = "You do not have permission to do this." }, statusCode: StatusCodes.Status403Forbidden);
     }
 
     return Results.Ok(await accessRequestService.ListAllForAdminAsync(ct));
@@ -941,9 +1335,9 @@ app.MapPost("/api/org/admin/access-requests/{id:guid}/review", async (
     AccessRequestService accessRequestService,
     CancellationToken ct) =>
 {
-    if (!HasRole(ctx, AppRoles.Admin))
+    if (!HasPermission(ctx, "users.manage"))
     {
-        return Results.Json(new { error = "Admin role required." }, statusCode: StatusCodes.Status403Forbidden);
+        return Results.Json(new { error = "You do not have permission to do this." }, statusCode: StatusCodes.Status403Forbidden);
     }
 
     Guid? actorId = GetActorId(ctx);
@@ -982,9 +1376,9 @@ app.MapGet("/api/org/admin/directory-sync", async (
     Microsoft.Extensions.Options.IOptions<DirectorySyncOptions> syncOptions,
     CancellationToken ct) =>
 {
-    if (!HasRole(ctx, AppRoles.Admin))
+    if (!HasPermission(ctx, "users.manage"))
     {
-        return Results.Json(new { error = "Forbidden" }, statusCode: StatusCodes.Status403Forbidden);
+        return Results.Json(new { error = "You do not have permission to do this." }, statusCode: StatusCodes.Status403Forbidden);
     }
 
     DirectorySyncOptions settings = syncOptions.Value;
@@ -1011,9 +1405,9 @@ app.MapPost("/api/org/admin/directory-sync/runs", async (
     Microsoft.Extensions.Options.IOptions<DirectorySyncOptions> syncOptions,
     CancellationToken ct) =>
 {
-    if (!HasRole(ctx, AppRoles.Admin))
+    if (!HasPermission(ctx, "users.manage"))
     {
-        return Results.Json(new { error = "Forbidden" }, statusCode: StatusCodes.Status403Forbidden);
+        return Results.Json(new { error = "You do not have permission to do this." }, statusCode: StatusCodes.Status403Forbidden);
     }
 
     if (!string.Equals(request.Mode, DirectorySyncModes.DryRun, StringComparison.OrdinalIgnoreCase) &&
@@ -1115,7 +1509,7 @@ app.MapGet("/internal/cycles/{cycleId:guid}", async (Guid cycleId, OrgDbContext 
     return Results.Ok(new CycleDto(
         c.Id, c.Name, c.FiscalYear, c.Status.ToString(),
         c.GoalSettingStart, c.GoalSettingEnd, c.MinKras, c.MaxKras,
-        c.Snapshots.Count, c.CreatedAtUtc, c.ActivatedAtUtc));
+        c.Snapshots.Count, c.CreatedAtUtc, c.ActivatedAtUtc, c.CycleType, c.ReviewPeriodStart, c.ReviewPeriodEnd));
 });
 
 app.MapGet("/internal/reporting/can-manage/{managerId:guid}/{employeeId:guid}", async (
@@ -1253,3 +1647,37 @@ app.MapGet("/internal/auth/sessions/{id:guid}/status", async (
 app.Run();
 
 public partial class Program { }
+
+
+internal static class LookupDefaults
+{
+    public static readonly (string Kind, string[] Names)[] All =
+    [
+        ("Designation",
+        [
+            "Software Engineer", "Senior Software Engineer", "Lead Engineer", "Principal Engineer", "Engineering Manager",
+            "QA Engineer", "Senior QA Engineer", "Product Manager", "Business Analyst", "DevOps Engineer"
+        ]),
+        ("Responsibility",
+        [
+            "People Manager", "Scrum Master", "Developer", "Tester", "Product Owner", "Tech Lead", "Business Analyst", "Designer"
+        ])
+    ];
+}
+
+internal static class DepartmentCodes
+{
+    public static async Task<string> NextAsync(OrgDbContext db, string name, CancellationToken ct)
+    {
+        string letters = new(name.Where(char.IsLetterOrDigit).Take(4).ToArray());
+        string baseCode = (letters.Length == 0 ? "DEP" : letters).ToUpperInvariant();
+        string code = baseCode;
+        int n = 1;
+        while (await db.Departments.AnyAsync(d => d.Code == code, ct))
+        {
+            code = $"{baseCode}{++n}";
+        }
+
+        return code;
+    }
+}

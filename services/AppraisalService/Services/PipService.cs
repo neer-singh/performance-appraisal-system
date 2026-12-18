@@ -18,16 +18,19 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
     private static readonly int[] sourceArray = [30, 60, 90];
 
     public async Task<ServiceResult<List<PipPlanDto>>> GetEmployeePlansAsync(
-        Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> roles, CancellationToken ct)
+        Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> permissions, CancellationToken ct)
     {
-        ServiceResult<List<PipPlanDto>>? access = await CheckAccess<List<PipPlanDto>>(employeeId, actorId, cycleId, roles, ct);
+        ServiceResult<List<PipPlanDto>>? access = await CheckAccess<List<PipPlanDto>>(employeeId, actorId, cycleId, permissions, ct);
         if (access is not null)
         {
             return access;
         }
 
+        await AutoAcknowledgeOverdueAsync(cycleId, employeeId, ct);
+        bool viewerIsEmployee = actorId == employeeId && !Perm.Has(permissions, "people.read.all");
         List<PipPlan> plans = await db.PipPlans.Include(x => x.Milestones)
-            .Where(x => x.CycleId == cycleId && x.EmployeeId == employeeId)
+            .Where(x => x.CycleId == cycleId && x.EmployeeId == employeeId
+                        && (!viewerIsEmployee || x.CosignedAtUtc != null))
             .OrderByDescending(x => x.StartedAtUtc).ToListAsync(ct);
         var result = new List<PipPlanDto>(plans.Count);
         foreach (PipPlan? plan in plans)
@@ -39,10 +42,10 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
     }
 
     public async Task<ServiceResult<PipPlanDto>> CreateAsync(
-        Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> roles,
+        Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> permissions,
         CreatePipRequest request, CancellationToken ct)
     {
-        ServiceResult<PipPlanDto>? managerOrAdmin = await CheckManagerOrAdmin<PipPlanDto>(employeeId, actorId, cycleId, roles, ct);
+        ServiceResult<PipPlanDto>? managerOrAdmin = await CheckManagerOrAdmin<PipPlanDto>(employeeId, actorId, cycleId, permissions, ct);
         if (managerOrAdmin is not null)
         {
             return managerOrAdmin;
@@ -63,11 +66,11 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
         if (await db.PipPlans.AnyAsync(x => x.CycleId == cycleId && x.EmployeeId == employeeId &&
                                            (x.Status == PipStatus.PendingApprovals || x.Status == PipStatus.Active), ct))
         {
-            return Conflict<PipPlanDto>("An open PIP already exists for this employee and cycle.");
+            return Conflict<PipPlanDto>("An open improvement plan already exists for this employee and cycle.");
         }
 
         DateTime started = DateTime.UtcNow;
-        bool createdByAdmin = IsHrAdmin(roles);
+        bool createdByAdmin = Perm.Has(permissions, "pip.cosign");
         var plan = new PipPlan
         {
             Id = Guid.NewGuid(),
@@ -96,20 +99,15 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
         AddAudit(plan, actorId, "Created", null, new { plan.Status, plan.Goal, Milestones = new[] { 30, 60, 90 } });
         if (createdByAdmin)
         {
-            AddAudit(plan, actorId, "HrCosigned", null, new { plan.CosignedById, plan.CosignedAtUtc, plan.Status });
+            AddAudit(plan, actorId, "AdminApproved", null, new { plan.CosignedById, plan.CosignedAtUtc, plan.Status });
         }
         // Publish before saving: with the bus outbox the event commits atomically with this change.
         OrgUserDto? employee = await org.GetUserAsync(employeeId, ct);
-        await NotificationHelper.SendAsync(
-            publishEndpoint,
-            employee?.Email,
-            employee?.FullName,
-            "PipCreated",
-            "[Confidential] Action Required: Growth & Coaching Plan (PIP)",
-            "Confidential Growth Plan Created",
-            "A 30/60/90-day confidential Growth & Coaching Plan has been opened. Please review and acknowledge inside Growth Plans (PIP).",
-            Guid.NewGuid(),
-            ct);
+        if (createdByAdmin)
+        {
+            await SendPlanSharedAsync(employee, ct);
+        }
+
         if (!createdByAdmin)
         {
             await NotificationHelper.NotifyAdminsAsync(
@@ -118,21 +116,21 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
                 actorId,
                 cycleId,
                 "PipHrCosignRequired",
-                $"[Confidential] HR Co-Sign Required: PIP for {employee?.FullName}",
-                "Confidential PIP Pending HR Co-Sign",
-                $"Manager initiated a 30/60/90-day Growth Plan for {employee?.FullName}. Your HR/Admin co-sign is required before activation.",
+                $"[Confidential] Approval needed: improvement plan for {employee?.FullName}",
+                "Improvement plan waiting for your approval",
+                $"A manager created a 30/60/90-day improvement plan for {employee?.FullName}. The employee can see it only after you approve it.",
                 Guid.NewGuid(),
                 ct);
         }
 
         try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateException) { return Conflict<PipPlanDto>("An open PIP already exists or was concurrently created."); }
+        catch (DbUpdateException) { return Conflict<PipPlanDto>("An open improvement plan already exists or was concurrently created."); }
 
         return Ok(await ToDtoAsync(plan, ct));
     }
 
     public async Task<ServiceResult<PipPlanDto>> AcknowledgeAsync(
-        Guid cycleId, Guid planId, Guid actorId, IReadOnlyCollection<string> roles,
+        Guid cycleId, Guid planId, Guid actorId, IReadOnlyCollection<string> permissions,
         PipAcknowledgementRequest request, CancellationToken ct)
     {
         PipPlan? plan = await FindPlanAsync(cycleId, planId, ct);
@@ -141,14 +139,19 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
             return NotFound<PipPlanDto>("PIP not found.");
         }
 
-        if (actorId != plan.EmployeeId || !IsParticipant(roles))
+        if (actorId != plan.EmployeeId || !Perm.Has(permissions, "pip.read"))
         {
-            return Forbidden<PipPlanDto>("Only the target employee may digitally acknowledge this PIP.");
+            return Forbidden<PipPlanDto>("Only the target employee may digitally acknowledge this improvement plan.");
+        }
+
+        if (plan.CosignedAtUtc is null)
+        {
+            return Conflict<PipPlanDto>("This improvement plan is still waiting for admin approval.");
         }
 
         if (plan.Status != PipStatus.PendingApprovals || plan.EmployeeAcknowledgedAtUtc is not null)
         {
-            return Conflict<PipPlanDto>("This PIP cannot be acknowledged in its current state.");
+            return Conflict<PipPlanDto>("This improvement plan cannot be acknowledged in its current state.");
         }
 
         if (!ValidText(request.Acknowledgement, 2000))
@@ -167,7 +170,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
     }
 
     public async Task<ServiceResult<PipPlanDto>> CosignAsync(
-        Guid cycleId, Guid planId, Guid actorId, IReadOnlyCollection<string> roles, CancellationToken ct)
+        Guid cycleId, Guid planId, Guid actorId, IReadOnlyCollection<string> permissions, CancellationToken ct)
     {
         PipPlan? plan = await FindPlanAsync(cycleId, planId, ct);
         if (plan is null)
@@ -175,27 +178,29 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
             return NotFound<PipPlanDto>("PIP not found.");
         }
 
-        if (!IsHrAdmin(roles) || actorId == plan.EmployeeId || actorId == plan.CreatedById)
+        if (!Perm.Has(permissions, "pip.cosign") || actorId == plan.EmployeeId || actorId == plan.CreatedById)
         {
-            return Forbidden<PipPlanDto>("A separate HR/Admin user must co-sign the PIP.");
+            return Forbidden<PipPlanDto>("A separate Admin user must approve the improvement plan.");
         }
 
         if (plan.Status != PipStatus.PendingApprovals || plan.CosignedAtUtc is not null)
         {
-            return Conflict<PipPlanDto>("This PIP cannot be co-signed in its current state.");
+            return Conflict<PipPlanDto>("This improvement plan cannot be approved in its current state.");
         }
 
         var before = new { plan.CosignedAtUtc, plan.Status };
         plan.CosignedById = actorId;
         plan.CosignedAtUtc = DateTime.UtcNow;
         plan.Version++;
-        AddAudit(plan, actorId, "HrCosigned", before, new { plan.CosignedById, plan.CosignedAtUtc, plan.Status });
+        AddAudit(plan, actorId, "AdminApproved", before, new { plan.CosignedById, plan.CosignedAtUtc, plan.Status });
+        OrgUserDto? employee = await org.GetUserAsync(plan.EmployeeId, ct);
+        await SendPlanSharedAsync(employee, ct);
         ActivateIfReady(plan, actorId);
         return await SavePlanAsync(plan, ct);
     }
 
     public async Task<ServiceResult<PipMilestoneDto>> UpdateMilestoneAsync(
-        Guid cycleId, Guid planId, Guid milestoneId, Guid actorId, IReadOnlyCollection<string> roles,
+        Guid cycleId, Guid planId, Guid milestoneId, Guid actorId, IReadOnlyCollection<string> permissions,
         UpdatePipMilestoneRequest request, CancellationToken ct)
     {
         PipPlan? plan = await FindPlanAsync(cycleId, planId, ct);
@@ -204,10 +209,15 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
             return NotFound<PipMilestoneDto>("PIP not found.");
         }
 
-        ServiceResult<PipMilestoneDto>? access = await CheckAccess<PipMilestoneDto>(plan.EmployeeId, actorId, cycleId, roles, ct);
+        ServiceResult<PipMilestoneDto>? access = await CheckAccess<PipMilestoneDto>(plan.EmployeeId, actorId, cycleId, permissions, ct);
         if (access is not null)
         {
             return access;
+        }
+
+        if (actorId == plan.EmployeeId)
+        {
+            return Forbidden<PipMilestoneDto>("Your manager or Admin updates your milestones.");
         }
 
         PipMilestone? milestone = await db.PipMilestones.FirstOrDefaultAsync(
@@ -219,7 +229,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
 
         if (plan.Status != PipStatus.Active)
         {
-            return Conflict<PipMilestoneDto>("Milestones can be updated only while the PIP is active.");
+            return Conflict<PipMilestoneDto>("Milestones can be updated only while the improvement plan is active.");
         }
 
         if (!Enum.GetNames<PipMilestoneStatus>().Contains(request.Status, StringComparer.OrdinalIgnoreCase) ||
@@ -233,7 +243,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
             return Conflict<PipMilestoneDto>("A completed milestone cannot be reopened.");
         }
 
-        if (request.Objective is not null && (!HasManagerOrAdminRole(roles) || !ValidText(request.Objective, 1000)))
+        if (request.Objective is not null && (!Perm.Has(permissions, "pip.manage") || !ValidText(request.Objective, 1000)))
         {
             return Bad<PipMilestoneDto>("Only managers or Admin may revise a non-empty objective of at most 1000 characters.");
         }
@@ -260,7 +270,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
     }
 
     public async Task<ServiceResult<PipCheckInDto>> AddCheckInAsync(
-        Guid cycleId, Guid planId, Guid actorId, IReadOnlyCollection<string> roles,
+        Guid cycleId, Guid planId, Guid actorId, IReadOnlyCollection<string> permissions,
         CreatePipCheckInRequest request, CancellationToken ct)
     {
         PipPlan? plan = await FindPlanAsync(cycleId, planId, ct);
@@ -269,7 +279,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
             return NotFound<PipCheckInDto>("PIP not found.");
         }
 
-        ServiceResult<PipCheckInDto>? access = await CheckAccess<PipCheckInDto>(plan.EmployeeId, actorId, cycleId, roles, ct);
+        ServiceResult<PipCheckInDto>? access = await CheckAccess<PipCheckInDto>(plan.EmployeeId, actorId, cycleId, permissions, ct);
         if (access is not null)
         {
             return access;
@@ -277,7 +287,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
 
         if (plan.Status != PipStatus.Active)
         {
-            return Conflict<PipCheckInDto>("Check-ins can be added only while the PIP is active.");
+            return Conflict<PipCheckInDto>("Check-ins can be added only while the improvement plan is active.");
         }
 
         if (!ValidText(request.Note, 4000))
@@ -288,7 +298,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
         if (request.MilestoneId.HasValue && !await db.PipMilestones.AnyAsync(
                 x => x.Id == request.MilestoneId.Value && x.PipPlanId == planId, ct))
         {
-            return Bad<PipCheckInDto>("Milestone does not belong to this PIP.");
+            return Bad<PipCheckInDto>("Milestone does not belong to this improvement plan.");
         }
 
         var checkIn = new PipCheckIn
@@ -308,7 +318,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
     }
 
     public async Task<ServiceResult<PipPlanDto>> CompleteAsync(
-        Guid cycleId, Guid planId, Guid actorId, IReadOnlyCollection<string> roles,
+        Guid cycleId, Guid planId, Guid actorId, IReadOnlyCollection<string> permissions,
         PipDecisionRequest request, CancellationToken ct)
     {
         PipPlan? plan = await FindPlanAsync(cycleId, planId, ct);
@@ -317,7 +327,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
             return NotFound<PipPlanDto>("PIP not found.");
         }
 
-        ServiceResult<PipPlanDto>? access = await CheckManagerOrAdmin<PipPlanDto>(plan.EmployeeId, actorId, cycleId, roles, ct);
+        ServiceResult<PipPlanDto>? access = await CheckManagerOrAdmin<PipPlanDto>(plan.EmployeeId, actorId, cycleId, permissions, ct);
         if (access is not null)
         {
             return access;
@@ -325,13 +335,13 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
 
         if (plan.Status != PipStatus.Active)
         {
-            return Conflict<PipPlanDto>("Only an active PIP can be completed.");
+            return Conflict<PipPlanDto>("Only an active improvement plan can be completed.");
         }
 
         List<PipMilestone> milestones = await db.PipMilestones.Where(x => x.PipPlanId == planId).ToListAsync(ct);
         if (milestones.Count != 3 || milestones.Any(x => x.Status != PipMilestoneStatus.Completed))
         {
-            return Conflict<PipPlanDto>("All three milestones must be completed before closing the PIP.");
+            return Conflict<PipPlanDto>("All three milestones must be completed before closing the improvement plan.");
         }
 
         if (!ValidText(request.Reason, 1000))
@@ -348,7 +358,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
     }
 
     public async Task<ServiceResult<PipPlanDto>> CancelAsync(
-        Guid cycleId, Guid planId, Guid actorId, IReadOnlyCollection<string> roles,
+        Guid cycleId, Guid planId, Guid actorId, IReadOnlyCollection<string> permissions,
         PipDecisionRequest request, CancellationToken ct)
     {
         PipPlan? plan = await FindPlanAsync(cycleId, planId, ct);
@@ -357,7 +367,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
             return NotFound<PipPlanDto>("PIP not found.");
         }
 
-        ServiceResult<PipPlanDto>? access = await CheckManagerOrAdmin<PipPlanDto>(plan.EmployeeId, actorId, cycleId, roles, ct);
+        ServiceResult<PipPlanDto>? access = await CheckManagerOrAdmin<PipPlanDto>(plan.EmployeeId, actorId, cycleId, permissions, ct);
         if (access is not null)
         {
             return access;
@@ -365,7 +375,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
 
         if (plan.Status is PipStatus.Completed or PipStatus.Cancelled)
         {
-            return Conflict<PipPlanDto>("This PIP is already closed.");
+            return Conflict<PipPlanDto>("This improvement plan is already closed.");
         }
 
         if (!ValidText(request.Reason, 1000))
@@ -381,6 +391,38 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
         return await SavePlanAsync(plan, ct);
     }
 
+    private async Task SendPlanSharedAsync(OrgUserDto? employee, CancellationToken ct) =>
+        await NotificationHelper.SendAsync(
+            publishEndpoint,
+            employee?.Email,
+            employee?.FullName,
+            "PipCreated",
+            "[Confidential] Action Required: Growth & Coaching Plan",
+            "Confidential Growth Plan Created",
+            "A 30/60/90-day confidential Growth & Coaching Plan has been shared with you. Please read and acknowledge it in Improvement Plans. If you do nothing, it is acknowledged automatically after 48 hours.",
+            Guid.NewGuid(),
+            ct);
+
+    /// <summary>An approved plan the employee has not acknowledged within 48 hours counts as acknowledged.</summary>
+    private async Task AutoAcknowledgeOverdueAsync(Guid cycleId, Guid employeeId, CancellationToken ct)
+    {
+        DateTime cutoff = DateTime.UtcNow.AddHours(-48);
+        List<PipPlan> overdue = await db.PipPlans.Include(x => x.Milestones)
+            .Where(x => x.CycleId == cycleId && x.EmployeeId == employeeId && x.Status == PipStatus.PendingApprovals
+                        && x.CosignedAtUtc != null && x.CosignedAtUtc <= cutoff && x.EmployeeAcknowledgedAtUtc == null)
+            .ToListAsync(ct);
+        foreach (PipPlan plan in overdue)
+        {
+            var before = new { plan.EmployeeAcknowledgedAtUtc, plan.Status };
+            plan.EmployeeAcknowledgement = "Automatically acknowledged after 48 hours.";
+            plan.EmployeeAcknowledgedAtUtc = DateTime.UtcNow;
+            plan.Version++;
+            AddAudit(plan, employeeId, "AutoAcknowledged", before, new { plan.EmployeeAcknowledgedAtUtc, plan.Status });
+            ActivateIfReady(plan, employeeId);
+            await SavePlanAsync(plan, ct);
+        }
+    }
+
     private async Task<ServiceResult<PipPlanDto>> SavePlanAsync(PipPlan plan, CancellationToken ct)
     {
         // Publish before saving: with the bus outbox the event commits atomically with this change.
@@ -393,9 +435,9 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
                 employee?.Email,
                 employee?.FullName,
                 "PipActivated",
-                "[Confidential] Your Growth & Coaching Plan (PIP) is now Active",
+                "[Confidential] Your Growth & Coaching Plan is now Active",
                 "Growth Plan Active",
-                "Employee acknowledgement and HR co-sign are complete. Your 30/60/90-day milestone dates are now set.",
+                "Your improvement plan is acknowledged and active. Your 30/60/90-day milestone dates are now set.",
                 corr,
                 ct);
             await NotificationHelper.SendAsync(
@@ -405,7 +447,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
                 "PipActivated",
                 $"[Confidential] Growth Plan Active for {employee?.FullName}",
                 "Team Member Growth Plan Active",
-                $"All sign-offs for {employee?.FullName}'s PIP are complete. Coaching check-ins and milestone tracking are now open.",
+                $"{employee?.FullName}'s improvement plan is acknowledged and active. Coaching check-ins and milestone tracking are now open.",
                 corr,
                 ct);
         }
@@ -471,21 +513,21 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
         });
 
     private async Task<ServiceResult<T>?> CheckAccess<T>(
-        Guid employeeId, Guid actorId, Guid cycleId, IReadOnlyCollection<string> roles, CancellationToken ct)
+        Guid employeeId, Guid actorId, Guid cycleId, IReadOnlyCollection<string> permissions, CancellationToken ct)
     {
-        if (IsHrAdmin(roles))
+        if (Perm.Has(permissions, "people.read.all"))
         {
             return null;
         }
 
         if (actorId == employeeId)
         {
-            return IsParticipant(roles) ? null : Forbidden<T>("Employee role required.");
+            return Perm.Has(permissions, "pip.read") ? null : Forbidden<T>("You do not have permission to view improvement plan records.");
         }
 
-        if (!HasRole(roles, AppRoles.Manager))
+        if (!Perm.Has(permissions, "pip.manage"))
         {
-            return Forbidden<T>("Only the target employee, assigned manager, or Admin may access PIP records.");
+            return Forbidden<T>("Only the target employee, assigned manager, or Admin may access improvement plan records.");
         }
 
         CanManageDto relation = await org.CanManageAsync(actorId, employeeId, cycleId, ct);
@@ -493,20 +535,20 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
                (string.Equals(relation.Relationship, "L1", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(relation.Relationship, "L2", StringComparison.OrdinalIgnoreCase))
             ? null
-            : Forbidden<T>("Only the target employee's assigned L1 or L2 manager may access PIP records.");
+            : Forbidden<T>("Only the target employee's assigned manager or senior manager may access improvement plan records.");
     }
 
     private async Task<ServiceResult<T>?> CheckManagerOrAdmin<T>(
-        Guid employeeId, Guid actorId, Guid cycleId, IReadOnlyCollection<string> roles, CancellationToken ct)
+        Guid employeeId, Guid actorId, Guid cycleId, IReadOnlyCollection<string> permissions, CancellationToken ct)
     {
-        if (IsHrAdmin(roles) && actorId != employeeId)
+        if (Perm.Has(permissions, "people.read.all") && actorId != employeeId)
         {
             return null;
         }
 
-        if (!HasRole(roles, AppRoles.Manager) || actorId == employeeId)
+        if (!Perm.Has(permissions, "pip.manage") || actorId == employeeId)
         {
-            return Forbidden<T>("Assigned L1/L2 manager or Admin role required.");
+            return Forbidden<T>("Assigned L1/L2 manager or Admin required.");
         }
 
         CanManageDto relation = await org.CanManageAsync(actorId, employeeId, cycleId, ct);
@@ -514,19 +556,11 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
                (string.Equals(relation.Relationship, "L1", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(relation.Relationship, "L2", StringComparison.OrdinalIgnoreCase))
             ? null
-            : Forbidden<T>("Only the target employee's assigned L1 or L2 manager may perform this action.");
+            : Forbidden<T>("Only the target employee's assigned manager or senior manager may perform this action.");
     }
 
     private static bool ValidText(string? value, int maxLength) =>
         !string.IsNullOrWhiteSpace(value) && value.Trim().Length <= maxLength;
-    private static bool HasRole(IReadOnlyCollection<string> roles, string role) =>
-        roles.Contains(role, StringComparer.OrdinalIgnoreCase);
-    private static bool IsParticipant(IReadOnlyCollection<string> roles) =>
-        HasRole(roles, AppRoles.Employee) || HasRole(roles, AppRoles.Manager);
-    private static bool HasManagerOrAdminRole(IReadOnlyCollection<string> roles) =>
-        HasRole(roles, AppRoles.Manager) || IsHrAdmin(roles);
-    private static bool IsHrAdmin(IReadOnlyCollection<string> roles) =>
-        HasRole(roles, AppRoles.Admin);
     private static PipMilestoneDto ToDto(PipMilestone item) =>
         new(item.Id, item.DayNumber, item.DueAtUtc, item.Objective, item.Status.ToString(), item.CompletedAtUtc);
     private static PipCheckInDto ToDto(PipCheckIn item) =>

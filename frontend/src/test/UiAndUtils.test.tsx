@@ -1,3 +1,5 @@
+import { permittedTabs, resolveTab } from '@/lib/permissions';
+import { permissionsFor } from '@/test/permissionsFor';
 import { describe, expect, it } from '@jest/globals';
 import { render, screen } from '@testing-library/react';
 import { AlertBanner, Card, CardContent, Flex, Grid, PageHeader, StatusPill } from '@/components/ui';
@@ -10,8 +12,6 @@ import {
   isGoalApprovedOrLocked,
   isGoalEditable,
   isGoalUnlockable,
-  isManagerOrAdmin,
-  resolveTabForRole,
 } from '@/lib/appraisalUtils';
 import { getPreviewGoalPlan, getPreviewTeamRows } from '@/test/fixtures';
 import { formatPercent, formatScore, getErrorMessage, roundTo } from '@/lib/utils';
@@ -53,7 +53,7 @@ describe('UI Layout primitives (Flex & Grid)', () => {
   it('renders PageHeader and AlertBanner cleanly', () => {
     render(
       <>
-        <PageHeader title="People Analytics" subtitle="Cycle KPI overview" />
+        <PageHeader title="People Analytics" subtitle="Cycle Measure overview" />
         <AlertBanner tone="error">Failed to load metrics</AlertBanner>
       </>,
     );
@@ -63,7 +63,7 @@ describe('UI Layout primitives (Flex & Grid)', () => {
 });
 
 describe('Domain enums & shared appraisal utilities', () => {
-  it('computes weighted KRA average, composite score, bands, and 9-box placement', () => {
+  it('computes weighted Goal average, composite score, bands, and 9-box placement', () => {
     const kraAvg = computeWeightedKraAverage([
       { score: 5, weightage: 40 },
       { score: 4, weightage: 60 },
@@ -87,11 +87,6 @@ describe('Domain enums & shared appraisal utilities', () => {
     );
     expect(screen.getByText('Approved')).toBeInTheDocument();
     expect(screen.getByText('Draft')).toBeInTheDocument();
-
-    expect(isManagerOrAdmin(UserRole.Admin)).toBe(true);
-    expect(isManagerOrAdmin(UserRole.Manager)).toBe(true);
-    expect(isManagerOrAdmin(UserRole.Employee)).toBe(false);
-    expect(isManagerOrAdmin(null)).toBe(false);
     expect(isGoalEditable(GoalStatus.Draft)).toBe(true);
     expect(isGoalEditable(GoalStatus.Approved)).toBe(false);
     expect(isGoalUnlockable(GoalStatus.Locked)).toBe(true);
@@ -100,8 +95,17 @@ describe('Domain enums & shared appraisal utilities', () => {
     expect(isGoalApprovedOrLocked(GoalStatus.NotStarted)).toBe(false);
     expect(getManagerReviewLevel('Skip-Level (L2)')).toBe(ReviewLevel.L2);
     expect(getManagerReviewLevel()).toBe(ReviewLevel.L1);
-    expect(resolveTabForRole(NavTab.PeopleCycles, UserRole.Employee)).toBe(NavTab.OkrsGoals);
-    expect(resolveTabForRole(NavTab.PeopleCycles, UserRole.Manager)).toBe(NavTab.TeamAlignment);
+    // A page the user may not open has no route: it falls back to their first page, or to none at all.
+    expect(permittedTabs(() => false)).toEqual([]);
+    expect(resolveTab(NavTab.GrowthPip, () => false)).toBeNull();
+    expect(permittedTabs((key) => key === 'pip.read')).toEqual([NavTab.GrowthPip]);
+    expect(resolveTab(NavTab.OkrsGoals, (key) => key === 'pip.read')).toBe(NavTab.GrowthPip);
+    expect(resolveTab(NavTab.PeopleCycles, (key) => permissionsFor(UserRole.Employee).includes(key))).toBe(
+      NavTab.OkrsGoals,
+    );
+    expect(resolveTab(NavTab.PeopleCycles, (key) => permissionsFor(UserRole.Manager).includes(key))).toBe(
+      NavTab.OkrsGoals,
+    );
     expect(formatPercent(80)).toBe('80.00%');
     expect(formatPercent(null)).toBe('0.00%');
     expect(formatScore(null)).toBe('—');

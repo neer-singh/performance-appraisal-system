@@ -19,11 +19,11 @@ public class GoalStateMachineTests
     }
 
     [Fact]
-    public void ValidateForSubmit_ShouldFail_WhenWeightageIsNot100()
+    public void ValidateForSubmit_ShouldIgnoreWeightage()
     {
-        var kras = new List<Kra> { MakeKra("KRA 1", 60.00m), MakeKra("KRA 2", 25.00m) };
+        var kras = new List<Kra> { MakeKra("Goal 1", 60.00m), MakeKra("Goal 2", 25.00m) };
         IReadOnlyList<string> errors = GoalStateMachine.ValidateForSubmit(kras);
-        errors.Should().ContainSingle(e => e.Contains("100.00%"));
+        errors.Should().BeEmpty();
     }
 
     [Fact]
@@ -31,20 +31,27 @@ public class GoalStateMachineTests
     {
         var kras = new List<Kra>
         {
-            MakeKra("KRA 1", 33.33m),
-            MakeKra("KRA 2", 33.33m),
-            MakeKra("KRA 3", 33.34m)
+            MakeKra("Goal 1", 33.33m),
+            MakeKra("Goal 2", 33.33m),
+            MakeKra("Goal 3", 33.34m)
         };
         IReadOnlyList<string> errors = GoalStateMachine.ValidateForSubmit(kras);
         errors.Should().BeEmpty();
     }
 
     [Fact]
-    public void ValidateForSubmit_ShouldFail_WhenKraHasNoKpis()
+    public void ValidateForSubmit_ShouldPass_WhenGoalHasNoMeasures()
     {
-        var kras = new List<Kra> { MakeKra("KRA 1", 100.00m, kpiCount: 0) };
-        IReadOnlyList<string> errors = GoalStateMachine.ValidateForSubmit(kras);
-        errors.Should().Contain(e => e.Contains("at least 1 measurable KPI"));
+        var kras = new List<Kra> { MakeKra("Goal 1", 100.00m, kpiCount: 0) };
+        GoalStateMachine.ValidateForSubmit(kras).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ValidateForSubmit_ShouldFail_WhenCategoryIsUnknown()
+    {
+        Kra kra = MakeKra("Goal 1", 100.00m, kpiCount: 0);
+        kra.Category = "Other";
+        GoalStateMachine.ValidateForSubmit([kra]).Should().Contain(e => e.Contains("needs a category"));
     }
 
     [Fact]

@@ -1,3 +1,7 @@
+import { StarRating } from '@/components/ui/StarRating';
+import { OVERALL_RATINGS, suggestOverallRating } from '@/lib/reviewForm';
+import { usePermissions } from '@/context/usePermissions';
+import { Toast } from '@/components/ui/Toast';
 import { formatStatus } from '@/lib/utils';
 import { ConfirmButton } from '@/components/ui/ConfirmButton';
 import { useCycleClosed } from '@/context/useCycleClosed';
@@ -14,7 +18,7 @@ import {
   getManagerReviewLevel,
 } from '@/lib/appraisalUtils';
 import { formatScore, getErrorMessage } from '@/lib/utils';
-import { AppraisalReviewStatus, BadgeTone, ReviewLevel, UserRole } from '@/types/enums';
+import { AppraisalReviewStatus, BadgeTone, ReviewLevel } from '@/types/enums';
 import {
   AlertBanner,
   Badge,
@@ -29,7 +33,9 @@ import {
 } from '@/components/ui';
 import type { AppraisalReviewDto, CompetencyItemDto, KraDto } from '@/types/api';
 
-const RATING_CHOICES = [1, 2, 3, 4, 5] as const;
+/** Plain-language name for a review level, so screens never show "L1" or "L2". */
+const levelLabel = (level: ReviewLevel.L1 | ReviewLevel.L2) =>
+  level === ReviewLevel.L1 ? 'Manager' : 'Senior Manager';
 
 export function ManagerReviewsPage() {
   return <LiveManagerReviewsPage />;
@@ -55,16 +61,14 @@ function ManagerKraRatingCard({
     (rating) => rating.kraId === kra.id && rating.level === ReviewLevel.L1,
   );
 
-  const handleManagerKraScoreChange = (value: string) => {
-    onSelectScore(kra.id ?? '', Number(value));
+  const handleManagerKraScoreChange = (value: number) => {
+    onSelectScore(kra.id ?? '', value);
   };
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>
-          {kra.title} · {kra.weightage}%
-        </CardTitle>
+        <CardTitle>{kra.title}</CardTitle>
       </CardHeader>
       <CardContent>
         <Grid cols="1-md-2" gap="4" className={reviewLevel === ReviewLevel.L2 ? 'md:grid-cols-3' : undefined}>
@@ -79,25 +83,20 @@ function ManagerKraRatingCard({
           {reviewLevel === ReviewLevel.L2 && (
             <Card direction="col" className="p-4">
               <Flex direction="row" className="pp-heading-xs">
-                L1 Manager rating · {l1KraRating?.score ?? '—'} / 5
+                Manager rating · {l1KraRating?.score ?? '—'} / 5
               </Flex>
               <p className="pp-top-meta">
-                {l1KraRating ? 'Verified by direct L1 manager.' : 'Awaiting L1 rating.'}
+                {l1KraRating ? 'Verified by direct manager.' : 'Awaiting manager rating.'}
               </p>
             </Card>
           )}
           <Label className="pp-stack">
-            Your {reviewLevel} rating
-            <Select
-              value={score ? String(score) : ''}
-              placeholder="Select rating"
-              onValueChange={handleManagerKraScoreChange}
-              aria-label={`${reviewLevel} rating for ${kra.title}`}
+            Your {levelLabel(reviewLevel)} rating
+            <StarRating
+              value={score}
+              label={kra.title}
               disabled={!ready}
-              data-testid="manager-kra-score-change-select"
-              options={[
-                ...RATING_CHOICES.map((choice) => ({ value: String(choice), label: `${choice} / 5` })),
-              ]}
+              handlePickStar={handleManagerKraScoreChange}
             />
           </Label>
         </Grid>
@@ -125,8 +124,8 @@ function ManagerCompetencyRatingCard({
     (r) => r.competencyItemId === item.id && r.level === ReviewLevel.L1,
   );
 
-  const handleManagerCompScoreChange = (value: string) => {
-    onSelectScore(item.id, Number(value));
+  const handleManagerCompScoreChange = (value: number) => {
+    onSelectScore(item.id, value);
   };
 
   return (
@@ -137,19 +136,15 @@ function ManagerCompetencyRatingCard({
           <Flex className="pp-muted-xs">{item.behavioralAnchors}</Flex>
           {reviewLevel === ReviewLevel.L2 && l1Comp && (
             <Flex direction="row" className="pp-review-success">
-              L1 rating: {l1Comp.score} / 5
+              Manager rating: {l1Comp.score} / 5
             </Flex>
           )}
         </Flex>
-        <Select
-          value={score ? String(score) : ''}
-          placeholder="Select rating"
-          onValueChange={handleManagerCompScoreChange}
-          aria-label={`${reviewLevel} competency rating for ${item.name}`}
+        <StarRating
+          value={score}
+          label={item.name}
           disabled={!ready}
-          data-testid="manager-comp-score-change-select"
-          className="w-auto"
-          options={[...RATING_CHOICES.map((choice) => ({ value: String(choice), label: `${choice} / 5` }))]}
+          handlePickStar={handleManagerCompScoreChange}
         />
       </Flex>
     </Card>
@@ -157,7 +152,8 @@ function ManagerCompetencyRatingCard({
 }
 
 function LiveManagerReviewsPage() {
-  const { activeCycle, currentUser, selectedUserId } = useAuth();
+  const { activeCycle, selectedUserId } = useAuth();
+  const { can } = usePermissions();
   const cycleClosed = useCycleClosed();
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
@@ -188,7 +184,7 @@ function LiveManagerReviewsPage() {
     reviewQuery.data?.status === AppraisalReviewStatus.L1Submitted ||
     reviewQuery.data?.status === AppraisalReviewStatus.L2Submitted;
   const reviewLevel =
-    currentUser?.role === UserRole.Admin && isAwaitingOrPastL2
+    can('reviews.private') && isAwaitingOrPastL2
       ? ReviewLevel.L2
       : getManagerReviewLevel(selectedEmployee?.relationship);
   const frameworksQuery = useQuery({
@@ -211,6 +207,9 @@ function LiveManagerReviewsPage() {
   const [privateNotesByEmp, setPrivateNotesByEmp] = useState<Record<string, string>>({});
   const [strengthsDrafts, setStrengthsDrafts] = useState<Record<string, string>>({});
   const [growthAreasDrafts, setGrowthAreasDrafts] = useState<Record<string, string>>({});
+  const [overallRatingDrafts, setOverallRatingDrafts] = useState<Record<string, string>>({});
+  const [overallCommentDrafts, setOverallCommentDrafts] = useState<Record<string, string>>({});
+  const [developmentPlanDrafts, setDevelopmentPlanDrafts] = useState<Record<string, string>>({});
   const [actionError, setActionError] = useState<string | null>(null);
 
   const serverKraScores = useMemo(
@@ -246,6 +245,7 @@ function LiveManagerReviewsPage() {
       : (reviewQuery.data?.l2GrowthAreas ?? ''));
 
   const submitMutation = useMutation({
+    onMutate: () => setActionError(null),
     mutationFn: () => {
       if (!goalsQuery.data || !frameworksQuery.data) throw new Error('Review data is not ready.');
       const request = {
@@ -264,6 +264,9 @@ function LiveManagerReviewsPage() {
         strengths,
         growthAreas,
         privateNote: reviewLevel === ReviewLevel.L2 ? privateNote : null,
+        overallRating: overallRating || null,
+        overallComments,
+        developmentPlan,
       };
       return reviewLevel === ReviewLevel.L1
         ? api.submitL1Review(cycleId, selectedEmployeeId, request)
@@ -299,6 +302,18 @@ function LiveManagerReviewsPage() {
     setStrengthsDrafts((prev) => ({ ...prev, [draftKey]: event.target.value }));
   };
 
+  const handleOverallRatingChange = (value: string) => {
+    setOverallRatingDrafts((prev) => ({ ...prev, [draftKey]: value }));
+  };
+
+  const handleOverallCommentsTextChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setOverallCommentDrafts((prev) => ({ ...prev, [draftKey]: event.target.value }));
+  };
+
+  const handleDevelopmentPlanTextChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setDevelopmentPlanDrafts((prev) => ({ ...prev, [draftKey]: event.target.value }));
+  };
+
   const handleGrowthAreasTextChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
     setGrowthAreasDrafts((prev) => ({ ...prev, [draftKey]: event.target.value }));
   };
@@ -324,11 +339,7 @@ function LiveManagerReviewsPage() {
       ? reviewQuery.data?.status === AppraisalReviewStatus.SelfSubmitted
       : reviewQuery.data?.status === AppraisalReviewStatus.L1Submitted;
   const ready = !cycleClosed && awaitingThisReview;
-  const canSubmit =
-    (currentUser?.role === UserRole.Manager || currentUser?.role === UserRole.Admin) &&
-    ready &&
-    goalsQuery.data?.kras.length &&
-    frameworksQuery.data;
+  const canSubmit = can('reviews.manage') && ready && goalsQuery.data?.kras.length && frameworksQuery.data;
   const reviewStatus = reviewQuery.data?.status;
   const alreadySubmitted =
     reviewStatus === AppraisalReviewStatus.Calibrated ||
@@ -342,13 +353,13 @@ function LiveManagerReviewsPage() {
     if (reviewStatus === AppraisalReviewStatus.L1Submitted && reviewLevel === ReviewLevel.L1) {
       return {
         tone: 'success' as const,
-        text: 'L1 review submitted. Waiting for L2 skip-level manager sign-off.',
+        text: 'Manager review submitted. Waiting for the senior manager to sign off.',
       };
     }
     if (reviewStatus === AppraisalReviewStatus.L2Submitted) {
       return {
         tone: 'success' as const,
-        text: 'L1 & L2 reviews submitted. Ready for HR/Manager calibration.',
+        text: 'Manager & Senior Manager reviews submitted. Ready for calibration.',
       };
     }
     if (reviewStatus === AppraisalReviewStatus.Calibrated) {
@@ -358,8 +369,8 @@ function LiveManagerReviewsPage() {
       tone: 'warning' as const,
       text:
         reviewLevel === ReviewLevel.L1
-          ? 'The employee must submit their self-review before L1 can review.'
-          : 'L1 must submit their review before L2 can review.',
+          ? 'The employee must submit their self-review before the manager can review.'
+          : 'The manager must submit their review before the senior manager can review.',
     };
   })();
 
@@ -384,10 +395,16 @@ function LiveManagerReviewsPage() {
       ? computeCompositeScore(liveKraAvg, liveCompAvg, kraPct, compPct)
       : null;
 
+  const suggestedRating = suggestOverallRating(livePreviewScore ?? reviewQuery.data?.compositeScore);
+  const overallRating =
+    overallRatingDrafts[draftKey] ?? reviewQuery.data?.overallRating ?? suggestedRating ?? '';
+  const overallComments = overallCommentDrafts[draftKey] ?? reviewQuery.data?.overallComments ?? '';
+  const developmentPlan = developmentPlanDrafts[draftKey] ?? reviewQuery.data?.developmentPlan ?? '';
+
   return (
     <PageShell data-testid="manager-reviews-page">
       <PageHeader
-        title="Manager Reviews (L1 & L2)"
+        title="Manager Reviews"
         subtitle={`Direct manager first, then skip-level · ${activeCycle?.fiscalYear ?? ''}`}
         actions={
           <Select
@@ -431,7 +448,7 @@ function LiveManagerReviewsPage() {
                   <Flex className="font-semibold">
                     {reviewStatus === AppraisalReviewStatus.Calibrated
                       ? 'Completed'
-                      : `${reviewLevel} Manager`}
+                      : levelLabel(reviewLevel)}
                   </Flex>
                   <Flex className="pp-muted-xs">{selectedEmployee.relationship}</Flex>
                 </Flex>
@@ -481,11 +498,11 @@ function LiveManagerReviewsPage() {
                 <CardContent>
                   <Grid cols="1-md-2" gap="3">
                     <Flex direction="col" className="pp-review-box">
-                      <Flex className="pp-subheading">L1 Strengths Summary</Flex>
+                      <Flex className="pp-subheading">Manager Strengths Summary</Flex>
                       <p className="pp-review-answer">{reviewQuery.data.l1Strengths || '—'}</p>
                     </Flex>
                     <Flex direction="col" className="pp-review-box">
-                      <Flex className="pp-subheading">L1 Growth Areas Summary</Flex>
+                      <Flex className="pp-subheading">Manager Growth Areas Summary</Flex>
                       <p className="pp-review-answer">{reviewQuery.data.l1GrowthAreas || '—'}</p>
                     </Flex>
                   </Grid>
@@ -506,7 +523,7 @@ function LiveManagerReviewsPage() {
                   />
                 </Label>
                 <Label className="pp-stack">
-                  Growth areas
+                  Areas for improvement
                   <Textarea
                     disabled={!ready}
                     value={growthAreas}
@@ -514,15 +531,51 @@ function LiveManagerReviewsPage() {
                     rows={3}
                   />
                 </Label>
+                <Label className="pp-stack">
+                  Professional development plan
+                  <Textarea
+                    disabled={!ready}
+                    aria-label="Professional development plan"
+                    value={developmentPlan}
+                    onChange={handleDevelopmentPlanTextChange}
+                    rows={3}
+                  />
+                </Label>
+                <Label className="pp-stack">
+                  Overall performance rating
+                  <Select
+                    disabled={!ready}
+                    aria-label="Overall performance rating"
+                    value={overallRating}
+                    placeholder="Choose the overall rating"
+                    onValueChange={handleOverallRatingChange}
+                    options={OVERALL_RATINGS.map((label) => ({ value: label, label }))}
+                  />
+                  {suggestedRating && (
+                    <span className="pp-review-tag">
+                      Suggested from the scores: {suggestedRating}. You can change it.
+                    </span>
+                  )}
+                </Label>
+                <Label className="pp-stack">
+                  Overall comments
+                  <Textarea
+                    disabled={!ready}
+                    aria-label="Overall comments"
+                    value={overallComments}
+                    onChange={handleOverallCommentsTextChange}
+                    rows={3}
+                  />
+                </Label>
                 {reviewLevel === ReviewLevel.L2 && (
                   <Label className="pp-stack">
-                    Private L2 note *{' '}
+                    Private senior manager note *{' '}
                     <span className="pp-review-tag">
-                      (Required to submit L2 review; hidden from employee &amp; L1)
+                      (Required to submit the senior manager review; hidden from the employee and the manager)
                     </span>
                     <Textarea
                       disabled={!ready}
-                      aria-label="L2 private note"
+                      aria-label="Senior manager private note"
                       value={privateNote}
                       onChange={handlePrivateL2NoteChange}
                       rows={3}
@@ -535,12 +588,10 @@ function LiveManagerReviewsPage() {
                       {note.note}
                     </Flex>
                   ))}
-                {actionError && (
-                  <AlertBanner tone="error" className="text-sm">
-                    {actionError}
-                  </AlertBanner>
+                {actionError && <Toast tone="error">{actionError}</Toast>}
+                {ready && !allRated && (
+                  <p className="pp-hint-xs">Rate every Goal and competency to submit.</p>
                 )}
-                {ready && !allRated && <p className="pp-hint-xs">Rate every KRA and competency to submit.</p>}
                 {!cycleClosed && !alreadySubmitted && (
                   <Flex justify="end">
                     <ConfirmButton
@@ -554,7 +605,7 @@ function LiveManagerReviewsPage() {
                       detail="You cannot change the ratings or comments after submitting."
                       onConfirm={handleSubmitManagerReview}
                     >
-                      {submitMutation.isPending ? 'Submitting…' : `Submit ${reviewLevel} Review`}
+                      {submitMutation.isPending ? 'Submitting…' : `Submit ${levelLabel(reviewLevel)} Review`}
                     </ConfirmButton>
                   </Flex>
                 )}

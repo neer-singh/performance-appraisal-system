@@ -351,6 +351,7 @@ public class DirectorySyncEndpointTests(OrgApiFactory factory) : IClassFixture<O
         request.Headers.Add(InternalHeaders.GatewaySecret, "test-secret");
         request.Headers.Add(InternalHeaders.UserId, Guid.NewGuid().ToString());
         request.Headers.Add(InternalHeaders.UserRoles, role);
+        request.Headers.Add(InternalHeaders.UserPermissions, string.Join(",", (role).Split(',').SelectMany(PermissionCatalog.Defaults).Distinct()));
         if (body is not null)
         {
             request.Content = JsonContent.Create(body);

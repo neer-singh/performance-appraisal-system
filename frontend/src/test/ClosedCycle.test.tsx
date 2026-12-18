@@ -98,7 +98,7 @@ describe('closed cycle', () => {
   it.each([
     ['goals', MyGoalsPage, /Submit for Approval/],
     ['self review', SelfReviewPage, /Submit Self-Review/],
-    ['manager reviews', ManagerReviewsPage, /Submit L\d Review/],
+    ['manager reviews', ManagerReviewsPage, /Submit (Senior )?Manager Review/],
     ['calibration', CalibrationPage, /New Calibration Session/],
     ['compensation', CompensationPage, /^Approve$/],
     ['feedback', Feedback360Page, /Submit Feedback/],

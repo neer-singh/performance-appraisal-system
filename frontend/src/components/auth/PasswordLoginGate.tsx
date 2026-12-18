@@ -87,20 +87,30 @@ export function LoginPage({
     setUsername(event.target.value);
   const handlePasswordChange = (event: React.ChangeEvent<HTMLInputElement>) =>
     setPassword(event.target.value);
+  const handleEnterKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter' && !submitting) {
+      event.preventDefault();
+      event.currentTarget.form?.requestSubmit();
+    }
+  };
   const handleFormSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     void handleSubmit(event);
   };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!username.trim() || !password) {
+    // Read what is in the fields now: a browser's autofill fills them without telling React.
+    const fields = new FormData(event.currentTarget);
+    const enteredUsername = String(fields.get('username') ?? username).trim();
+    const enteredPassword = String(fields.get('password') ?? password);
+    if (!enteredUsername || !enteredPassword) {
       setError('Enter your username and password.');
       return;
     }
     setSubmitting(true);
     setError(null);
     try {
-      const session = await loginWithPassword(username.trim(), password);
+      const session = await loginWithPassword(enteredUsername, enteredPassword);
       onSignedIn(session.user);
     } catch (err) {
       setError(err instanceof LoginError ? err.message : 'Sign-in failed.');
@@ -148,6 +158,7 @@ export function LoginPage({
                   spellCheck={false}
                   value={username}
                   onChange={handleUsernameChange}
+                  onKeyDown={handleEnterKey}
                   autoFocus
                 />
               </FormField>
@@ -157,8 +168,10 @@ export function LoginPage({
                   name="password"
                   type="password"
                   autoComplete="current-password"
+                  enterKeyHint="go"
                   value={password}
                   onChange={handlePasswordChange}
+                  onKeyDown={handleEnterKey}
                 />
               </FormField>
               <Button type="submit" size="lg" disabled={submitting} className="w-full">

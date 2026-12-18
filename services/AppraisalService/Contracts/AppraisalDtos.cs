@@ -1,6 +1,8 @@
 namespace AppraisalService.Contracts;
 
-public record GoalSelfRatingInput(Guid KraId, string AchievementSummary, string? EvidenceLinks, int Score);
+public record KpiActualInput(Guid KpiId, string ActualValue);
+public record KpiActualDto(Guid KpiId, string ActualValue);
+public record GoalSelfRatingInput(Guid KraId, string AchievementSummary, string? EvidenceLinks, int Score, List<KpiActualInput>? KpiActuals = null);
 public record SaveSelfAppraisalRequest(List<GoalSelfRatingInput> Ratings, List<CompetencyRatingInput>? CompetencyRatings = null);
 public record ManagerKraRatingInput(Guid KraId, int Score, string? Comment);
 public record CompetencyRatingInput(Guid CompetencyItemId, int Score, string? Comment);
@@ -9,7 +11,10 @@ public record SubmitManagerReviewRequest(
     List<CompetencyRatingInput> CompetencyRatings,
     string? Strengths,
     string? GrowthAreas,
-    string? PrivateNote);
+    string? PrivateNote,
+    string? OverallRating = null,
+    string? OverallComments = null,
+    string? DevelopmentPlan = null);
 public record CompetencyItemInput(string Name, string Description, string BehavioralAnchors, int SortOrder);
 public record SaveCompetencyFrameworkRequest(
     string Name,
@@ -17,7 +22,7 @@ public record SaveCompetencyFrameworkRequest(
     Guid? DepartmentId,
     bool IsActive,
     List<CompetencyItemInput> Items);
-public record GoalSelfRatingDto(Guid KraId, string AchievementSummary, string? EvidenceLinks, int Score);
+public record GoalSelfRatingDto(Guid KraId, string AchievementSummary, string? EvidenceLinks, int Score, List<KpiActualDto>? KpiActuals = null);
 public record ManagerKraRatingDto(Guid KraId, Guid ReviewerId, string Level, int Score, string? Comment);
 public record CompetencyRatingDto(Guid CompetencyItemId, Guid ReviewerId, string Level, int Score, string? Comment);
 public record CompetencyItemDto(Guid Id, string Name, string Description, string BehavioralAnchors, int SortOrder);
@@ -43,5 +48,17 @@ public record AppraisalReviewDto(
     decimal CompetencyWeightPercent,
     List<GoalSelfRatingDto> SelfRatings,
     List<ManagerKraRatingDto> ManagerKraRatings,
-    List<CompetencyRatingDto> CompetencyRatings);
+    List<CompetencyRatingDto> CompetencyRatings,
+    string? OverallRating = null,
+    string? OverallComments = null,
+    string? DevelopmentPlan = null,
+    DateTime? EmployeeSignedAtUtc = null,
+    DateTime? ManagerSignedAtUtc = null);
+
+public static class ReviewOptions
+{
+    public static readonly string[] OverallRatings =
+        ["Outstanding", "Exceeds Expectations", "Meets Expectations", "Needs Improvement", "Unsatisfactory"];
+}
+
 public record L2PrivateNoteDto(Guid Id, Guid AuthorId, string Note, DateTime CreatedAtUtc);

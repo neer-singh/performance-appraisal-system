@@ -27,6 +27,7 @@ jest.mock('@/components/layout/NotificationCenter', () => ({
   NotificationCenter: () => null,
 }));
 jest.mock('@/pages/MyGoalsPage', () => ({ MyGoalsPage: () => <Flex data-testid="app-page">goals</Flex> }));
+jest.mock('@/pages/SkillsPage', () => ({ SkillsPage: () => <Flex data-testid="app-page">skills</Flex> }));
 jest.mock('@/pages/TeamGoalsPage', () => ({ TeamGoalsPage: () => <Flex data-testid="app-page">team</Flex> }));
 jest.mock('@/pages/AdminPortalPage', () => ({
   AdminPortalPage: () => <Flex data-testid="app-page">admin</Flex>,
@@ -159,16 +160,17 @@ describe('application navigation', () => {
     expect(await screen.findByText('goals')).toBeInTheDocument();
 
     const routes: Array<[string, string]> = [
+      ['My Skills', 'skills'],
       ['Team Alignment', 'team'],
       ['People & Cycles', 'admin'],
       ['Self-Review', 'self-review'],
       ['Manager Reviews', 'manager-review'],
-      ['360° Feedback', 'feedback'],
-      ['Calibration & 9-Box', 'calibration'],
+      ['360 Degree Feedback', 'feedback'],
+      ['Calibration & Talent Grid', 'calibration'],
       ['Compensation & Promos', 'compensation'],
-      ['Growth Plans (PIP)', 'growth'],
+      ['Improvement Plans', 'growth'],
       ['People Analytics', 'analytics'],
-      ['OKRs & Goals', 'goals'],
+      ['My Goals', 'goals'],
     ];
     for (const [label, expectedPage] of routes) {
       await user.click(screen.getAllByRole('button', { name: label })[0]);

@@ -24,6 +24,9 @@ describe('API endpoint contracts', () => {
         invoke: () =>
           api.createCycle({
             name: 'Annual',
+            cycleType: 'FinalYear',
+            reviewPeriodStart: '2026-04-01',
+            reviewPeriodEnd: '2026-09-30',
             fiscalYear: '2026-27',
             goalSettingStart: '2026-01-01',
             goalSettingEnd: '2026-02-01',

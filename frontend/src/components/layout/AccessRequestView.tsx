@@ -1,3 +1,4 @@
+import { Toast } from '@/components/ui/Toast';
 import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -69,6 +70,7 @@ export function AccessRequestView({
   });
 
   const submitMutation = useMutation({
+    onMutate: () => setErrorMsg(null),
     mutationFn: (values: AccessRequestFormValues) =>
       api.submitAccessRequest({
         requestedRole: values.requestedRole,
@@ -124,7 +126,7 @@ export function AccessRequestView({
           </Flex>
         </CardHeader>
         <CardContent className="gap-4">
-          {errorMsg && <AlertBanner tone="error">{errorMsg}</AlertBanner>}
+          {errorMsg && <Toast tone="error">{errorMsg}</Toast>}
           {successMsg && <AlertBanner tone="success">{successMsg}</AlertBanner>}
 
           {pendingRequest ? (

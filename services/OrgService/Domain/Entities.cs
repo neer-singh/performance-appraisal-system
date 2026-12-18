@@ -40,6 +40,10 @@ public class Employee
     public Guid? L1ManagerId { get; set; }
     public Guid? L2ManagerId { get; set; }
     public string Role { get; set; } = "Employee"; // Employee | L1Manager | L2Manager | HR
+    /// <summary>Day-to-day responsibility such as Developer or Scrum Master; chosen from the shared list.</summary>
+    public string Responsibility { get; set; } = string.Empty;
+    /// <summary>The employee's own list of key responsibilities, one per line (as on the review form).</summary>
+    public string KeyResponsibilities { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
     public DateTime JoinedAtUtc { get; set; } = DateTime.UtcNow;
 
@@ -95,6 +99,11 @@ public class AppraisalCycle
     public string Name { get; set; } = string.Empty;
     public string FiscalYear { get; set; } = string.Empty;
     public CycleStatus Status { get; set; } = CycleStatus.Draft;
+    /// <summary>MidYear or FinalYear.</summary>
+    public string CycleType { get; set; } = "FinalYear";
+    /// <summary>The period being reviewed, such as Sep 2025 to Mar 2026.</summary>
+    public DateOnly? ReviewPeriodStart { get; set; }
+    public DateOnly? ReviewPeriodEnd { get; set; }
     public DateOnly GoalSettingStart { get; set; }
     public DateOnly GoalSettingEnd { get; set; }
     public int MinKras { get; set; } = 1;
@@ -139,4 +148,30 @@ public class AuthSession
     public DateTime? RevokedAtUtc { get; set; }
     public string? RevocationReason { get; set; }
     public string? ReplacedByHash { get; set; }
+}
+
+/// <summary>A key granted to one user on top of the defaults for their kind.</summary>
+public class UserPermission
+{
+    public Guid EmployeeId { get; set; }
+    public string Key { get; set; } = string.Empty;
+}
+
+/// <summary>A pick-list entry (designation or responsibility) that Admins and managers can extend.</summary>
+public class LookupOption
+{
+    public Guid Id { get; set; }
+    /// <summary>Designation or Responsibility.</summary>
+    public string Kind { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+}
+
+/// <summary>One skill an employee reports: how many years and a 1-5 self-rating.</summary>
+public class EmployeeSkill
+{
+    public Guid Id { get; set; }
+    public Guid EmployeeId { get; set; }
+    public string SkillName { get; set; } = string.Empty;
+    public decimal Years { get; set; }
+    public int Rating { get; set; }
 }

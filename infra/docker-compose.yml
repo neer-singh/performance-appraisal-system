@@ -51,6 +51,17 @@ services:
       DemoSeed__Enabled: ${DEMO_SEED_ENABLED:-true}
       DemoSeed__AdminEmail: ${DEMO_SEED_ADMIN_EMAIL:-}
       DemoSeed__AdminName: ${DEMO_SEED_ADMIN_NAME:-}
+      # Page status: Working, ComingSoon or Maintenance. Change in infra/.env, then recreate org-service.
+      Features__okrs-goals: ${FEATURE_OKRS_GOALS:-Working}
+      Features__team-alignment: ${FEATURE_TEAM_ALIGNMENT:-Working}
+      Features__people-cycles: ${FEATURE_PEOPLE_CYCLES:-Working}
+      Features__self-review: ${FEATURE_SELF_REVIEW:-Working}
+      Features__manager-reviews: ${FEATURE_MANAGER_REVIEWS:-Working}
+      Features__feedback-360: ${FEATURE_FEEDBACK_360:-Working}
+      Features__calibration: ${FEATURE_CALIBRATION:-Working}
+      Features__compensation: ${FEATURE_COMPENSATION:-Working}
+      Features__growth-pip: ${FEATURE_GROWTH_PIP:-Working}
+      Features__people-analytics: ${FEATURE_PEOPLE_ANALYTICS:-Working}
       InternalGateway__Secret: ${INTERNAL_GATEWAY_SECRET:-dev-gateway-secret-change-in-prod}
       ConnectionStrings__OrgDb: Host=postgres;Port=5432;Database=${ORG_DB_NAME:-org_db};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres_dev_only}
     ports:

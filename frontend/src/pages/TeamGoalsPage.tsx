@@ -1,10 +1,18 @@
+import { Toast } from '@/components/ui/Toast';
 import { ConfirmButton } from '@/components/ui/ConfirmButton';
 import { useCycleClosed } from '@/context/useCycleClosed';
 import { Card } from '@/components/ui/Card';
-import { FieldError } from '@/components/ui/Feedback';
 import { PageShell } from '@/components/ui/Shell';
 import { Input, Textarea } from '@/components/ui/Form';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/Table';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   createColumnHelper,
@@ -14,32 +22,147 @@ import {
   useReactTable,
 } from '@tanstack/react-table';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Eye, MessageSquareWarning, Search } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronUp, MessageSquareWarning, Search } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { isGoalApprovedOrLocked } from '@/lib/appraisalUtils';
-import { formatPercent, getErrorMessage } from '@/lib/utils';
-import { GoalStatus, UserRole } from '@/types/enums';
+import { formatShortDate, getErrorMessage } from '@/lib/utils';
+import { GOAL_PROGRESS, goalCategoryLabel } from '@/lib/goalOptions';
+import { BadgeTone, GoalStatus, UserRole } from '@/types/enums';
 import {
   AlertBanner,
-  Drawer,
+  Badge,
   Flex,
   Grid,
   LoadingSkeleton,
-  Modal,
   PageHeader,
+  Select,
   StatusPill,
 } from '@/components/ui';
 import type { TeamGoalRowDto } from '@/types/api';
 import { Button } from '@/components/ui/Button';
+import { StarRating } from '@/components/ui/StarRating';
 
 const columnHelper = createColumnHelper<TeamGoalRowDto>();
 
+function GoalProgressSelect({
+  kraId,
+  title,
+  value,
+  disabled,
+  onChange,
+}: {
+  kraId: string;
+  title: string;
+  value: string;
+  disabled: boolean;
+  onChange: (kraId: string, status: string) => void;
+}) {
+  const handleValueChange = (status: string) => {
+    onChange(kraId, status);
+  };
+
+  return (
+    <Select
+      size="sm"
+      options={[...GOAL_PROGRESS]}
+      value={value}
+      disabled={disabled}
+      onValueChange={handleValueChange}
+      aria-label={`Progress of ${title}`}
+    />
+  );
+}
+
+function GoalRatingStars({
+  kraId,
+  title,
+  value,
+  disabled,
+  onChange,
+}: {
+  kraId: string;
+  title: string;
+  value: number | null | undefined;
+  disabled: boolean;
+  onChange: (kraId: string, rating: number) => void;
+}) {
+  const handlePickRating = (rating: number) => {
+    onChange(kraId, rating);
+  };
+
+  return <StarRating value={value} label={title} disabled={disabled} handlePickStar={handlePickRating} />;
+}
+
+function GoalChangeDecision({
+  kraId,
+  reason,
+  disabled,
+  handleDecide,
+}: {
+  kraId: string;
+  reason?: string | null;
+  disabled: boolean;
+  handleDecide: (kraId: string, approve: boolean) => void;
+}) {
+  const handleApproveChange = () => {
+    handleDecide(kraId, true);
+  };
+  const handleRejectChange = () => {
+    handleDecide(kraId, false);
+  };
+
+  return (
+    <Flex direction="col" gap="2" className="pp-team-goal-request">
+      <p className="pp-team-goal-note">
+        <strong>Change requested:</strong> {reason}
+      </p>
+      <Flex direction="row" gap="2">
+        <Button size="sm" disabled={disabled} onClick={handleApproveChange}>
+          Approve change
+        </Button>
+        <Button size="sm" variant="secondary" disabled={disabled} onClick={handleRejectChange}>
+          Reject
+        </Button>
+      </Flex>
+    </Flex>
+  );
+}
+
+function EmployeeSkillsList({ employeeId }: { employeeId: string }) {
+  const skillsQuery = useQuery({
+    queryKey: ['employee-skills', employeeId],
+    queryFn: () => api.getEmployeeSkills(employeeId),
+  });
+  const skills = skillsQuery.data ?? [];
+
+  return (
+    <Flex direction="col" gap="2">
+      <h3 className="pp-team-goal-title">Skills</h3>
+      {skillsQuery.isError ? (
+        <p className="pp-hint-sm">Skills could not be loaded.</p>
+      ) : skills.length === 0 ? (
+        <p className="pp-hint-sm">This employee has not added any skills yet.</p>
+      ) : (
+        <Flex direction="row" wrap="wrap" gap="2">
+          {skills.map((skill) => (
+            <Badge key={skill.skillName} tone={BadgeTone.Slate}>
+              {skill.skillName} · {skill.years} {skill.years === 1 ? 'year' : 'years'}
+            </Badge>
+          ))}
+        </Flex>
+      )}
+    </Flex>
+  );
+}
+
 function TeamGoalActionButton({
   item,
+  expanded,
   onSelect,
 }: {
   item: TeamGoalRowDto;
+  expanded: boolean;
   onSelect: (row: TeamGoalRowDto) => void;
 }) {
   const handleOpenGoalReview = () => {
@@ -47,10 +170,41 @@ function TeamGoalActionButton({
   };
 
   return (
-    <Button type="button" onClick={handleOpenGoalReview} variant="secondary" size="sm">
-      <Eye className="pp-icon-sm" />
-      {item.status === GoalStatus.Submitted ? 'Review' : 'View'}
+    <Button
+      type="button"
+      onClick={handleOpenGoalReview}
+      variant="secondary"
+      size="sm"
+      aria-expanded={expanded}
+    >
+      {expanded ? <ChevronUp className="pp-icon-sm" /> : <ChevronDown className="pp-icon-sm" />}
+      {expanded ? 'Hide' : item.status === GoalStatus.Submitted ? 'Review' : 'View'}
     </Button>
+  );
+}
+
+function KraFeedbackField({
+  kraId,
+  label,
+  value,
+  onChange,
+}: {
+  kraId: string;
+  label: string;
+  value: string;
+  onChange: (kraId: string, value: string) => void;
+}) {
+  const handleFeedbackInput = (event: React.ChangeEvent<HTMLTextAreaElement>) =>
+    onChange(kraId, event.target.value);
+  return (
+    <Textarea
+      rows={2}
+      value={value}
+      onChange={handleFeedbackInput}
+      aria-label={label}
+      maxLength={1000}
+      placeholder="Feedback on this Goal (needed for Request Changes)"
+    />
   );
 }
 
@@ -62,8 +216,7 @@ export function TeamGoalsPage() {
 
   const [globalFilter, setGlobalFilter] = useState('');
   const [selectedEmp, setSelectedEmp] = useState<TeamGoalRowDto | null>(null);
-  const [changesModalOpen, setChangesModalOpen] = useState(false);
-  const [comment, setComment] = useState('');
+  const [kraComments, setKraComments] = useState<Record<string, string>>({});
   const [reviewError, setReviewError] = useState<string | null>(null);
 
   const teamQuery = useQuery({
@@ -79,21 +232,21 @@ export function TeamGoalsPage() {
   });
 
   const reviewMutation = useMutation({
+    onMutate: () => setReviewError(null),
     mutationFn: ({
       empId,
       decision,
-      note,
+      comments,
     }: {
       empId: string;
       decision: GoalStatus.Approved | GoalStatus.ChangesRequested;
-      note?: string;
+      comments: { kraId: string; comment: string }[];
     }) => {
-      return api.reviewEmployeeGoals(cycleId, empId, decision, note);
+      return api.reviewEmployeeGoals(cycleId, empId, decision, comments);
     },
     onSuccess: () => {
       setReviewError(null);
-      setChangesModalOpen(false);
-      setComment('');
+      setKraComments({});
       queryClient.invalidateQueries({ queryKey: ['team-goals', cycleId] });
       queryClient.invalidateQueries({ queryKey: ['emp-goals', cycleId, selectedEmp?.employeeId] });
       queryClient.invalidateQueries({ queryKey: ['analytics-goals', cycleId] });
@@ -103,38 +256,77 @@ export function TeamGoalsPage() {
     },
   });
 
+  const statusMutation = useMutation({
+    mutationFn: ({ kraId, status }: { kraId: string; status: string }) =>
+      api.updateGoalStatus(cycleId, kraId, status),
+    onSuccess: () => {
+      setReviewError(null);
+      queryClient.invalidateQueries({ queryKey: ['emp-goals', cycleId, selectedEmp?.employeeId] });
+    },
+    onError: (err) => {
+      setReviewError(getErrorMessage(err, 'Progress not updated.'));
+    },
+  });
+
+  const ratingMutation = useMutation({
+    mutationFn: ({ kraId, rating }: { kraId: string; rating: number }) =>
+      api.rateGoal(cycleId, kraId, rating),
+    onSuccess: () => {
+      setReviewError(null);
+      queryClient.invalidateQueries({ queryKey: ['emp-goals', cycleId, selectedEmp?.employeeId] });
+    },
+    onError: (err) => {
+      setReviewError(getErrorMessage(err, 'Rating not saved.'));
+    },
+  });
+
+  const handleGoalRatingChange = (kraId: string, rating: number) => {
+    ratingMutation.mutate({ kraId, rating });
+  };
+
+  const changeDecisionMutation = useMutation({
+    mutationFn: ({ kraId, approve }: { kraId: string; approve: boolean }) =>
+      api.decideGoalChange(cycleId, kraId, approve),
+    onSuccess: () => {
+      setReviewError(null);
+      queryClient.invalidateQueries({ queryKey: ['emp-goals', cycleId, selectedEmp?.employeeId] });
+    },
+    onError: (err) => {
+      setReviewError(getErrorMessage(err, 'Decision not saved.'));
+    },
+  });
+
+  const handleDecideGoalChange = (kraId: string, approve: boolean) => {
+    changeDecisionMutation.mutate({ kraId, approve });
+  };
+
+  const handleGoalProgressChange = (kraId: string, status: string) => {
+    statusMutation.mutate({ kraId, status });
+  };
+
   const handleSelectTeamMember = useCallback((row: TeamGoalRowDto) => {
     setReviewError(null);
-    setSelectedEmp(row);
+    setKraComments({});
+    setSelectedEmp((current) => (current?.employeeId === row.employeeId ? null : row));
   }, []);
-
-  const handleCloseGoalReviewDrawer = () => {
-    setSelectedEmp(null);
-  };
 
   const handleSearchFilterChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setGlobalFilter(event.target.value);
   };
 
-  const handleOpenChangesModal = () => {
-    setReviewError(null);
-    setChangesModalOpen(true);
-  };
+  const handleKraCommentChange = (kraId: string, value: string) =>
+    setKraComments((current) => ({ ...current, [kraId]: value }));
 
-  const handleCloseChangesModal = () => {
-    setChangesModalOpen(false);
-  };
-
-  const handleChangesCommentChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setComment(event.target.value);
-  };
+  const enteredComments = Object.entries(kraComments)
+    .filter(([, text]) => text.trim())
+    .map(([kraId, text]) => ({ kraId, comment: text.trim() }));
 
   const handleApproveEmployeeGoals = () => {
     if (!selectedEmp) return;
     reviewMutation.mutate({
       empId: selectedEmp.employeeId,
       decision: GoalStatus.Approved,
-      note: 'Approved after review.',
+      comments: enteredComments,
     });
   };
 
@@ -143,7 +335,7 @@ export function TeamGoalsPage() {
     reviewMutation.mutate({
       empId: selectedEmp.employeeId,
       decision: GoalStatus.ChangesRequested,
-      note: comment.trim(),
+      comments: enteredComments,
     });
   };
 
@@ -159,6 +351,8 @@ export function TeamGoalsPage() {
       approved: rows.filter((r) => isGoalApprovedOrLocked(r.status)).length,
     };
   }, [rows]);
+
+  const expandedId = selectedEmp?.employeeId;
 
   const columns = useMemo(
     () => [
@@ -189,21 +383,25 @@ export function TeamGoalsPage() {
                     : 'pp-tone-neutral'
               }`}
             >
-              {info.getValue()}
+              {info.getValue() === 'Direct (L1)'
+                ? 'Direct report'
+                : info.getValue() === 'Skip-Level (L2+)'
+                  ? 'Indirect report'
+                  : info.getValue()}
             </span>
             {info.row.original.l1ManagerName && (
-              <Flex className="pp-team-meta">L1: {info.row.original.l1ManagerName}</Flex>
+              <Flex className="pp-team-meta">Manager: {info.row.original.l1ManagerName}</Flex>
             )}
           </Flex>
         ),
       }),
-      columnHelper.accessor('kraCount', {
-        header: 'KRAs',
-        cell: (info) => <span className="pp-numeric">{info.getValue()}</span>,
+      columnHelper.accessor('joinedAtUtc', {
+        header: 'Date of joining',
+        cell: (info) => <span className="tabular-nums">{formatShortDate(info.getValue())}</span>,
       }),
-      columnHelper.accessor('totalWeightage', {
-        header: 'Weightage',
-        cell: (info) => <span className="tabular-nums">{formatPercent(info.getValue())}</span>,
+      columnHelper.accessor('kraCount', {
+        header: 'Goals',
+        cell: (info) => <span className="pp-numeric">{info.getValue()}</span>,
       }),
       columnHelper.accessor('status', {
         header: 'Status',
@@ -212,10 +410,16 @@ export function TeamGoalsPage() {
       columnHelper.display({
         id: 'actions',
         header: '',
-        cell: (info) => <TeamGoalActionButton item={info.row.original} onSelect={handleSelectTeamMember} />,
+        cell: (info) => (
+          <TeamGoalActionButton
+            item={info.row.original}
+            expanded={info.row.original.employeeId === expandedId}
+            onSelect={handleSelectTeamMember}
+          />
+        ),
       }),
     ],
-    [handleSelectTeamMember],
+    [handleSelectTeamMember, expandedId],
   );
 
   const table = useReactTable({
@@ -235,11 +439,112 @@ export function TeamGoalsPage() {
     return <AlertBanner tone="error">Unable to load your team. Reload and try again.</AlertBanner>;
   }
 
+  const renderGoalDetail = () => {
+    const resolvedDetail = detailQuery.data;
+    if (detailQuery.isLoading) {
+      return <LoadingSkeleton className="pp-team-skeleton" />;
+    }
+    if (!resolvedDetail) return null;
+    return (
+      <Flex className="gap-5" direction="col">
+        <Flex align="center" justify="between" wrap="wrap" gap="2" className="pp-team-goal">
+          <Flex direction="row" align="center" gap="2">
+            <StatusPill status={resolvedDetail.status} />
+          </Flex>
+
+          {!cycleClosed && resolvedDetail.status === GoalStatus.Submitted && (
+            <Flex direction="row" align="center" gap="2">
+              <Button
+                type="button"
+                onClick={handleSubmitChangesRequested}
+                disabled={enteredComments.length === 0 || reviewMutation.isPending}
+                variant="amber"
+                size="sm"
+              >
+                <MessageSquareWarning className="pp-icon-sm" /> Request Changes
+              </Button>
+              <ConfirmButton
+                type="button"
+                disabled={reviewMutation.isPending}
+                question="Approve these goals?"
+                detail="The plan is agreed and the employee can no longer edit it."
+                onConfirm={handleApproveEmployeeGoals}
+                size="sm"
+              >
+                <CheckCircle2 className="pp-icon-sm" /> Approve All
+              </ConfirmButton>
+            </Flex>
+          )}
+        </Flex>
+
+        {reviewError && <Toast tone="error">{reviewError}</Toast>}
+
+        {resolvedDetail.kras.length === 0 ? (
+          <p className="pp-hint-sm">Employee has not saved any Goals yet.</p>
+        ) : (
+          <Flex className="gap-3" direction="col">
+            {resolvedDetail.kras.map((kra, idx) => (
+              <Card direction="col" key={kra.id ?? idx} className="p-4">
+                <Flex direction="row" align="start" justify="between" gap="2">
+                  <Flex>
+                    <Flex className="pp-team-goal-title">
+                      {idx + 1}. {kra.title}
+                    </Flex>
+                    {kra.description && <p className="pp-team-goal-note">{kra.description}</p>}
+                  </Flex>
+                  <Badge tone={BadgeTone.Slate}>{goalCategoryLabel(kra.category)}</Badge>
+                </Flex>
+                {isGoalApprovedOrLocked(resolvedDetail.status) && kra.id && (
+                  <Flex direction="row" align="center" gap="2">
+                    <span className="pp-muted-xs">Progress</span>
+                    <GoalProgressSelect
+                      kraId={kra.id}
+                      title={kra.title}
+                      value={kra.status ?? 'NotStarted'}
+                      disabled={statusMutation.isPending}
+                      onChange={handleGoalProgressChange}
+                    />
+                    {kra.status === 'Completed' && (
+                      <GoalRatingStars
+                        kraId={kra.id}
+                        title={kra.title}
+                        value={kra.managerRating}
+                        disabled={ratingMutation.isPending}
+                        onChange={handleGoalRatingChange}
+                      />
+                    )}
+                  </Flex>
+                )}
+                {kra.editRequestStatus === 'Requested' && kra.id && (
+                  <GoalChangeDecision
+                    kraId={kra.id}
+                    reason={kra.editRequestReason}
+                    disabled={changeDecisionMutation.isPending}
+                    handleDecide={handleDecideGoalChange}
+                  />
+                )}
+                {!cycleClosed && resolvedDetail.status === GoalStatus.Submitted && kra.id && (
+                  <KraFeedbackField
+                    kraId={kra.id}
+                    label={`Feedback on Goal ${idx + 1}`}
+                    value={kraComments[kra.id] ?? ''}
+                    onChange={handleKraCommentChange}
+                  />
+                )}
+              </Card>
+            ))}
+          </Flex>
+        )}
+        {selectedEmp && <EmployeeSkillsList employeeId={selectedEmp.employeeId} />}
+      </Flex>
+    );
+  };
+
   return (
     <PageShell data-testid="team-goals-page">
       <PageHeader
         title="Team Goals & Reviews"
-        subtitle="Review KRA/KPI clarity and 100% weightage balance across your reporting tree."
+        subtitle="Review each goal's clarity and track its progress across your reporting tree."
       />
 
       {/* Summary KPI Cards */}
@@ -278,45 +583,14 @@ export function TeamGoalsPage() {
           </Flex>
         </Flex>
 
-        {/* Mobile Card View */}
-        <Flex direction="col" className="pp-mobile-list">
-          {table.getRowModel().rows.map((row) => {
-            const item = row.original;
-            return (
-              <Flex key={row.id} className="pp-card-stack" direction="col">
-                <Flex direction="row" align="start" justify="between" gap="2">
-                  <Flex direction="col">
-                    <Flex direction="row" align="center" gap="1.5" className="pp-name">
-                      <span>{item.fullName}</span>
-                      <span className="pp-team-count">{item.relationship}</span>
-                    </Flex>
-                    <Flex className="pp-muted-xs">
-                      {item.designation} &bull; {item.departmentName}
-                      {item.l1ManagerName ? ` • L1: ${item.l1ManagerName}` : ''}
-                    </Flex>
-                  </Flex>
-                  <StatusPill status={item.status} />
-                </Flex>
-                <Flex direction="row" align="center" justify="between" className="pp-note">
-                  <span className="tabular-nums">
-                    KRAs: <strong>{item.kraCount}</strong> &bull; Weightage:{' '}
-                    <strong>{formatPercent(item.totalWeightage)}</strong>
-                  </span>
-                  <TeamGoalActionButton item={item} onSelect={handleSelectTeamMember} />
-                </Flex>
-              </Flex>
-            );
-          })}
-        </Flex>
-
-        {/* Desktop Table View */}
-        <Flex className="pp-desktop-table">
-          <Table className="pp-data-table">
+        {/* One table for every screen size; a row expands in place to show the goals */}
+        <TableContainer>
+          <Table aria-label="Team goals">
             <TableHeader>
               {table.getHeaderGroups().map((hg) => (
                 <TableRow key={hg.id}>
                   {hg.headers.map((header) => (
-                    <TableHead key={header.id} className="pp-team-cell">
+                    <TableHead key={header.id}>
                       {flexRender(header.column.columnDef.header, header.getContext())}
                     </TableHead>
                   ))}
@@ -325,137 +599,27 @@ export function TeamGoalsPage() {
             </TableHeader>
             <TableBody className="pp-rows">
               {table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id} className="hover:bg-zinc-50/70">
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id} className="pp-team-cell-tall">
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
-                </TableRow>
+                <React.Fragment key={row.id}>
+                  <TableRow className="hover:bg-zinc-50/70">
+                    {row.getVisibleCells().map((cell) => (
+                      <TableCell key={cell.id}>
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                  {row.original.employeeId === expandedId && (
+                    <TableRow>
+                      <TableCell colSpan={columns.length} className="pp-team-expand">
+                        {renderGoalDetail()}
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </React.Fragment>
               ))}
             </TableBody>
           </Table>
-        </Flex>
+        </TableContainer>
       </Card>
-
-      {/* Drill-down Review Drawer */}
-      <Drawer
-        open={Boolean(selectedEmp)}
-        onClose={handleCloseGoalReviewDrawer}
-        title={selectedEmp ? `${selectedEmp.fullName} — Goal Plan` : ''}
-        subtitle={selectedEmp ? `${selectedEmp.designation} • ${selectedEmp.departmentName}` : ''}
-      >
-        {(() => {
-          const resolvedDetail = detailQuery.data;
-          if (detailQuery.isLoading) {
-            return <LoadingSkeleton className="pp-team-skeleton" />;
-          }
-          if (!resolvedDetail) return null;
-          return (
-            <Flex className="gap-5" direction="col">
-              <Flex align="center" justify="between" wrap="wrap" gap="2" className="pp-team-goal">
-                <Flex direction="row" align="center" gap="2">
-                  <StatusPill status={resolvedDetail.status} />
-                  <span className="pp-team-goal-figure">
-                    Total Weightage: {formatPercent(resolvedDetail.totalWeightage)}
-                  </span>
-                </Flex>
-
-                {!cycleClosed && resolvedDetail.status === GoalStatus.Submitted && (
-                  <Flex direction="row" align="center" gap="2">
-                    <Button type="button" onClick={handleOpenChangesModal} variant="amber" size="sm">
-                      <MessageSquareWarning className="pp-icon-sm" /> Request Changes
-                    </Button>
-                    <ConfirmButton
-                      type="button"
-                      disabled={reviewMutation.isPending}
-                      question="Approve these goals?"
-                      detail="The plan is agreed and the employee can no longer edit it."
-                      onConfirm={handleApproveEmployeeGoals}
-                      size="sm"
-                    >
-                      <CheckCircle2 className="pp-icon-sm" /> Approve All
-                    </ConfirmButton>
-                  </Flex>
-                )}
-              </Flex>
-
-              {reviewError && (
-                <AlertBanner tone="error" className="pp-pad-xs">
-                  {reviewError}
-                </AlertBanner>
-              )}
-
-              {resolvedDetail.kras.length === 0 ? (
-                <p className="pp-hint-sm">Employee has not saved any KRAs yet.</p>
-              ) : (
-                <Flex className="gap-3" direction="col">
-                  {resolvedDetail.kras.map((kra, idx) => (
-                    <Card direction="col" key={kra.id ?? idx} className="p-4">
-                      <Flex direction="row" align="start" justify="between" gap="2">
-                        <Flex>
-                          <Flex className="pp-team-goal-title">
-                            {idx + 1}. {kra.title}
-                          </Flex>
-                          {kra.description && <p className="pp-team-goal-note">{kra.description}</p>}
-                        </Flex>
-                        <span className="pp-team-goal-weight">{formatPercent(kra.weightage)}</span>
-                      </Flex>
-                      <Flex className="pp-team-kpis" direction="col">
-                        {kra.kpis.map((kpi, kIdx) => (
-                          <Flex
-                            direction="row"
-                            key={kpi.id ?? kIdx}
-                            align="center"
-                            justify="between"
-                            className="text-xs"
-                          >
-                            <span className="text-muted-foreground">{kpi.metricName}</span>
-                            <span className="pp-team-kpi-value">
-                              {kpi.targetValue} {kpi.unit}
-                            </span>
-                          </Flex>
-                        ))}
-                      </Flex>
-                    </Card>
-                  ))}
-                </Flex>
-              )}
-            </Flex>
-          );
-        })()}
-      </Drawer>
-
-      {/* Mandatory Comment Modal for Request Changes */}
-      <Modal
-        open={changesModalOpen}
-        onClose={handleCloseChangesModal}
-        title="Request Changes on Goal Plan"
-        description="Provide clear, actionable feedback so the employee knows what to revise."
-      >
-        <Flex className="gap-4" direction="col">
-          <Textarea
-            rows={4}
-            value={comment}
-            onChange={handleChangesCommentChange}
-            placeholder="e.g., Please refine KPI targets for KRA 2 and adjust weightages..."
-          />
-          <FieldError message={reviewError ?? undefined} />
-          <Flex direction="row" justify="end" gap="2">
-            <Button type="button" onClick={handleCloseChangesModal} variant="secondary">
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              disabled={!comment.trim() || reviewMutation.isPending}
-              onClick={handleSubmitChangesRequested}
-              variant="warning"
-            >
-              Send Back for Revision
-            </Button>
-          </Flex>
-        </Flex>
-      </Modal>
     </PageShell>
   );
 }

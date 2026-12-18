@@ -54,6 +54,15 @@ export function formatShortDate(value: string | null | undefined): string {
   return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString('en-IN', { dateStyle: 'medium' });
 }
 
+/** "Sep 2025" style month and year, for review periods. */
+export function formatMonthYear(value: string | null | undefined): string {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime())
+    ? value
+    : parsed.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+}
+
 /** Safely extracts a user-facing message from an unknown error instance. */
 export function getErrorMessage(error: unknown, fallback = 'Something went wrong.'): string {
   return error instanceof Error && error.message ? error.message : fallback;

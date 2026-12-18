@@ -1,6 +1,10 @@
 import { getAccessToken, refreshSession } from '@/lib/session';
+import type { ImportRow } from '@/lib/peopleCsv';
 import axios, { AxiosError, type AxiosRequestConfig } from 'axios';
 import type {
+  CycleProgressRow,
+  IdpDto,
+  IdpFields,
   AccessRequestDto,
   AppraisalCycle,
   AppraisalReviewDto,
@@ -16,7 +20,6 @@ import type {
   EmployeeProfile,
   GoalPlanDto,
   GoalsAnalyticsSummary,
-  KraDto,
   L2PrivateNoteDto,
   MyAccessStatusDto,
   NotificationInboxResponse,
@@ -26,6 +29,7 @@ import type {
   PipPlanDto,
   SaveSelfAppraisalRequest,
   SubmitManagerReviewRequest,
+  SkillDto,
   TeamGoalRowDto,
   UserRole,
 } from '@/types/api';
@@ -93,9 +97,17 @@ async function request<T>(url: string, config?: AxiosRequestConfig): Promise<T> 
     if (err instanceof AxiosError) {
       const status = err.response?.status ?? 0;
       const payload = err.response?.data as ErrorPayload | undefined;
+      // Field validation failures arrive as { errors: { field: [message] } }.
+      const fieldMessages =
+        payload?.errors && !Array.isArray(payload.errors)
+          ? Object.values(payload.errors as Record<string, string[]>)
+              .flat()
+              .join(' ')
+          : '';
       const message =
-        payload?.error ??
-        payload?.title ??
+        fieldMessages ||
+        payload?.error ||
+        payload?.title ||
         (status > 0 ? `Request failed (${status})` : err.message || 'Network request failed');
       const code = payload?.code;
       const errors = Array.isArray(payload?.errors) ? payload.errors : undefined;
@@ -112,10 +124,22 @@ const del = <T>(url: string) => request<T>(url, { method: 'DELETE' });
 
 export const api = {
   getMe: () => get<EmployeeProfile>('/api/org/me'),
+  getMyPermissions: () => get<{ permissions: string[] }>('/api/org/me/permissions'),
+  getFeatures: () => get<{ key: string; status: string }[]>('/api/org/features'),
+  getUserPermissions: (id: string) =>
+    get<{ all: string[]; defaults: string[]; extra: string[] }>(`/api/org/admin/users/${id}/permissions`),
+  saveUserPermissions: (id: string, extra: string[]) =>
+    put<{ extra: string[] }>(`/api/org/admin/users/${id}/permissions`, { extra }),
   getDirectory: (q: string, reportsOnly = false, managersOnly = false) =>
     get<DirectoryEntry[]>(
       `/api/org/directory?q=${encodeURIComponent(q)}&reportsOnly=${reportsOnly}${managersOnly ? '&managersOnly=true' : ''}`,
     ),
+  getLookup: (kind: string) => get<string[]>(`/api/org/lookups/${kind}`),
+  addLookup: (kind: string, name: string) => post<string[]>(`/api/org/lookups/${kind}`, { name }),
+  getMySkills: () => get<SkillDto[]>('/api/org/me/skills'),
+  saveMySkills: (skills: { skillName: string; years: number; rating: number }[]) =>
+    put<SkillDto[]>('/api/org/me/skills', { skills }),
+  getEmployeeSkills: (employeeId: string) => get<SkillDto[]>(`/api/org/skills/${employeeId}`),
   getDepartments: () => get<DepartmentDto[]>('/api/org/departments'),
   getCycles: () => get<AppraisalCycle[]>('/api/org/cycles'),
   createCycle: (payload: {
@@ -125,6 +149,9 @@ export const api = {
     goalSettingEnd: string;
     minKras: number;
     maxKras: number;
+    cycleType: 'MidYear' | 'FinalYear';
+    reviewPeriodStart: string;
+    reviewPeriodEnd: string;
   }) => post<AppraisalCycle>('/api/org/cycles', payload),
   activateCycle: (cycleId: string) => post<AppraisalCycle>(`/api/org/cycles/${cycleId}/activate`),
 
@@ -154,7 +181,15 @@ export const api = {
     departmentId: string;
     l1ManagerId?: string | null;
     role: UserRole;
+    responsibility?: string;
+    joinedOn?: string;
+    keyResponsibilities?: string;
   }) => post<EmployeeProfile>('/api/org/admin/users', payload),
+  addDepartment: (name: string) => post<DepartmentDto>('/api/org/departments', { name }),
+  importPeople: (rows: ImportRow[]) =>
+    post<{ created: number; errors: { row: number; message: string }[] }>('/api/org/admin/users/import', {
+      rows,
+    }),
   updateUser: (
     userId: string,
     payload: {
@@ -164,12 +199,30 @@ export const api = {
       l1ManagerId?: string | null;
       role: UserRole;
       isActive: boolean;
+      responsibility?: string;
+      joinedOn?: string;
+      keyResponsibilities?: string;
     },
   ) => put<EmployeeProfile>(`/api/org/admin/users/${userId}`, payload),
 
   getMyGoals: (cycleId: string) => get<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/me`),
-  saveMyGoals: (cycleId: string, kras: KraDto[]) =>
+  saveMyGoals: (cycleId: string, kras: { title: string; description: string; category: string }[]) =>
     put<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/me`, { kras }),
+  updateGoalStatus: (cycleId: string, kraId: string, status: string) =>
+    put<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/${kraId}/status`, { status }),
+  addMyGoal: (cycleId: string, body: { title: string; category: string; description: string }) =>
+    post<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/me/add`, body),
+  requestGoalChange: (cycleId: string, kraId: string, reason: string) =>
+    post<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/${kraId}/edit-request`, { reason }),
+  decideGoalChange: (cycleId: string, kraId: string, approve: boolean) =>
+    post<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/${kraId}/edit-request/decision`, { approve }),
+  editGoal: (
+    cycleId: string,
+    kraId: string,
+    body: { title: string; category: string; description: string },
+  ) => put<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/${kraId}`, body),
+  rateGoal: (cycleId: string, kraId: string, rating: number) =>
+    put<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/${kraId}/rating`, { rating }),
   submitMyGoals: (cycleId: string) => post<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/me/submit`),
 
   getTeamGoals: (cycleId: string) => get<TeamGoalRowDto[]>(`/api/appraisals/cycles/${cycleId}/goals/team`),
@@ -181,25 +234,34 @@ export const api = {
     cycleId: string,
     empId: string,
     decision: 'Approved' | 'ChangesRequested',
-    comment?: string,
+    kraComments: { kraId: string; comment: string }[] = [],
   ) =>
     post<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/employee/${empId}/review`, {
       decision,
-      comment: comment || null,
+      kraComments,
     }),
   unlockEmployeeGoals: (cycleId: string, empId: string, reason: string) =>
     post<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/employee/${empId}/unlock`, { reason }),
 
-  getCompetencyFrameworks: (departmentId?: string, role?: UserRole) => {
+  getCompetencyFrameworks: (departmentId?: string, role?: UserRole, includeInactive?: boolean) => {
     const params = new URLSearchParams();
     if (departmentId) params.set('departmentId', departmentId);
     if (role) params.set('role', role);
+    if (includeInactive) params.set('includeInactive', 'true');
     const query = params.size > 0 ? `?${params.toString()}` : '';
     return get<CompetencyFrameworkDto[]>(`/api/appraisals/competency-frameworks${query}`);
   },
   updateCycle: (
     id: string,
-    payload: { name: string; fiscalYear: string; goalSettingStart: string; goalSettingEnd: string },
+    payload: {
+      name: string;
+      fiscalYear: string;
+      goalSettingStart: string;
+      goalSettingEnd: string;
+      cycleType: 'MidYear' | 'FinalYear';
+      reviewPeriodStart: string;
+      reviewPeriodEnd: string;
+    },
   ) => put<void>(`/api/org/cycles/${id}`, payload),
   closeCycle: (id: string) => post<void>(`/api/org/cycles/${id}/close`),
   reopenCycle: (id: string, reason: string) =>
@@ -227,6 +289,18 @@ export const api = {
       items: Array<Omit<CompetencyFrameworkDto['items'][number], 'id'>>;
     },
   ) => post<CompetencyFrameworkDto>('/api/appraisals/competency-frameworks', payload),
+  getCycleProgress: (cycleId: string) =>
+    get<CycleProgressRow[]>(`/api/appraisals/cycles/${cycleId}/progress`),
+  getMyIdp: (cycleId: string) => get<IdpDto>(`/api/appraisals/cycles/${cycleId}/idp/me`),
+  saveMyIdp: (cycleId: string, body: IdpFields) =>
+    put<IdpDto>(`/api/appraisals/cycles/${cycleId}/idp/me`, body),
+  getEmployeeIdp: (cycleId: string, employeeId: string) =>
+    get<IdpDto>(`/api/appraisals/cycles/${cycleId}/idp/employee/${employeeId}`),
+  signIdp: (cycleId: string, employeeId: string, note?: string) =>
+    post<IdpDto>(`/api/appraisals/cycles/${cycleId}/idp/employee/${employeeId}/sign`, { note: note ?? null }),
+  getPerson: (employeeId: string) => get<EmployeeProfile>(`/api/org/people/${employeeId}`),
+  signReview: (cycleId: string, employeeId: string) =>
+    post<AppraisalReviewDto>(`/api/appraisals/cycles/${cycleId}/reviews/employee/${employeeId}/sign`),
   getMyAppraisalReview: (cycleId: string) =>
     get<AppraisalReviewDto>(`/api/appraisals/cycles/${cycleId}/reviews/me`),
   getEmployeeAppraisalReview: (cycleId: string, employeeId: string) =>

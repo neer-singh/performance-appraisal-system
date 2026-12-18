@@ -154,6 +154,7 @@ public class AppraisalApiIntegrationTests(AppraisalApiFactory factory) : IClassF
         req.Headers.Add(InternalHeaders.GatewaySecret, Secret);
         req.Headers.Add(InternalHeaders.UserId, userId.ToString());
         req.Headers.Add(InternalHeaders.UserRoles, roles);
+        req.Headers.Add(InternalHeaders.UserPermissions, string.Join(",", (roles).Split(',').SelectMany(PermissionCatalog.Defaults).Distinct()));
         req.Headers.Add(InternalHeaders.UserName, name);
         return req;
     }
@@ -235,16 +236,19 @@ public class AppraisalApiIntegrationTests(AppraisalApiFactory factory) : IClassF
         HttpResponseMessage draftResp = await client.SendAsync(draftReq);
         draftResp.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        // 2. Submit at 80% -> 400 Bad Request
-        HttpRequestMessage badSubmit = Authed(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/goals/me/submit", FakeOrgClient.EmpId, AppRoles.Employee);
-        HttpResponseMessage badSubmitResp = await client.SendAsync(badSubmit);
-        badSubmitResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        // 2. Progress cannot be changed while the plan is still a draft
+        GoalPlanDto draftDto = (await draftResp.Content.ReadFromJsonAsync<GoalPlanDto>())!;
+        draftDto.Kras[0].Category.Should().Be("Objective");
+        draftDto.Kras[0].Status.Should().Be("NotStarted");
+        HttpRequestMessage earlyStatus = Authed(HttpMethod.Put, $"/api/appraisals/cycles/{cycleId}/goals/{draftDto.Kras[0].Id}/status", FakeOrgClient.EmpId, AppRoles.Employee);
+        earlyStatus.Content = JsonContent.Create(new UpdateGoalStatusRequest("InProgress"));
+        (await client.SendAsync(earlyStatus)).StatusCode.Should().Be(HttpStatusCode.Conflict);
 
         // 3. Save 100% and submit -> succeeds + emits GoalSubmittedEvent
         HttpRequestMessage fullReq = Authed(HttpMethod.Put, $"/api/appraisals/cycles/{cycleId}/goals/me", FakeOrgClient.EmpId, AppRoles.Employee);
         fullReq.Content = JsonContent.Create(new SaveGoalPlanRequest([
             new KraInput("API Reliability", "Uptime SLA", 60.00m, [new KpiInput("Uptime", "99.95", "%", "Monitor")]),
-            new KraInput("Security", "Zero critical vulns", 40.00m, [new KpiInput("Trivy", "0", "issues", "CI")])
+            new KraInput("Security", "Zero critical vulns", 40.00m, [new KpiInput("Trivy", "0", "count", "CI")])
         ]));
         (await client.SendAsync(fullReq)).StatusCode.Should().Be(HttpStatusCode.OK);
 
@@ -279,7 +283,69 @@ public class AppraisalApiIntegrationTests(AppraisalApiFactory factory) : IClassF
         approveReq.Content = JsonContent.Create(new ReviewGoalPlanRequest("Approved", "Looks solid"));
         HttpResponseMessage approveResp = await client.SendAsync(approveReq);
         approveResp.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await approveResp.Content.ReadFromJsonAsync<GoalPlanDto>())!.Status.Should().Be("Approved");
+        GoalPlanDto approvedDto = (await approveResp.Content.ReadFromJsonAsync<GoalPlanDto>())!;
+        approvedDto.Status.Should().Be("Approved");
+
+        // 6b. Progress: employee moves forward only and never after Completed; manager and admin can set any status
+        Guid kraId = approvedDto.Kras[0].Id;
+        async Task<HttpStatusCode> SetStatus(Guid actor, string role, string status)
+        {
+            HttpRequestMessage req = Authed(HttpMethod.Put, $"/api/appraisals/cycles/{cycleId}/goals/{kraId}/status", actor, role);
+            req.Content = JsonContent.Create(new UpdateGoalStatusRequest(status));
+            return (await client.SendAsync(req)).StatusCode;
+        }
+
+        (await SetStatus(FakeOrgClient.EmpId, AppRoles.Employee, "InProgress")).Should().Be(HttpStatusCode.OK);
+        (await SetStatus(FakeOrgClient.EmpId, AppRoles.Employee, "NotStarted")).Should().Be(HttpStatusCode.Conflict);
+        (await SetStatus(FakeOrgClient.EmpId, AppRoles.Employee, "Bogus")).Should().Be(HttpStatusCode.BadRequest);
+        (await SetStatus(FakeOrgClient.EmpId, AppRoles.Employee, "Completed")).Should().Be(HttpStatusCode.OK);
+        (await SetStatus(FakeOrgClient.EmpId, AppRoles.Employee, "InProgress")).Should().Be(HttpStatusCode.Conflict);
+        (await SetStatus(FakeOrgClient.UnrelatedL1Id, AppRoles.Manager, "InProgress")).Should().Be(HttpStatusCode.Forbidden);
+        (await SetStatus(FakeOrgClient.L1Id, AppRoles.Manager, "InProgress")).Should().Be(HttpStatusCode.OK);
+        (await SetStatus(FakeOrgClient.HrId, AppRoles.Admin, "NotStarted")).Should().Be(HttpStatusCode.OK);
+
+        // 6c. Rating: only after Completed, 1 to 5, by manager in tree or admin
+        async Task<HttpStatusCode> Rate(Guid actor, string role, int rating)
+        {
+            HttpRequestMessage req = Authed(HttpMethod.Put, $"/api/appraisals/cycles/{cycleId}/goals/{kraId}/rating", actor, role);
+            req.Content = JsonContent.Create(new RateGoalRequest(rating));
+            return (await client.SendAsync(req)).StatusCode;
+        }
+
+        (await Rate(FakeOrgClient.L1Id, AppRoles.Manager, 4)).Should().Be(HttpStatusCode.Conflict);
+        (await SetStatus(FakeOrgClient.EmpId, AppRoles.Employee, "Completed")).Should().Be(HttpStatusCode.OK);
+        (await Rate(FakeOrgClient.L1Id, AppRoles.Manager, 6)).Should().Be(HttpStatusCode.BadRequest);
+        (await Rate(FakeOrgClient.EmpId, AppRoles.Employee, 5)).Should().Be(HttpStatusCode.Forbidden);
+        (await Rate(FakeOrgClient.UnrelatedL1Id, AppRoles.Manager, 5)).Should().Be(HttpStatusCode.Forbidden);
+        (await Rate(FakeOrgClient.L1Id, AppRoles.Manager, 4)).Should().Be(HttpStatusCode.OK);
+        (await Rate(FakeOrgClient.HrId, AppRoles.Admin, 5)).Should().Be(HttpStatusCode.OK);
+        (await SetStatus(FakeOrgClient.L1Id, AppRoles.Manager, "InProgress")).Should().Be(HttpStatusCode.OK);
+        (await SetStatus(FakeOrgClient.HrId, AppRoles.Admin, "NotStarted")).Should().Be(HttpStatusCode.OK);
+
+        // 6d. Add a goal any time; change request -> manager approval -> employee edit
+        HttpRequestMessage addReq = Authed(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/goals/me/add", FakeOrgClient.EmpId, AppRoles.Employee);
+        addReq.Content = JsonContent.Create(new AddGoalRequest("Mentor two juniors", "PersonalDevelopment", "Weekly pairing"));
+        HttpResponseMessage addResp = await client.SendAsync(addReq);
+        addResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await addResp.Content.ReadFromJsonAsync<GoalPlanDto>())!.Kras.Select(k => k.Title).Should().Contain("Mentor two juniors");
+
+        async Task<HttpStatusCode> EditStep(HttpMethod method, string path, Guid actor, string role, object body)
+        {
+            HttpRequestMessage req = Authed(method, $"/api/appraisals/cycles/{cycleId}/goals/{kraId}{path}", actor, role);
+            req.Content = JsonContent.Create(body);
+            return (await client.SendAsync(req)).StatusCode;
+        }
+
+        var edited = new EditGoalRequest("Improve reliability", "Objective", "Updated scope");
+        (await EditStep(HttpMethod.Put, "", FakeOrgClient.EmpId, AppRoles.Employee, edited)).Should().Be(HttpStatusCode.Conflict);
+        (await EditStep(HttpMethod.Post, "/edit-request", FakeOrgClient.EmpId, AppRoles.Employee, new GoalEditRequest(""))).Should().Be(HttpStatusCode.BadRequest);
+        (await EditStep(HttpMethod.Post, "/edit-request", FakeOrgClient.EmpId, AppRoles.Employee, new GoalEditRequest("Scope changed"))).Should().Be(HttpStatusCode.OK);
+        (await EditStep(HttpMethod.Post, "/edit-request", FakeOrgClient.EmpId, AppRoles.Employee, new GoalEditRequest("Again"))).Should().Be(HttpStatusCode.Conflict);
+        (await EditStep(HttpMethod.Post, "/edit-request/decision", FakeOrgClient.EmpId, AppRoles.Employee, new GoalEditDecisionRequest(true))).Should().Be(HttpStatusCode.Forbidden);
+        (await EditStep(HttpMethod.Post, "/edit-request/decision", FakeOrgClient.UnrelatedL1Id, AppRoles.Manager, new GoalEditDecisionRequest(true))).Should().Be(HttpStatusCode.Forbidden);
+        (await EditStep(HttpMethod.Post, "/edit-request/decision", FakeOrgClient.L1Id, AppRoles.Manager, new GoalEditDecisionRequest(true))).Should().Be(HttpStatusCode.OK);
+        (await EditStep(HttpMethod.Put, "", FakeOrgClient.EmpId, AppRoles.Employee, edited)).Should().Be(HttpStatusCode.OK);
+        (await EditStep(HttpMethod.Put, "", FakeOrgClient.EmpId, AppRoles.Employee, edited)).Should().Be(HttpStatusCode.Conflict);
 
         // 7. Admin Unlocks with mandatory reason -> ChangesRequested + AuditLog + GoalUnlockedEvent
         HttpRequestMessage unlockReq = Authed(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/goals/employee/{FakeOrgClient.EmpId}/unlock", FakeOrgClient.HrId, AppRoles.Admin, "Prangya");
@@ -345,7 +411,7 @@ public class AppraisalApiIntegrationTests(AppraisalApiFactory factory) : IClassF
     }
 
     [Fact]
-    public async Task EmployeeSelfReviewRedactsManagerFeedbackUntilCalibrated()
+    public async Task EmployeeNeverSeesManagerFeedback()
     {
         Guid cycleId = FakeOrgClient.CycleId;
         Guid employeeId = FakeOrgClient.RedactedEmpId;
@@ -406,7 +472,67 @@ public class AppraisalApiIntegrationTests(AppraisalApiFactory factory) : IClassF
         HttpResponseMessage afterResp = await client.SendAsync(Authed(HttpMethod.Get, $"/api/appraisals/cycles/{cycleId}/reviews/me", employeeId, AppRoles.Employee));
         AppraisalReviewDto? afterCal = await afterResp.Content.ReadFromJsonAsync<AppraisalReviewDto>();
         afterCal!.Status.Should().Be("Calibrated");
+        // Once calibration is done the review is final and the employee sees it.
         afterCal.CompositeScore.Should().Be(4.0m);
         afterCal.L2Strengths.Should().Be("Uncalibrated L2 strength");
+    }
+
+    [Fact]
+    public async Task Idp_EmployeeWritesAndSigns_ThenTheManagerSignsOff()
+    {
+        Guid cycleId = FakeOrgClient.CycleId;
+        HttpClient client = factory.CreateClient();
+        string url = $"/api/appraisals/cycles/{cycleId}/idp";
+
+        HttpRequestMessage Put(Guid actor, string role, SaveIdpRequest body)
+        {
+            HttpRequestMessage r = Authed(HttpMethod.Put, $"{url}/me", actor, role);
+            r.Content = JsonContent.Create(body);
+            return r;
+        }
+
+        HttpRequestMessage Sign(Guid actor, string role, Guid employee, string? note = null)
+        {
+            HttpRequestMessage r = Authed(HttpMethod.Post, $"{url}/employee/{employee}/sign", actor, role);
+            r.Content = JsonContent.Create(new SignIdpRequest(note));
+            return r;
+        }
+
+        // Nothing written yet: an empty plan, and nobody can sign it.
+        IdpDto? empty = await (await client.SendAsync(Authed(HttpMethod.Get, $"{url}/me", FakeOrgClient.EmpId, AppRoles.Employee)))
+            .Content.ReadFromJsonAsync<IdpDto>();
+        empty!.ShortTermGoals.Should().BeEmpty();
+        (await client.SendAsync(Sign(FakeOrgClient.EmpId, AppRoles.Employee, FakeOrgClient.EmpId))).StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        (await client.SendAsync(Put(FakeOrgClient.EmpId, AppRoles.Employee, new SaveIdpRequest(new string('x', 4001), null, null, null, null, null, null))))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        HttpResponseMessage saved = await client.SendAsync(Put(FakeOrgClient.EmpId, AppRoles.Employee,
+            new SaveIdpRequest("Learn .NET\nLearn Azure", "Become an Engineering Manager", "Strong React", "Backend", "PoCs", "Mentoring time", "Quarterly review")));
+        saved.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await saved.Content.ReadFromJsonAsync<IdpDto>())!.ShortTermGoals.Should().Contain("Azure");
+
+        // The manager sees it but cannot sign before the employee does; others cannot see it at all.
+        (await client.SendAsync(Authed(HttpMethod.Get, $"{url}/employee/{FakeOrgClient.EmpId}", FakeOrgClient.L1Id, AppRoles.Manager)))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.SendAsync(Authed(HttpMethod.Get, $"{url}/employee/{FakeOrgClient.EmpId}", FakeOrgClient.UnrelatedL1Id, AppRoles.Manager)))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await client.SendAsync(Authed(HttpMethod.Get, $"{url}/employee/{FakeOrgClient.EmpId}", FakeOrgClient.OtherEmpId, AppRoles.Employee)))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await client.SendAsync(Sign(FakeOrgClient.L1Id, AppRoles.Manager, FakeOrgClient.EmpId))).StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        HttpResponseMessage employeeSigned = await client.SendAsync(Sign(FakeOrgClient.EmpId, AppRoles.Employee, FakeOrgClient.EmpId));
+        employeeSigned.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await employeeSigned.Content.ReadFromJsonAsync<IdpDto>())!.EmployeeSignedAtUtc.Should().NotBeNull();
+        (await client.SendAsync(Sign(FakeOrgClient.EmpId, AppRoles.Employee, FakeOrgClient.EmpId))).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await client.SendAsync(Put(FakeOrgClient.EmpId, AppRoles.Employee, new SaveIdpRequest("changed", null, null, null, null, null, null))))
+            .StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        (await client.SendAsync(Sign(FakeOrgClient.UnrelatedL1Id, AppRoles.Manager, FakeOrgClient.EmpId))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        HttpResponseMessage managerSigned = await client.SendAsync(Sign(FakeOrgClient.L1Id, AppRoles.Manager, FakeOrgClient.EmpId, "Good plan"));
+        managerSigned.StatusCode.Should().Be(HttpStatusCode.OK);
+        IdpDto? signed = await managerSigned.Content.ReadFromJsonAsync<IdpDto>();
+        signed!.ManagerSignedAtUtc.Should().NotBeNull();
+        signed.ManagerNote.Should().Be("Good plan");
+        (await client.SendAsync(Sign(FakeOrgClient.L1Id, AppRoles.Manager, FakeOrgClient.EmpId))).StatusCode.Should().Be(HttpStatusCode.Conflict);
     }
 }

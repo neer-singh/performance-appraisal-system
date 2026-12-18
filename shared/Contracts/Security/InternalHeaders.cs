@@ -5,6 +5,7 @@ public static class InternalHeaders
     public const string GatewaySecret = "X-Internal-Gateway-Secret";
     public const string UserId = "X-User-Id";
     public const string UserRoles = "X-User-Roles";
+    public const string UserPermissions = "X-User-Permissions";
     public const string UserEmail = "X-User-Email";
     public const string UserName = "X-User-Name";
     public const string CorrelationId = "X-Correlation-Id";

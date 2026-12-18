@@ -202,6 +202,22 @@ describe('PasswordLoginGate', () => {
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy();
   });
 
+  it('signs in with Enter when the browser filled the fields without telling React', async () => {
+    authClient.defaults.adapter = adapterFor((config) => {
+      if (config.url === '/api/auth/refresh') return { status: 401 };
+      if (config.url === '/api/auth/login') return { status: 200, data: session() };
+      return { status: 200, data: {} };
+    });
+
+    renderGate();
+    const username = (await screen.findByLabelText('Username')) as HTMLInputElement;
+    const password = screen.getByLabelText('Password') as HTMLInputElement;
+    username.value = 'rakesh'; // what autofill does: no change event
+    password.value = 'saved-password';
+    fireEvent.submit(password.form as HTMLFormElement); // pressing Enter in the field submits its form
+    expect(await screen.findByText('Hello Rakesh Mandal')).toBeTruthy();
+  });
+
   it('restores a session from the refresh cookie and returns to sign-in when it ends', async () => {
     authClient.defaults.adapter = adapterFor(() => ({ status: 200, data: session() }));
 

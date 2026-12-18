@@ -51,20 +51,20 @@ public class FeedbackServiceTests
         (AppraisalDbContext db, FeedbackService service) = Create();
         var request = new CreateFeedbackRequest([Provider], "Project work");
 
-        (await service.RequestAsync(Cycle, Employee, Outsider, [AppRoles.Manager], request, default)).StatusCode.Should().Be(403);
-        (await service.RequestAsync(Cycle, Employee, Employee, [AppRoles.Admin], request, default)).StatusCode.Should().Be(403);
-        (await service.RequestAsync(Cycle, Employee, L1, [AppRoles.Manager], request, default)).Success.Should().BeTrue();
-        (await service.RequestAsync(Cycle, Employee, L2, [AppRoles.Manager], request, default)).StatusCode.Should().Be(409);
+        (await service.RequestAsync(Cycle, Employee, Outsider, PermissionCatalog.Defaults(AppRoles.Manager), request, default)).StatusCode.Should().Be(403);
+        (await service.RequestAsync(Cycle, Employee, Employee, PermissionCatalog.Defaults(AppRoles.Admin), request, default)).StatusCode.Should().Be(403);
+        (await service.RequestAsync(Cycle, Employee, L1, PermissionCatalog.Defaults(AppRoles.Manager), request, default)).Success.Should().BeTrue();
+        (await service.RequestAsync(Cycle, Employee, L2, PermissionCatalog.Defaults(AppRoles.Manager), request, default)).StatusCode.Should().Be(409);
 
         Guid id = (await db.FeedbackRequests.SingleAsync()).Id;
         var response = new SubmitFeedbackRequest(4, "Reliable");
-        (await service.SubmitAsync(Cycle, id, Outsider, [AppRoles.Employee], response, default)).StatusCode.Should().Be(404);
-        (await service.SubmitAsync(Cycle, id, Provider, [AppRoles.Employee], response, default)).Success.Should().BeTrue();
-        (await service.SubmitAsync(Cycle, id, Provider, [AppRoles.Employee], response, default)).StatusCode.Should().Be(409);
+        (await service.SubmitAsync(Cycle, id, Outsider, PermissionCatalog.Defaults(AppRoles.Employee), response, default)).StatusCode.Should().Be(404);
+        (await service.SubmitAsync(Cycle, id, Provider, PermissionCatalog.Defaults(AppRoles.Employee), response, default)).Success.Should().BeTrue();
+        (await service.SubmitAsync(Cycle, id, Provider, PermissionCatalog.Defaults(AppRoles.Employee), response, default)).StatusCode.Should().Be(409);
 
-        (await service.ResultsAsync(Cycle, Employee, L2, [AppRoles.Manager], default)).Data!.Single().Score.Should().Be(4);
-        (await service.ResultsAsync(Cycle, Employee, Admin, [AppRoles.Admin], default)).Success.Should().BeTrue();
-        (await service.ResultsAsync(Cycle, Employee, Employee, [AppRoles.Employee], default)).StatusCode.Should().Be(403);
-        (await service.ResultsAsync(Cycle, Employee, Provider, [AppRoles.Employee], default)).StatusCode.Should().Be(403);
+        (await service.ResultsAsync(Cycle, Employee, L2, PermissionCatalog.Defaults(AppRoles.Manager), default)).Data!.Single().Score.Should().Be(4);
+        (await service.ResultsAsync(Cycle, Employee, Admin, PermissionCatalog.Defaults(AppRoles.Admin), default)).Success.Should().BeTrue();
+        (await service.ResultsAsync(Cycle, Employee, Employee, PermissionCatalog.Defaults(AppRoles.Employee), default)).StatusCode.Should().Be(403);
+        (await service.ResultsAsync(Cycle, Employee, Provider, PermissionCatalog.Defaults(AppRoles.Employee), default)).StatusCode.Should().Be(403);
     }
 }

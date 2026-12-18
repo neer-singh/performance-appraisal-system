@@ -15,7 +15,8 @@ public record OrgUserDto(
     string? L1ManagerEmail,
     Guid? L2ManagerId,
     string? L2ManagerName,
-    string Role);
+    string Role,
+    DateTime? JoinedAtUtc = null);
 
 public record OrgCycleDto(
     Guid Id,
@@ -23,7 +24,8 @@ public record OrgCycleDto(
     string FiscalYear,
     string Status,
     int MinKras,
-    int MaxKras);
+    int MaxKras,
+    string CycleType = "FinalYear");
 
 public record OrgDepartmentDto(Guid Id, string Name, string Code);
 

@@ -1,10 +1,13 @@
+import { StarRating } from '@/components/ui/StarRating';
+import { usePermissions } from '@/context/usePermissions';
+import { Toast } from '@/components/ui/Toast';
 import { useCycleClosed } from '@/context/useCycleClosed';
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
 import { getErrorMessage } from '@/lib/utils';
-import { BadgeTone, UserRole } from '@/types/enums';
+import { BadgeTone } from '@/types/enums';
 import type { DirectoryEntry, FeedbackResultDto, FeedbackTaskDto } from '@/types/api';
 import {
   AlertBanner,
@@ -20,12 +23,9 @@ import {
   LoadingSkeleton,
   PageHeader,
   PageShell,
-  Select,
   Textarea,
 } from '@/components/ui';
 import { PersonSearch } from '@/components/ui/PersonSearch';
-
-const SCORES = [1, 2, 3, 4, 5].map((score) => ({ value: String(score), label: `${score} / 5` }));
 
 function TaskRow({ cycleId, task }: { cycleId: string; task: FeedbackTaskDto }) {
   const queryClient = useQueryClient();
@@ -37,7 +37,7 @@ function TaskRow({ cycleId, task }: { cycleId: string; task: FeedbackTaskDto }) 
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['feedback-tasks', cycleId] }),
   });
 
-  const handleScoreChange = (value: string) => setScore(Number(value));
+  const handlePickFeedbackStar = (value: number) => setScore(value);
   const handleCommentChange = (event: React.ChangeEvent<HTMLTextAreaElement>) =>
     setComment(event.target.value);
   const handleSubmitFeedbackTask = () => submit.mutate();
@@ -53,14 +53,7 @@ function TaskRow({ cycleId, task }: { cycleId: string; task: FeedbackTaskDto }) 
       {task.note && <p className="pp-hint-xs">{task.note}</p>}
       {!task.submittedAtUtc && !cycleClosed && (
         <>
-          <Select
-            value={score ? String(score) : ''}
-            placeholder="Select rating"
-            onValueChange={handleScoreChange}
-            aria-label={`Rating for ${task.employeeName}`}
-            className="w-32"
-            options={SCORES}
-          />
+          <StarRating value={score} label={task.employeeName} handlePickStar={handlePickFeedbackStar} />
           <Textarea
             aria-label={`Feedback comment for ${task.employeeName}`}
             maxLength={2000}
@@ -69,9 +62,7 @@ function TaskRow({ cycleId, task }: { cycleId: string; task: FeedbackTaskDto }) 
             placeholder="Choose a rating and write a comment"
           />
           {submit.isError && (
-            <AlertBanner tone="error">
-              {getErrorMessage(submit.error, 'Unable to submit feedback.')}
-            </AlertBanner>
+            <Toast tone="error">{getErrorMessage(submit.error, 'Unable to submit feedback.')}</Toast>
           )}
           <Button
             size="sm"
@@ -82,6 +73,45 @@ function TaskRow({ cycleId, task }: { cycleId: string; task: FeedbackTaskDto }) 
           </Button>
         </>
       )}
+    </Flex>
+  );
+}
+
+/** Average, response rate and a 1-5 spread of the ratings that have come back. */
+function RatingSummary({ results }: { results: FeedbackResultDto[] }) {
+  const rated = results.filter((r) => r.submittedAtUtc && typeof r.score === 'number');
+  if (results.length === 0) return null;
+  const average = rated.length ? rated.reduce((sum, r) => sum + (r.score ?? 0), 0) / rated.length : null;
+
+  return (
+    <Flex direction="col" gap="3" className="pp-feedback-summary" data-testid="feedback-rating-summary">
+      <Flex direction="row" wrap="wrap" gap="6">
+        <Flex direction="col">
+          <span className="pp-feedback-figure">{average === null ? '—' : average.toFixed(1)}</span>
+          <span className="pp-hint-xs">Average rating out of 5</span>
+        </Flex>
+        <Flex direction="col">
+          <span className="pp-feedback-figure">
+            {rated.length} of {results.length}
+          </span>
+          <span className="pp-hint-xs">People have replied</span>
+        </Flex>
+      </Flex>
+      <Flex direction="col" gap="1" aria-label="How the ratings are spread">
+        {[5, 4, 3, 2, 1].map((score) => {
+          const count = rated.filter((r) => r.score === score).length;
+          const percent = rated.length ? Math.round((count / rated.length) * 100) : 0;
+          return (
+            <Flex key={score} direction="row" align="center" gap="2" className="pp-feedback-bar-row">
+              <span className="pp-feedback-bar-label">{score} / 5</span>
+              <Flex className="pp-feedback-bar-track">
+                <Flex className="pp-feedback-bar-fill" style={{ width: `${percent}%` }} />
+              </Flex>
+              <span className="pp-feedback-bar-count">{count}</span>
+            </Flex>
+          );
+        })}
+      </Flex>
     </Flex>
   );
 }
@@ -182,9 +212,7 @@ function ManageFeedback({ cycleId }: { cycleId: string }) {
                 <Label htmlFor="feedback-note">Note to providers (optional)</Label>
                 <Textarea id="feedback-note" maxLength={1000} value={note} onChange={handleNoteChange} />
                 {request.isError && (
-                  <AlertBanner tone="error">
-                    {getErrorMessage(request.error, 'Unable to request feedback.')}
-                  </AlertBanner>
+                  <Toast tone="error">{getErrorMessage(request.error, 'Unable to request feedback.')}</Toast>
                 )}
                 <Button disabled={providers.length === 0 || request.isPending} onClick={handleRequest}>
                   Send request
@@ -197,6 +225,7 @@ function ManageFeedback({ cycleId }: { cycleId: string }) {
                 {getErrorMessage(results.error, 'Unable to load feedback.')}
               </AlertBanner>
             )}
+            <RatingSummary results={results.data ?? []} />
             {(results.data ?? []).map((result) => (
               <ResultRow key={result.id} result={result} />
             ))}
@@ -209,20 +238,21 @@ function ManageFeedback({ cycleId }: { cycleId: string }) {
 }
 
 export function Feedback360Page() {
-  const { currentUser, activeCycle } = useAuth();
+  const { activeCycle } = useAuth();
   const cycleId = activeCycle?.id ?? '';
   const tasks = useQuery({
     queryKey: ['feedback-tasks', cycleId],
     queryFn: () => api.getMyFeedbackTasks(cycleId),
     enabled: Boolean(cycleId),
   });
-  const canRequest = currentUser?.role === UserRole.Manager || currentUser?.role === UserRole.Admin;
+  const { can } = usePermissions();
+  const canRequest = can('feedback.request');
 
   if (tasks.isLoading) return <LoadingSkeleton className="h-72" />;
 
   return (
     <PageShell data-testid="feedback-360-page">
-      <PageHeader title="360° Feedback" subtitle={activeCycle?.fiscalYear ?? ''} />
+      <PageHeader title="360 Degree Feedback" subtitle={activeCycle?.fiscalYear ?? ''} />
       {canRequest && <ManageFeedback cycleId={cycleId} />}
       <Card>
         <CardHeader>

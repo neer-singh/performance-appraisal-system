@@ -1,3 +1,4 @@
+import { Toast } from '@/components/ui/Toast';
 import { useEffect, useState } from 'react';
 import { HubConnectionBuilder, HubConnectionState, LogLevel } from '@microsoft/signalr';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -6,7 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { getAccessToken } from '@/lib/session';
 import { api } from '@/lib/api';
 import type { InAppNotificationDto, NotificationInboxResponse } from '@/types/api';
-import { Drawer, Flex } from '@/components/ui';
+import { Flex, Popover, PopoverContent, PopoverTrigger } from '@/components/ui';
 import { Button } from '@/components/ui/Button';
 
 function NotificationItemCard({
@@ -132,12 +133,8 @@ export function NotificationCenter() {
   const items = inboxQuery.data?.items ?? [];
   const unreadCount = inboxQuery.data?.unreadCount ?? 0;
 
-  const handleOpenNotificationDrawer = () => {
-    setOpen(true);
-  };
-
-  const handleCloseNotificationDrawer = () => {
-    setOpen(false);
+  const handleNotificationPopoverChange = (next: boolean) => {
+    setOpen(next);
   };
 
   const handleDismissNotificationToast = () => {
@@ -153,26 +150,31 @@ export function NotificationCenter() {
   };
 
   return (
-    <>
-      <Button
-        type="button"
-        onClick={handleOpenNotificationDrawer}
-        aria-label={`Notifications (${unreadCount} unread)`}
-        variant="secondary"
-        size="sm"
-        className="relative"
-      >
-        <Bell className="pp-bell-icon" />
-        <span
-          title={
-            effectiveConnected
-              ? 'SignalR live notifications connected'
-              : 'Connecting real-time notifications...'
-          }
-          className={`pp-live-dot ${effectiveConnected ? 'bg-emerald-500' : 'bg-zinc-300'}`}
-        />
-        {unreadCount > 0 && <span className="pp-bell-count">{unreadCount}</span>}
-      </Button>
+    <Popover open={open} onOpenChange={handleNotificationPopoverChange}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          aria-label={`Notifications (${unreadCount} unread)`}
+          variant="secondary"
+          size="sm"
+          className="relative"
+        >
+          <Bell className="pp-bell-icon" />
+          <span
+            title={
+              effectiveConnected
+                ? 'SignalR live notifications connected'
+                : 'Connecting real-time notifications...'
+            }
+            className={`pp-live-dot ${effectiveConnected ? 'bg-emerald-500' : 'bg-zinc-300'}`}
+          />
+          {unreadCount > 0 && <span className="pp-bell-count">{unreadCount}</span>}
+        </Button>
+      </PopoverTrigger>
+
+      {(markReadMutation.isError || markAllMutation.isError) && (
+        <Toast tone="error">Could not mark the notification as read.</Toast>
+      )}
 
       {toast && (
         <Flex direction="row" role="status" className="pp-toast">
@@ -193,13 +195,16 @@ export function NotificationCenter() {
         </Flex>
       )}
 
-      <Drawer
-        open={open}
-        onClose={handleCloseNotificationDrawer}
-        title={`Notifications (${unreadCount} unread)`}
-        subtitle={connected ? 'New ones appear as they happen' : 'Showing your saved inbox'}
-      >
-        <Flex className="gap-3" direction="col">
+      <PopoverContent className="pp-notice-popover" aria-label="Notifications">
+        <Flex direction="row" align="center" justify="between" gap="2" className="pp-notice-head">
+          <Flex direction="col">
+            <span className="pp-card-title">Notifications ({unreadCount} unread)</span>
+            <span className="pp-hint-xs">
+              {connected ? 'New ones appear as they happen' : 'Showing your saved inbox'}
+            </span>
+          </Flex>
+        </Flex>
+        <Flex className="pp-notice-list" direction="col">
           {unreadCount > 0 && (
             <Flex justify="end">
               <Button
@@ -225,7 +230,7 @@ export function NotificationCenter() {
             <NotificationItemCard key={item.id} item={item} onMarkRead={handleMarkNotificationRead} />
           ))}
         </Flex>
-      </Drawer>
-    </>
+      </PopoverContent>
+    </Popover>
   );
 }

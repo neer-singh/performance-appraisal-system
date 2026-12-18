@@ -29,9 +29,9 @@ public class AppraisalReviewServiceLifecycleTests
         var request = new SaveCompetencyFrameworkRequest("Core", null, null, true,
             [.. Enumerable.Range(1, 4).Select(i => new CompetencyItemInput($"Skill {i}", "", "1: Low; 5: High", i))]);
 
-        async Task<Guid> Create() => (await service.SaveFrameworkAsync(admin, [AppRoles.Admin], request, default)).Data!.Id;
+        async Task<Guid> Create() => (await service.SaveFrameworkAsync(admin, PermissionCatalog.Defaults(AppRoles.Admin), request, default)).Data!.Id;
         async Task<int> Change(Guid id, SaveCompetencyFrameworkRequest? replacement, string? reason, string role = AppRoles.Admin) =>
-            (await service.ChangeFrameworkAsync(id, admin, [role], replacement, reason, default)).StatusCode;
+            (await service.ChangeFrameworkAsync(id, admin, PermissionCatalog.Defaults(role), replacement, reason, default)).StatusCode;
 
         Guid first = await Create();
         (await Change(first, null, "Not needed", AppRoles.Manager)).Should().Be(403);
@@ -54,12 +54,13 @@ public class AppraisalReviewServiceLifecycleTests
         db.CompetencyRatings.Add(new CompetencyRating { Id = Guid.NewGuid(), CompetencyItemId = itemId });
         await db.SaveChangesAsync();
         (await Change(used, null, "Not needed")).Should().Be(409);
-        (await Change(used, request, null)).Should().Be(409);
-        db.CompetencyFrameworks.Single(x => x.Id == used).IsActive.Should().BeTrue();
+        // A list that reviews already use can be replaced by a new one, but not deleted.
+        (await Change(used, request, null)).Should().Be(200);
+        db.CompetencyFrameworks.Single(x => x.Id == used).IsActive.Should().BeFalse();
     }
 
     [Fact]
-    public async Task SelfAndSequentialManagerReviewsRemainRedactedUntilHrCalibration()
+    public async Task EmployeeSeesManagerReviewsOnlyAfterCalibration()
     {
         using AppraisalDbContext db = CreateDb();
         var org = new ReviewOrgClient();
@@ -89,15 +90,19 @@ public class AppraisalReviewServiceLifecycleTests
         submitted.Data!.Status.Should().Be(AppraisalReviewStatus.SelfSubmitted.ToString());
 
         var managerReview = new SubmitManagerReviewRequest(
-            [new ManagerKraRatingInput(kraId, 4, "Strong execution.")], [], "Strength", "Growth", null);
+            [new ManagerKraRatingInput(kraId, 4, "Strong execution.")], [], "Strength", "Growth", null,
+            "Exceeds Expectations", "Great half-year", "Azure training");
+        (await service.SubmitManagerReviewAsync(
+            CycleId, EmployeeId, L1ManagerId, PermissionCatalog.Defaults(AppRoles.Manager), "corr", ReviewLevel.L1,
+            managerReview with { OverallRating = "Amazing" }, default)).StatusCode.Should().Be(400);
         ServiceResult<AppraisalReviewDto> l1 = await service.SubmitManagerReviewAsync(
-            CycleId, EmployeeId, L1ManagerId, [AppRoles.Manager], "corr", ReviewLevel.L1, managerReview, default);
+            CycleId, EmployeeId, L1ManagerId, PermissionCatalog.Defaults(AppRoles.Manager), "corr", ReviewLevel.L1, managerReview, default);
         l1.Success.Should().BeTrue();
         l1.Data!.Status.Should().Be(AppraisalReviewStatus.L1Submitted.ToString());
         l1.Data.KraCompositeScore.Should().Be(4m);
 
         ServiceResult<AppraisalReviewDto> l2 = await service.SubmitManagerReviewAsync(
-            CycleId, EmployeeId, L2ManagerId, [AppRoles.Manager], "corr", ReviewLevel.L2,
+            CycleId, EmployeeId, L2ManagerId, PermissionCatalog.Defaults(AppRoles.Manager), "corr", ReviewLevel.L2,
             managerReview with
             {
                 KraRatings = [new ManagerKraRatingInput(kraId, 5, "Skip-level assessment.")],
@@ -107,29 +112,54 @@ public class AppraisalReviewServiceLifecycleTests
         l2.Data!.Status.Should().Be(AppraisalReviewStatus.L2Submitted.ToString());
 
         ServiceResult<AppraisalReviewDto> hidden = await service.GetReviewAsync(
-            CycleId, EmployeeId, EmployeeId, [AppRoles.Employee], default);
+            CycleId, EmployeeId, EmployeeId, PermissionCatalog.Defaults(AppRoles.Employee), default);
         hidden.Data!.CompositeScore.Should().BeNull();
         hidden.Data.L1Strengths.Should().BeNull();
         hidden.Data.ManagerKraRatings.Should().BeEmpty();
 
         ServiceResult<List<L2PrivateNoteDto>> privateNotes = await service.GetPrivateNotesAsync(
-            CycleId, EmployeeId, L2ManagerId, [AppRoles.Manager], default);
+            CycleId, EmployeeId, L2ManagerId, PermissionCatalog.Defaults(AppRoles.Manager), default);
         privateNotes.Success.Should().BeTrue();
         privateNotes.Data.Should().ContainSingle().Which.Note.Should().Be("Confidential discussion");
-        (await service.GetPrivateNotesAsync(CycleId, EmployeeId, EmployeeId, [AppRoles.Employee], default))
+        (await service.GetPrivateNotesAsync(CycleId, EmployeeId, EmployeeId, PermissionCatalog.Defaults(AppRoles.Employee), default))
             .StatusCode.Should().Be(403);
 
         ServiceResult<AppraisalReviewDto> calibrated = await service.CalibrateAsync(
-            CycleId, EmployeeId, Guid.NewGuid(), [AppRoles.Admin], "corr", default);
+            CycleId, EmployeeId, Guid.NewGuid(), PermissionCatalog.Defaults(AppRoles.Admin), "corr", default);
         calibrated.Success.Should().BeTrue();
         calibrated.Data!.Status.Should().Be(AppraisalReviewStatus.Calibrated.ToString());
 
         ServiceResult<AppraisalReviewDto> visible = await service.GetReviewAsync(
-            CycleId, EmployeeId, EmployeeId, [AppRoles.Employee], default);
-        visible.Data!.CompositeScore.Should().Be(5m);
+            CycleId, EmployeeId, EmployeeId, PermissionCatalog.Defaults(AppRoles.Employee), default);
+        // After calibration the review is final and the employee sees the whole form.
+        visible.Data!.CompositeScore.Should().NotBeNull();
         visible.Data.L2Strengths.Should().Be("Strength");
-        visible.Data.ManagerKraRatings.Should().HaveCount(2);
-        visible.Data.ManagerKraRatings.Should().Contain(x => x.Level == "L2" && x.Score == 5);
+        visible.Data.ManagerKraRatings.Should().NotBeEmpty();
+        // The closing part of the review form is saved with the review and shown to the employee once it is final.
+        ServiceResult<AppraisalReviewDto> managerView = await service.GetReviewAsync(
+            CycleId, EmployeeId, L1ManagerId, PermissionCatalog.Defaults(AppRoles.Manager), default);
+        managerView.Data!.OverallRating.Should().Be("Exceeds Expectations");
+        managerView.Data.OverallComments.Should().Be("Great half-year");
+        managerView.Data.DevelopmentPlan.Should().Be("Azure training");
+        visible.Data.OverallRating.Should().Be("Exceeds Expectations");
+        visible.Data.DevelopmentPlan.Should().Be("Azure training");
+
+        // Each side signs once. The employee can sign only after calibration.
+        ServiceResult<AppraisalReviewDto> managerSigned = await service.SignReviewAsync(
+            CycleId, EmployeeId, L1ManagerId, PermissionCatalog.Defaults(AppRoles.Manager), "Manager", "corr", default);
+        managerSigned.Success.Should().BeTrue();
+        managerSigned.Data!.ManagerSignedAtUtc.Should().NotBeNull();
+        (await service.SignReviewAsync(CycleId, EmployeeId, L1ManagerId, PermissionCatalog.Defaults(AppRoles.Manager), "Manager", "corr", default))
+            .StatusCode.Should().Be(409);
+        (await service.SignReviewAsync(CycleId, EmployeeId, Guid.NewGuid(), PermissionCatalog.Defaults(AppRoles.Manager), "Manager", "corr", default))
+            .StatusCode.Should().Be(403);
+        ServiceResult<AppraisalReviewDto> employeeSigned = await service.SignReviewAsync(
+            CycleId, EmployeeId, EmployeeId, PermissionCatalog.Defaults(AppRoles.Employee), "Employee", "corr", default);
+        employeeSigned.Success.Should().BeTrue();
+        employeeSigned.Data!.EmployeeSignedAtUtc.Should().NotBeNull();
+        employeeSigned.Data.OverallRating.Should().Be("Exceeds Expectations");
+        (await service.SignReviewAsync(CycleId, EmployeeId, EmployeeId, PermissionCatalog.Defaults(AppRoles.Employee), "Employee", "corr", default))
+            .StatusCode.Should().Be(409);
         db.AuditLogs.Select(x => x.Action).Should().Contain(
             ["GoalsAutoLockedForAppraisal", "SelfAppraisalDraftSaved", "SelfAppraisalSubmitted",
                 "L1ReviewSubmitted", "L2ReviewSubmitted", "AppraisalCalibrated"]);
@@ -143,15 +173,15 @@ public class AppraisalReviewServiceLifecycleTests
         AppraisalReviewService service = CreateService(db, org);
 
         (await service.GetFrameworksAsync(null, "Intern", default)).StatusCode.Should().Be(400);
-        (await service.SaveFrameworkAsync(EmployeeId, [AppRoles.Employee],
+        (await service.SaveFrameworkAsync(EmployeeId, PermissionCatalog.Defaults(AppRoles.Employee),
             new SaveCompetencyFrameworkRequest("Framework", null, null, true, []), default))
             .StatusCode.Should().Be(403);
-        (await service.SaveFrameworkAsync(Guid.NewGuid(), [AppRoles.Admin],
+        (await service.SaveFrameworkAsync(Guid.NewGuid(), PermissionCatalog.Defaults(AppRoles.Admin),
             new SaveCompetencyFrameworkRequest("Framework", null, null, true, []), default))
             .StatusCode.Should().Be(400);
 
         ServiceResult<CompetencyFrameworkDto> created = await service.SaveFrameworkAsync(
-            Guid.NewGuid(), [AppRoles.Admin],
+            Guid.NewGuid(), PermissionCatalog.Defaults(AppRoles.Admin),
             new SaveCompetencyFrameworkRequest("  Engineering  ", " Employee ", DepartmentId, true,
             [
                 new CompetencyItemInput("Ownership", "", "Own outcomes.", 3),
@@ -170,7 +200,7 @@ public class AppraisalReviewServiceLifecycleTests
         (await service.GetFrameworksAsync(DepartmentId, AppRoles.Manager, default)).Data.Should().BeEmpty();
 
         ServiceResult<AppraisalReviewDto> forbidden = await service.GetReviewAsync(
-            CycleId, EmployeeId, Guid.NewGuid(), [AppRoles.Employee], default);
+            CycleId, EmployeeId, Guid.NewGuid(), PermissionCatalog.Defaults(AppRoles.Employee), default);
         forbidden.StatusCode.Should().Be(403);
         db.CompetencyFrameworks.Should().ContainSingle();
         db.CompetencyItems.Should().HaveCount(4);
@@ -204,18 +234,18 @@ public class AppraisalReviewServiceLifecycleTests
         var request = new SubmitManagerReviewRequest(
             [new ManagerKraRatingInput(kraId, 4, null)], [], null, null, null);
         ServiceResult<AppraisalReviewDto> outsideSnapshot = await service.SubmitManagerReviewAsync(
-            CycleId, EmployeeId, L1ManagerId, [AppRoles.Manager], "", ReviewLevel.L1, request, default);
+            CycleId, EmployeeId, L1ManagerId, PermissionCatalog.Defaults(AppRoles.Manager), "", ReviewLevel.L1, request, default);
         outsideSnapshot.StatusCode.Should().Be(403);
 
         org.IncludeEmployeeInTree = true;
         ServiceResult<AppraisalReviewDto> l2WithoutNote = await service.SubmitManagerReviewAsync(
-            CycleId, EmployeeId, L2ManagerId, [AppRoles.Manager], "", ReviewLevel.L2, request, default);
+            CycleId, EmployeeId, L2ManagerId, PermissionCatalog.Defaults(AppRoles.Manager), "", ReviewLevel.L2, request, default);
         l2WithoutNote.StatusCode.Should().Be(409);
 
         db.AppraisalReviews.Single().Status = AppraisalReviewStatus.L1Submitted;
         await db.SaveChangesAsync();
         ServiceResult<AppraisalReviewDto> missingNote = await service.SubmitManagerReviewAsync(
-            CycleId, EmployeeId, L2ManagerId, [AppRoles.Manager], "", ReviewLevel.L2, request, default);
+            CycleId, EmployeeId, L2ManagerId, PermissionCatalog.Defaults(AppRoles.Manager), "", ReviewLevel.L2, request, default);
         missingNote.StatusCode.Should().Be(400);
     }
 

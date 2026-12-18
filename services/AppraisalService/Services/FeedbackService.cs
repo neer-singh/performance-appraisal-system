@@ -19,12 +19,12 @@ public class FeedbackService(AppraisalDbContext db, IOrgClient org, IPublishEndp
     public const int MaxProvidersPerEmployee = 20;
 
     public async Task<ServiceResult<List<FeedbackResultDto>>> RequestAsync(
-        Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> roles,
+        Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> permissions,
         CreateFeedbackRequest request, CancellationToken ct)
     {
-        if (!await CanManageFeedback(cycleId, employeeId, actorId, roles, ct))
+        if (!await CanManageFeedback(cycleId, employeeId, actorId, permissions, ct))
         {
-            return Fail<List<FeedbackResultDto>>(403, "Only the employee's L1 or L2 manager, or Admin, can request feedback.");
+            return Fail<List<FeedbackResultDto>>(403, "Only the employee's manager or senior manager, or Admin, can request feedback.");
         }
 
         List<Guid> providerIds = request.ProviderIds?.Distinct().ToList() ?? [];
@@ -77,7 +77,7 @@ public class FeedbackService(AppraisalDbContext db, IOrgClient org, IPublishEndp
                 Note = note
             };
             db.FeedbackRequests.Add(row);
-            Audit(actorId, roles, "FeedbackRequested", row);
+            Audit(actorId, permissions, "FeedbackRequested", row);
             // Publish before saving: with the bus outbox the event commits atomically with this change.
             await NotificationHelper.SendAsync(
                 publishEndpoint,
@@ -94,15 +94,15 @@ public class FeedbackService(AppraisalDbContext db, IOrgClient org, IPublishEndp
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException) { return Fail<List<FeedbackResultDto>>(409, "Feedback was already requested."); }
 
-        return await ResultsAsync(cycleId, employeeId, actorId, roles, ct);
+        return await ResultsAsync(cycleId, employeeId, actorId, permissions, ct);
     }
 
     public async Task<ServiceResult<List<FeedbackResultDto>>> ResultsAsync(
-        Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> roles, CancellationToken ct)
+        Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> permissions, CancellationToken ct)
     {
-        if (!await CanManageFeedback(cycleId, employeeId, actorId, roles, ct))
+        if (!await CanManageFeedback(cycleId, employeeId, actorId, permissions, ct))
         {
-            return Fail<List<FeedbackResultDto>>(403, "Only the employee's L1 or L2 manager, or Admin, can see this feedback.");
+            return Fail<List<FeedbackResultDto>>(403, "Only the employee's manager or senior manager, or Admin, can see this feedback.");
         }
 
         List<FeedbackRequest> rows = await db.FeedbackRequests
@@ -135,7 +135,7 @@ public class FeedbackService(AppraisalDbContext db, IOrgClient org, IPublishEndp
     }
 
     public async Task<ServiceResult<FeedbackTaskDto>> SubmitAsync(
-        Guid cycleId, Guid requestId, Guid actorId, IReadOnlyCollection<string> roles,
+        Guid cycleId, Guid requestId, Guid actorId, IReadOnlyCollection<string> permissions,
         SubmitFeedbackRequest request, CancellationToken ct)
     {
         string comment = request.Comment?.Trim() ?? string.Empty;
@@ -159,7 +159,7 @@ public class FeedbackService(AppraisalDbContext db, IOrgClient org, IPublishEndp
         row.Score = request.Score;
         row.Comment = comment;
         row.SubmittedAtUtc = DateTime.UtcNow;
-        Audit(actorId, roles, "FeedbackSubmitted", row);
+        Audit(actorId, permissions, "FeedbackSubmitted", row);
         await db.SaveChangesAsync(ct);
 
         Dictionary<Guid, string> names = await NamesAsync([row.EmployeeId], ct);
@@ -167,7 +167,7 @@ public class FeedbackService(AppraisalDbContext db, IOrgClient org, IPublishEndp
     }
 
     private async Task<bool> CanManageFeedback(
-        Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> roles, CancellationToken ct)
+        Guid cycleId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> permissions, CancellationToken ct)
     {
         // Nobody reads or raises feedback about themselves, Admin included.
         if (actorId == employeeId)
@@ -175,13 +175,13 @@ public class FeedbackService(AppraisalDbContext db, IOrgClient org, IPublishEndp
             return false;
         }
 
-        if (roles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase))
+        if (Perm.Has(permissions, "people.read.all"))
         {
             return true;
         }
 
         CanManageDto relation = await org.CanManageAsync(actorId, employeeId, cycleId, ct);
-        return relation.CanManage && relation.Relationship is "L1" or "L2";
+        return Perm.Has(permissions, "feedback.request") && relation.CanManage && relation.Relationship is "L1" or "L2";
     }
 
     private async Task<Dictionary<Guid, string>> NamesAsync(IEnumerable<Guid> ids, CancellationToken ct)
@@ -195,13 +195,12 @@ public class FeedbackService(AppraisalDbContext db, IOrgClient org, IPublishEndp
         return names;
     }
 
-    private void Audit(Guid actorId, IReadOnlyCollection<string> roles, string action, FeedbackRequest row) =>
+    private void Audit(Guid actorId, IReadOnlyCollection<string> permissions, string action, FeedbackRequest row) =>
         db.AuditLogs.Add(new AuditLog
         {
             Id = Guid.NewGuid(),
             ActorId = actorId,
-            ActorRole = roles.Contains(AppRoles.Admin, StringComparer.OrdinalIgnoreCase)
-                ? AppRoles.Admin : roles.FirstOrDefault() ?? string.Empty,
+            ActorRole = Perm.Label(permissions),
             Action = action,
             EntityType = nameof(FeedbackRequest),
             EntityId = row.Id,

@@ -49,18 +49,18 @@ public class Phase3AndPipLifecycleTests
 
         // Calibration session + listing + audit
         ServiceResult<Guid> session = await service.CreateCalibrationSessionAsync(
-            Cycle, Admin, [AppRoles.Admin], new CreateCalibrationSessionRequest("Org Calibration"), default);
+            Cycle, Admin, PermissionCatalog.Defaults(AppRoles.Admin), new CreateCalibrationSessionRequest("Org Calibration"), default);
         session.Success.Should().BeTrue();
-        (await service.GetCalibrationSessionsAsync(Cycle, [AppRoles.Manager], default)).Data.Should().ContainSingle();
-        (await service.AdjustCalibrationAsync(Cycle, session.Data, Employee, Admin, [AppRoles.Admin],
+        (await service.GetCalibrationSessionsAsync(Cycle, PermissionCatalog.Defaults(AppRoles.Manager), default)).Data.Should().ContainSingle();
+        (await service.AdjustCalibrationAsync(Cycle, session.Data, Employee, Admin, PermissionCatalog.Defaults(AppRoles.Admin),
             "corr-1", new CalibrationAdjustmentRequest(3, 3, "High performer"), default)).Success.Should().BeTrue();
-        (await service.GetCalibrationAsync(Cycle, session.Data, L1, [AppRoles.Manager], default)).Data.Should().ContainSingle();
-        (await service.GetCalibrationAsync(Cycle, session.Data, Admin, [AppRoles.Admin], default)).Data.Should().ContainSingle();
-        (await service.GetCalibrationAuditAsync(Cycle, session.Data, Employee, Admin, [AppRoles.Admin], default))
+        (await service.GetCalibrationAsync(Cycle, session.Data, L1, PermissionCatalog.Defaults(AppRoles.Manager), default)).Data.Should().ContainSingle();
+        (await service.GetCalibrationAsync(Cycle, session.Data, Admin, PermissionCatalog.Defaults(AppRoles.Admin), default)).Data.Should().ContainSingle();
+        (await service.GetCalibrationAuditAsync(Cycle, session.Data, Employee, Admin, PermissionCatalog.Defaults(AppRoles.Admin), default))
             .Data.Should().ContainSingle();
 
         // Compensation requires calibrated appraisal first
-        (await service.RecommendCompensationAsync(Cycle, Employee, L1, [AppRoles.Manager],
+        (await service.RecommendCompensationAsync(Cycle, Employee, L1, PermissionCatalog.Defaults(AppRoles.Manager),
             new CompensationRecommendationRequest(8m, true, "Merit raise"), default)).StatusCode.Should().Be(409);
 
         db.AppraisalReviews.Add(new AppraisalReview
@@ -75,40 +75,40 @@ public class Phase3AndPipLifecycleTests
         await db.SaveChangesAsync();
 
         // Exceeding cap returns 400
-        (await service.RecommendCompensationAsync(Cycle, Employee, L1, [AppRoles.Manager],
+        (await service.RecommendCompensationAsync(Cycle, Employee, L1, PermissionCatalog.Defaults(AppRoles.Manager),
             new CompensationRecommendationRequest(15m, true, "Over cap"), default)).StatusCode.Should().Be(400);
 
         ServiceResult<CompensationRecommendationDto> rec = await service.RecommendCompensationAsync(
-            Cycle, Employee, L1, [AppRoles.Manager],
+            Cycle, Employee, L1, PermissionCatalog.Defaults(AppRoles.Manager),
             new CompensationRecommendationRequest(8.5m, true, "Strong delivery"), default);
         rec.Success.Should().BeTrue();
         rec.Data!.Status.Should().Be("PendingManager");
 
         // Duplicate recommendation returns 409
-        (await service.RecommendCompensationAsync(Cycle, Employee, L1, [AppRoles.Manager],
+        (await service.RecommendCompensationAsync(Cycle, Employee, L1, PermissionCatalog.Defaults(AppRoles.Manager),
             new CompensationRecommendationRequest(8m, false, "Dup"), default)).StatusCode.Should().Be(409);
 
         // Manager approval (by L2, not L1) and Admin approval
-        (await service.DecideCompensationAsync(Cycle, rec.Data.Id, L1, [AppRoles.Manager], "manager",
+        (await service.DecideCompensationAsync(Cycle, rec.Data.Id, L1, PermissionCatalog.Defaults(AppRoles.Manager), "manager",
             new CompensationDecisionRequest("Approve", "Self-approve blocked"), default)).StatusCode.Should().Be(403);
 
         ServiceResult<CompensationRecommendationDto> mgrApproved = await service.DecideCompensationAsync(
-            Cycle, rec.Data.Id, L2, [AppRoles.Manager], "manager",
+            Cycle, rec.Data.Id, L2, PermissionCatalog.Defaults(AppRoles.Manager), "manager",
             new CompensationDecisionRequest("Approve", "L2 concurs"), default);
         mgrApproved.Success.Should().BeTrue();
         mgrApproved.Data!.Status.Should().Be("PendingAdmin");
 
         // Employee cannot see compensation before final Admin approval
-        (await service.GetCompensationAsync(Cycle, Employee, Employee, [AppRoles.Employee], default))
+        (await service.GetCompensationAsync(Cycle, Employee, Employee, PermissionCatalog.Defaults(AppRoles.Employee), default))
             .StatusCode.Should().Be(404);
 
         ServiceResult<CompensationRecommendationDto> adminApproved = await service.DecideCompensationAsync(
-            Cycle, rec.Data.Id, Admin, [AppRoles.Admin], "admin",
+            Cycle, rec.Data.Id, Admin, PermissionCatalog.Defaults(AppRoles.Admin), "admin",
             new CompensationDecisionRequest("Approve", "Final HR sign-off"), default);
         adminApproved.Success.Should().BeTrue();
         adminApproved.Data!.Status.Should().Be("Approved");
 
-        (await service.GetCompensationAsync(Cycle, Employee, Employee, [AppRoles.Employee], default))
+        (await service.GetCompensationAsync(Cycle, Employee, Employee, PermissionCatalog.Defaults(AppRoles.Employee), default))
             .Success.Should().BeTrue();
     }
 
@@ -119,50 +119,50 @@ public class Phase3AndPipLifecycleTests
         var service = new PipService(db, new TestOrg());
 
         ServiceResult<PipPlanDto> created = await service.CreateAsync(
-            Cycle, Employee, L1, [AppRoles.Manager],
+            Cycle, Employee, L1, PermissionCatalog.Defaults(AppRoles.Manager),
             new CreatePipRequest("Improve reliability", "Zero Sev1", "D30", "D60", "D90"), default);
         Guid planId = created.Data!.Id;
 
-        await service.AcknowledgeAsync(Cycle, planId, Employee, [AppRoles.Employee],
+        await service.CosignAsync(Cycle, planId, Admin, PermissionCatalog.Defaults(AppRoles.Admin), default);
+        await service.AcknowledgeAsync(Cycle, planId, Employee, PermissionCatalog.Defaults(AppRoles.Employee),
             new PipAcknowledgementRequest("Acknowledged"), default);
-        await service.CosignAsync(Cycle, planId, Admin, [AppRoles.Admin], default);
 
         // Check-in requires valid note and belonging milestone
-        (await service.AddCheckInAsync(Cycle, planId, L1, [AppRoles.Manager],
+        (await service.AddCheckInAsync(Cycle, planId, L1, PermissionCatalog.Defaults(AppRoles.Manager),
             new CreatePipCheckInRequest(Guid.NewGuid(), "Bad milestone"), default)).StatusCode.Should().Be(400);
 
         ServiceResult<PipCheckInDto> checkIn = await service.AddCheckInAsync(
-            Cycle, planId, L1, [AppRoles.Manager],
+            Cycle, planId, L1, PermissionCatalog.Defaults(AppRoles.Manager),
             new CreatePipCheckInRequest(created.Data.Milestones[0].Id, "Good first check-in"), default);
         checkIn.Success.Should().BeTrue();
 
         // Completing before all milestones are Completed returns 409
-        (await service.CompleteAsync(Cycle, planId, L1, [AppRoles.Manager],
+        (await service.CompleteAsync(Cycle, planId, L1, PermissionCatalog.Defaults(AppRoles.Manager),
             new PipDecisionRequest("Done"), default)).StatusCode.Should().Be(409);
 
         foreach (PipMilestoneDto m in created.Data.Milestones)
         {
             ServiceResult<PipMilestoneDto> updated = await service.UpdateMilestoneAsync(
-                Cycle, planId, m.Id, L1, [AppRoles.Manager],
+                Cycle, planId, m.Id, L1, PermissionCatalog.Defaults(AppRoles.Manager),
                 new UpdatePipMilestoneRequest("Completed", $"Updated {m.DayNumber}"), default);
             updated.Success.Should().BeTrue();
         }
 
         // Cannot reopen completed milestone
-        (await service.UpdateMilestoneAsync(Cycle, planId, created.Data.Milestones[0].Id, L1, [AppRoles.Manager],
+        (await service.UpdateMilestoneAsync(Cycle, planId, created.Data.Milestones[0].Id, L1, PermissionCatalog.Defaults(AppRoles.Manager),
             new UpdatePipMilestoneRequest("InProgress", null), default)).StatusCode.Should().Be(409);
 
         ServiceResult<PipPlanDto> completed = await service.CompleteAsync(
-            Cycle, planId, L1, [AppRoles.Manager], new PipDecisionRequest("All milestones met"), default);
+            Cycle, planId, L1, PermissionCatalog.Defaults(AppRoles.Manager), new PipDecisionRequest("All milestones met"), default);
         completed.Success.Should().BeTrue();
         completed.Data!.Status.Should().Be("Completed");
 
         // Second PIP can be cancelled
         ServiceResult<PipPlanDto> second = await service.CreateAsync(
-            Cycle, Employee, L1, [AppRoles.Manager],
+            Cycle, Employee, L1, PermissionCatalog.Defaults(AppRoles.Manager),
             new CreatePipRequest("Second plan", "Criteria", "D30", "D60", "D90"), default);
         ServiceResult<PipPlanDto> cancelled = await service.CancelAsync(
-            Cycle, second.Data!.Id, Admin, [AppRoles.Admin], new PipDecisionRequest("Role changed"), default);
+            Cycle, second.Data!.Id, Admin, PermissionCatalog.Defaults(AppRoles.Admin), new PipDecisionRequest("Role changed"), default);
         cancelled.Success.Should().BeTrue();
         cancelled.Data!.Status.Should().Be("Cancelled");
     }
@@ -179,13 +179,13 @@ public class Phase3AndPipLifecycleTests
                     [new KpiInput("SLA", "99.9", "%", "Datadog")])
             ]), default);
         await goalService.SubmitAsync(Cycle, Employee, AppRoles.Employee, "corr", default);
-        await goalService.ReviewAsync(Cycle, Employee, L1, "Kavita", [AppRoles.Manager], "corr",
+        await goalService.ReviewAsync(Cycle, Employee, L1, "Kavita", PermissionCatalog.Defaults(AppRoles.Manager), "corr",
             new ReviewGoalPlanRequest("Approved", "Looks good"), default);
 
-        (await goalService.LockAsync(Cycle, Employee, L1, [AppRoles.Manager], "corr", default))
+        (await goalService.LockAsync(Cycle, Employee, L1, PermissionCatalog.Defaults(AppRoles.Manager), "corr", default))
             .StatusCode.Should().Be(403);
         ServiceResult<GoalPlanDto> locked = await goalService.LockAsync(
-            Cycle, Employee, Admin, [AppRoles.Admin], "corr", default);
+            Cycle, Employee, Admin, PermissionCatalog.Defaults(AppRoles.Admin), "corr", default);
         locked.Success.Should().BeTrue();
         locked.Data!.Status.Should().Be("Locked");
     }

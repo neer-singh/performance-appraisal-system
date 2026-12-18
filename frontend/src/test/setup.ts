@@ -19,3 +19,16 @@ if (!Element.prototype.hasPointerCapture) {
 if (!Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = () => undefined;
 }
+
+// Permissions follow the faked user's kind, so page tests do not need to fake the permissions API.
+jest.mock('@/context/usePermissions', () => ({
+  usePermissions: () => {
+    const { useAuth } = jest.requireActual<typeof import('@/context/AuthContext')>('@/context/AuthContext');
+    const mocked = jest.requireMock<typeof import('@/context/AuthContext')>('@/context/AuthContext');
+    const auth = (mocked?.useAuth ?? useAuth)();
+    const { permissionsFor } = jest.requireActual<typeof import('./permissionsFor')>('./permissionsFor');
+    const held = new Set(permissionsFor(auth.currentUser?.role));
+    return { can: (key: string) => held.has(key), isLoading: false };
+  },
+  useFeatureStatus: () => () => 'Working',
+}));

@@ -10,6 +10,33 @@ public static class AppraisalSchemaInitializer
     private static readonly string[] Phase2Statements =
     [
         """
+        CREATE TABLE IF NOT EXISTS kpi_actuals (
+            "Id" uuid PRIMARY KEY,
+            "GoalSelfRatingId" uuid NOT NULL REFERENCES goal_self_ratings ("Id") ON DELETE CASCADE,
+            "KpiId" uuid NOT NULL,
+            "ActualValue" character varying(120) NOT NULL
+        )
+        """,
+        "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_kpi_actuals_GoalSelfRatingId_KpiId\" ON kpi_actuals (\"GoalSelfRatingId\", \"KpiId\")",
+        "ALTER TABLE kras ADD COLUMN IF NOT EXISTS \"Category\" character varying(30) NOT NULL DEFAULT 'Objective'",
+        "ALTER TABLE kras ADD COLUMN IF NOT EXISTS \"Status\" character varying(20) NOT NULL DEFAULT 'NotStarted'",
+        "ALTER TABLE kras ADD COLUMN IF NOT EXISTS \"ManagerRating\" integer NULL",
+        "ALTER TABLE kras ADD COLUMN IF NOT EXISTS \"EditRequestStatus\" character varying(20) NOT NULL DEFAULT 'None'",
+        "ALTER TABLE kras ADD COLUMN IF NOT EXISTS \"EditRequestReason\" character varying(1000) NULL",
+        "ALTER TABLE kpis ADD COLUMN IF NOT EXISTS \"Direction\" character varying(10) NOT NULL DEFAULT 'Higher'",
+        // Targets are plain numbers now; drop old comparison signs such as ">=95".
+        "UPDATE kpis SET \"TargetValue\" = regexp_replace(\"TargetValue\", '^[<>=\\s]+', '') WHERE \"TargetValue\" ~ '^[<>=\\s]+'",
+        """
+        CREATE TABLE IF NOT EXISTS kra_feedback (
+            "Id" uuid PRIMARY KEY,
+            "KraReviewId" uuid NOT NULL REFERENCES kra_reviews ("Id") ON DELETE CASCADE,
+            "KraId" uuid NOT NULL,
+            "KraTitle" character varying(200) NOT NULL,
+            "Comment" character varying(1000) NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS "IX_kra_feedback_KraReviewId" ON kra_feedback ("KraReviewId");
+        """,
+        """
         CREATE TABLE IF NOT EXISTS appraisal_reviews (
             "Id" uuid PRIMARY KEY,
             "CycleId" uuid NOT NULL,
@@ -98,7 +125,13 @@ public static class AppraisalSchemaInitializer
         """CREATE INDEX IF NOT EXISTS "IX_competency_frameworks_Role_DepartmentId_IsActive" ON competency_frameworks ("Role", "DepartmentId", "IsActive")""",
         """CREATE UNIQUE INDEX IF NOT EXISTS "IX_goal_self_ratings_AppraisalReviewId_KraId" ON goal_self_ratings ("AppraisalReviewId", "KraId")""",
         """CREATE UNIQUE INDEX IF NOT EXISTS "IX_manager_kra_ratings_AppraisalReviewId_KraId_Level" ON manager_kra_ratings ("AppraisalReviewId", "KraId", "Level")""",
-        """CREATE UNIQUE INDEX IF NOT EXISTS "IX_competency_ratings_AppraisalReviewId_CompetencyItemId_Level" ON competency_ratings ("AppraisalReviewId", "CompetencyItemId", "Level")"""
+        """CREATE UNIQUE INDEX IF NOT EXISTS "IX_competency_ratings_AppraisalReviewId_CompetencyItemId_Level" ON competency_ratings ("AppraisalReviewId", "CompetencyItemId", "Level")""",
+        "ALTER TABLE appraisal_reviews ADD COLUMN IF NOT EXISTS \"OverallRating\" character varying(30) NULL",
+        "ALTER TABLE appraisal_reviews ADD COLUMN IF NOT EXISTS \"OverallComments\" character varying(2000) NULL",
+        "ALTER TABLE appraisal_reviews ADD COLUMN IF NOT EXISTS \"DevelopmentPlan\" character varying(2000) NULL",
+        "ALTER TABLE appraisal_reviews ADD COLUMN IF NOT EXISTS \"EmployeeSignedAtUtc\" timestamp with time zone NULL",
+        "ALTER TABLE appraisal_reviews ADD COLUMN IF NOT EXISTS \"ManagerSignedAtUtc\" timestamp with time zone NULL",
+        "ALTER TABLE appraisal_reviews ADD COLUMN IF NOT EXISTS \"ManagerSignedById\" uuid NULL"
     ];
 
     private static readonly string[] Phase3Statements =
@@ -344,7 +377,19 @@ public static class AppraisalSchemaInitializer
         """CREATE INDEX IF NOT EXISTS "IX_OutboxMessage_ExpirationTime" ON "OutboxMessage" ("ExpirationTime")""",
         """CREATE UNIQUE INDEX IF NOT EXISTS "IX_OutboxMessage_InboxMessageId_InboxConsumerId_SequenceNumber" ON "OutboxMessage" ("InboxMessageId", "InboxConsumerId", "SequenceNumber")""",
         """CREATE UNIQUE INDEX IF NOT EXISTS "IX_OutboxMessage_OutboxId_SequenceNumber" ON "OutboxMessage" ("OutboxId", "SequenceNumber")""",
-        """CREATE INDEX IF NOT EXISTS "IX_OutboxState_Created" ON "OutboxState" ("Created")"""
+        """CREATE INDEX IF NOT EXISTS "IX_OutboxState_Created" ON "OutboxState" ("Created")""",
+        """
+        CREATE TABLE IF NOT EXISTS idp_plans (
+            "Id" uuid NOT NULL PRIMARY KEY, "CycleId" uuid NOT NULL, "EmployeeId" uuid NOT NULL,
+            "ShortTermGoals" character varying(4000) NOT NULL DEFAULT '', "LongTermGoals" character varying(4000) NOT NULL DEFAULT '',
+            "Strengths" character varying(4000) NOT NULL DEFAULT '', "AreasForImprovement" character varying(4000) NOT NULL DEFAULT '',
+            "DevelopmentActivities" character varying(4000) NOT NULL DEFAULT '', "SupportNeeded" character varying(4000) NOT NULL DEFAULT '',
+            "ProgressTracking" character varying(4000) NOT NULL DEFAULT '', "ManagerNote" character varying(2000) NULL,
+            "EmployeeSignedAtUtc" timestamp with time zone NULL, "ManagerSignedAtUtc" timestamp with time zone NULL,
+            "ManagerSignedById" uuid NULL, "CreatedAtUtc" timestamp with time zone NOT NULL, "UpdatedAtUtc" timestamp with time zone NOT NULL
+        )
+        """,
+        """CREATE UNIQUE INDEX IF NOT EXISTS "IX_idp_plans_CycleId_EmployeeId" ON idp_plans ("CycleId", "EmployeeId")"""
     ];
 
     /// <summary>Adds the transactional outbox tables to databases created before the outbox existed.</summary>

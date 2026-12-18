@@ -95,7 +95,7 @@ public sealed class NotificationServiceTests
 
         InAppNotificationDto notification = fixture.Store.GetForUser(message.EmployeeEmail).Should().ContainSingle().Which;
         notification.Subject.Should().Contain("Avery");
-        notification.Body.Should().Contain("3 KRA(s)");
+        notification.Body.Should().Contain("3 goals");
         emailSender.Verify(
             x => x.SendHtmlAsync(
                 message.EmployeeEmail,

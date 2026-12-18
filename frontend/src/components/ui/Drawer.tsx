@@ -3,6 +3,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
+import { handleOutsideInteraction } from '@/components/ui/toastHost';
 import { Flex } from '@/components/ui/Layout';
 
 const sheetVariants = cva('pp-drawer', {
@@ -52,6 +53,7 @@ export function Sheet({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="pp-drawer-overlay" />
         <DialogPrimitive.Content
+          onInteractOutside={handleOutsideInteraction}
           className={cn(sheetVariants({ side, tone }), className)}
           aria-describedby={undefined}
         >

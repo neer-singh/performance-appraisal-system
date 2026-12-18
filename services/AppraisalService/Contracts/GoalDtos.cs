@@ -6,17 +6,33 @@ public record KpiInput(
     string MetricName,
     string TargetValue,
     string Unit,
-    string MeasurementMethod);
+    string MeasurementMethod,
+    string Direction = "Higher");
 
 public record KraInput(
     string Title,
     string Description,
-    decimal Weightage,
-    List<KpiInput> Kpis);
+    decimal Weightage = 0m,
+    List<KpiInput>? Kpis = null,
+    string Category = "Objective");
+
+public record UpdateGoalStatusRequest(string Status);
+
+public record RateGoalRequest(int Rating);
+
+public record AddGoalRequest(string Title, string Category, string? Description);
+
+public record GoalEditRequest(string Reason);
+
+public record GoalEditDecisionRequest(bool Approve);
+
+public record EditGoalRequest(string Title, string Category, string? Description);
 
 public record SaveGoalPlanRequest(List<KraInput> Kras);
 
-public record ReviewGoalPlanRequest(string Decision, string? Comment);
+public record KraCommentInput(Guid KraId, string Comment);
+
+public record ReviewGoalPlanRequest(string Decision, string? Comment, List<KraCommentInput>? KraComments = null);
 
 public record UnlockGoalPlanRequest(string Reason);
 
@@ -26,7 +42,8 @@ public record KpiDto(
     string TargetValue,
     string Unit,
     string MeasurementMethod,
-    int SortOrder);
+    int SortOrder,
+    string Direction = "Higher");
 
 public record KraDto(
     Guid Id,
@@ -34,7 +51,14 @@ public record KraDto(
     string Description,
     decimal Weightage,
     int SortOrder,
-    List<KpiDto> Kpis);
+    List<KpiDto> Kpis,
+    string Category = "Objective",
+    string Status = "NotStarted",
+    int? ManagerRating = null,
+    string EditRequestStatus = "None",
+    string? EditRequestReason = null);
+
+public record KraCommentDto(Guid KraId, string KraTitle, string Comment);
 
 public record KraReviewDto(
     Guid Id,
@@ -43,7 +67,8 @@ public record KraReviewDto(
     string ReviewerRole,
     string Decision,
     string? Comment,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    List<KraCommentDto> KraComments);
 
 public record GoalPlanDto(
     Guid? Id,
@@ -73,7 +98,8 @@ public record TeamGoalRowDto(
     string Status,
     int KraCount,
     decimal TotalWeightage,
-    DateTime? UpdatedAtUtc);
+    DateTime? UpdatedAtUtc,
+    DateTime? JoinedAtUtc = null);
 
 public record AuditEventDto(
     Guid Id,

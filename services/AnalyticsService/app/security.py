@@ -2,23 +2,23 @@ import hmac
 from fastapi import Header, HTTPException, status
 from app.config import settings
 
-ALLOWED_ANALYTICS_ROLES = {"Admin", "HR", "Manager"}
 
 
 class ActorContext:
-    def __init__(self, user_id: str, roles: set[str]):
+    def __init__(self, user_id: str, permissions: set[str]):
         self.user_id = user_id
-        self.roles = roles
+        self.permissions = permissions
 
     @property
     def is_admin(self) -> bool:
-        return bool(self.roles.intersection({"Admin", "HR"}))
+        """Holds the organisation-wide analytics key (sees everyone, not just their own reports)."""
+        return "analytics.org" in self.permissions
 
 
 def verify_internal_gateway(
     x_internal_gateway_secret: str | None = Header(default=None),
     x_user_id: str | None = Header(default=None),
-    x_user_roles: str | None = Header(default=None),
+    x_user_permissions: str | None = Header(default=None),
 ) -> ActorContext:
     if not x_internal_gateway_secret or not hmac.compare_digest(
         x_internal_gateway_secret, settings.internal_gateway_secret
@@ -34,11 +34,11 @@ def verify_internal_gateway(
             detail="Missing authenticated user context.",
         )
 
-    roles = {r.strip() for r in (x_user_roles or "").split(",") if r.strip()}
-    if not roles.intersection(ALLOWED_ANALYTICS_ROLES):
+    permissions = {p.strip() for p in (x_user_permissions or "").split(",") if p.strip()}
+    if "analytics.read" not in permissions:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Analytics requires Admin, HR, or Manager role.",
+            detail="You do not have permission to view analytics.",
         )
 
-    return ActorContext(user_id=x_user_id, roles=roles)
+    return ActorContext(user_id=x_user_id, permissions=permissions)

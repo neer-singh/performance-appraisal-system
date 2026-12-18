@@ -1,3 +1,5 @@
+import { usePermissions } from '@/context/usePermissions';
+import { Toast } from '@/components/ui/Toast';
 import { formatStatus } from '@/lib/utils';
 import { ConfirmButton } from '@/components/ui/ConfirmButton';
 import { RowDetails } from '@/components/ui/RowDetails';
@@ -31,9 +33,9 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
-import { getNineBoxPlacement, getPerformanceBand, isManagerOrAdmin } from '@/lib/appraisalUtils';
+import { getNineBoxPlacement, getPerformanceBand } from '@/lib/appraisalUtils';
 import { formatDateTime, getErrorMessage } from '@/lib/utils';
-import { AppraisalReviewStatus, BadgeTone, UserRole } from '@/types/enums';
+import { AppraisalReviewStatus, BadgeTone } from '@/types/enums';
 import type { AppraisalReviewDto } from '@/types/api';
 import { themeColor } from '@/lib/theme';
 
@@ -213,14 +215,15 @@ function LiveCalibrationRosterRow({
 }
 
 function LiveCalibrationPage() {
-  const { currentUser, activeCycle, selectedUserId } = useAuth();
+  const { activeCycle, selectedUserId } = useAuth();
   const [nameFilter, setNameFilter] = useState('');
   const handleNameFilterChange = (event: React.ChangeEvent<HTMLInputElement>) =>
     setNameFilter(event.target.value);
   const cycleClosed = useCycleClosed();
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
-  const canAccessCalibration = isManagerOrAdmin(currentUser?.role);
+  const { can } = usePermissions();
+  const canAccessCalibration = can('calibration.read');
   const storageKey = `pas_calibration_session_${cycleId}`;
   const [selectedSessionByCycle, setSelectedSessionByCycle] = useState<Record<string, string>>({});
   const [newSessionOpen, setNewSessionOpen] = useState(false);
@@ -353,9 +356,6 @@ function LiveCalibrationPage() {
 
   const handleCreateSessionSubmit = handleSessionSubmit(handleCreateCalibrationSession);
 
-  if (!canAccessCalibration) {
-    return <AlertBanner>Calibration is available to managers and HR only.</AlertBanner>;
-  }
   if (teamQuery.isLoading) return <LoadingSkeleton />;
   if (teamQuery.isError) {
     return <AlertBanner tone="error">Unable to load calibration roster.</AlertBanner>;
@@ -430,10 +430,9 @@ function LiveCalibrationPage() {
   return (
     <PageShell data-testid="calibration-page">
       <PageHeader
-        title="Calibration & 9-Box"
-        subtitle="Cycle-scoped adjustments are audited with required reasons."
+        title="Calibration & Talent Grid"
         actions={
-          !cycleClosed && currentUser?.role === UserRole.Admin ? (
+          !cycleClosed && can('calibration.manage') ? (
             <Button disabled={createSessionMutation.isPending} onClick={handleOpenCreateSessionModal}>
               <Plus className="pp-icon" />
               <span>New Calibration Session</span>
@@ -474,18 +473,14 @@ function LiveCalibrationPage() {
           {getErrorMessage(adjustmentsQuery.error, 'Unable to load calibration adjustments.')}
         </AlertBanner>
       )}
-      {createSessionMutation.isError && (
-        <AlertBanner tone="error">Unable to create calibration session.</AlertBanner>
-      )}
+      {createSessionMutation.isError && <Toast tone="error">Unable to create calibration session.</Toast>}
       {adjustmentMutation.isError && (
-        <AlertBanner tone="error">
-          {getErrorMessage(adjustmentMutation.error, 'Unable to save adjustment.')}
-        </AlertBanner>
+        <Toast tone="error">{getErrorMessage(adjustmentMutation.error, 'Unable to save adjustment.')}</Toast>
       )}
       {finalizeMutation.isError && (
-        <AlertBanner tone="error">
+        <Toast tone="error">
           {getErrorMessage(finalizeMutation.error, 'Unable to finalize appraisal calibration.')}
-        </AlertBanner>
+        </Toast>
       )}
 
       <Grid cols="1" gap="6" className="lg:grid-cols-2">
@@ -503,7 +498,7 @@ function LiveCalibrationPage() {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>3×3 9-Box Talent Matrix</CardTitle>
+            <CardTitle>Talent Grid (Performance × Potential)</CardTitle>
             <CardDescription>Potential vs. performance from saved adjustments.</CardDescription>
           </CardHeader>
           <CardContent>
@@ -561,7 +556,7 @@ function LiveCalibrationPage() {
                 performance={performances[person.id] ?? person.performance}
                 potential={potentials[person.id] ?? person.potential}
                 reason={reasons[person.id] ?? ''}
-                isAdmin={currentUser?.role === UserRole.Admin}
+                isAdmin={can('calibration.manage')}
                 isAdjustmentPending={adjustmentMutation.isPending}
                 isFinalizePending={finalizeMutation.isPending}
                 onPerformanceChange={handleUpdatePerformanceLevel}

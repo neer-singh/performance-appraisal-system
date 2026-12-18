@@ -34,16 +34,4 @@
   .pp-pip-field {
     @apply min-w-56 flex-1;
   }
-
-  .pp-pip-item {
-    @apply flex items-start gap-3;
-  }
-
-  .pp-pip-item-icon {
-    @apply mt-1 h-4 w-4 text-amber-700;
-  }
-
-  .pp-pip-item-note {
-    @apply mt-1 text-xs text-zinc-600;
-  }
 }

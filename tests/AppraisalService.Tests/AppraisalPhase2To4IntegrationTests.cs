@@ -48,6 +48,7 @@ public class AppraisalPhase2To4IntegrationTests(AppraisalApiFactory factory) : I
         req.Headers.Add(InternalHeaders.GatewaySecret, GatewaySecret);
         req.Headers.Add(InternalHeaders.UserId, actorId.ToString());
         req.Headers.Add(InternalHeaders.UserRoles, role);
+        req.Headers.Add(InternalHeaders.UserPermissions, string.Join(",", (role).Split(',').SelectMany(PermissionCatalog.Defaults).Distinct()));
         req.Headers.Add(InternalHeaders.CorrelationId, "phase2-4-it");
         return req;
     }
@@ -109,7 +110,7 @@ public class AppraisalPhase2To4IntegrationTests(AppraisalApiFactory factory) : I
 
         HttpRequestMessage saveSelf = WithActor(HttpMethod.Put, $"/api/appraisals/cycles/{cycleId}/reviews/me/self", empId, AppRoles.Employee);
         saveSelf.Content = JsonContent.Create(new SaveSelfAppraisalRequest(
-            [new GoalSelfRatingInput(kraId, "Delivered SLO", "PR-1", 4)],
+            [new GoalSelfRatingInput(kraId, "Delivered SLO", "PR-1", 4, [.. myGoals.Kras[0].Kpis.Select(k => new KpiActualInput(k.Id, "99.95"))])],
             [.. compItemIds.Select(id => new CompetencyRatingInput(id, 4, "Consistent"))]));
         HttpResponseMessage saveSelfResp = await client.SendAsync(saveSelf);
         saveSelfResp.StatusCode.Should().Be(HttpStatusCode.OK, await saveSelfResp.Content.ReadAsStringAsync());
@@ -176,11 +177,11 @@ public class AppraisalPhase2To4IntegrationTests(AppraisalApiFactory factory) : I
 
         (await client.SendAsync(WithActor(HttpMethod.Get, $"/api/appraisals/cycles/{cycleId}/pip/employee/{empId}", empId, AppRoles.Employee)))
             .StatusCode.Should().Be(HttpStatusCode.OK);
-        HttpRequestMessage ackPip = WithActor(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/pip/{pip!.Id}/acknowledge", empId, AppRoles.Employee);
+        (await client.SendAsync(WithActor(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/pip/{pip!.Id}/hr-cosign", hrId, AppRoles.Admin)))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        HttpRequestMessage ackPip = WithActor(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/pip/{pip.Id}/acknowledge", empId, AppRoles.Employee);
         ackPip.Content = JsonContent.Create(new PipAcknowledgementRequest("Acknowledged"));
         (await client.SendAsync(ackPip)).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await client.SendAsync(WithActor(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/pip/{pip.Id}/hr-cosign", hrId, AppRoles.Admin)))
-            .StatusCode.Should().Be(HttpStatusCode.OK);
 
         HttpRequestMessage checkIn = WithActor(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/pip/{pip.Id}/checkins", l1Id, AppRoles.Manager);
         checkIn.Content = JsonContent.Create(new CreatePipCheckInRequest(null, "Check-in 1"));

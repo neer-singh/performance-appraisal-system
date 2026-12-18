@@ -31,6 +31,7 @@ public class OrgDirectoryAndHierarchyTests(OrgApiFactory factory) : IClassFixtur
         if (role is not null)
         {
             request.Headers.Add(InternalHeaders.UserRoles, role);
+            request.Headers.Add(InternalHeaders.UserPermissions, string.Join(",", (role).Split(',').SelectMany(PermissionCatalog.Defaults).Distinct()));
         }
         return request;
     }
