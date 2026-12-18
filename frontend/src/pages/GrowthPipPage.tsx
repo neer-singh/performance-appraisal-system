@@ -521,8 +521,8 @@ function LiveGrowthPipPage() {
   return (
     <PageShell data-testid="growth-pip-page">
       <PageHeader
-        title="Growth & Coaching Plan"
-        subtitle="Cycle-scoped plans and check-ins."
+        title="Improvement Plans"
+        subtitle="Plans to help someone improve, with milestones and check-ins for this cycle."
         actions={
           <>
             {canManagePips && (
@@ -537,7 +537,7 @@ function LiveGrowthPipPage() {
 
       {canManagePips && (
         <Label className="pp-narrow-form">
-          Employee in your authorized scope
+          Employee
           <Select
             value={employeeId}
             onValueChange={handleSelectPipEmployee}

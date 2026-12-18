@@ -54,7 +54,13 @@ interface LiveCalibrationRow {
 
 // Same curve as RATING_GUIDELINE in the analytics service.
 const TARGET_DISTRIBUTION = [5, 15, 60, 15, 5];
-const BAND_SHORT = ['1\nDeveloping', '2\nEmerging', '3\nProficient', '4\nStrong', '5\nRole model'];
+const BAND_SHORT = [
+  '1\nUnsatisfactory',
+  '2\nNeeds Improvement',
+  '3\nMeets Expectations',
+  '4\nExceeds Expectations',
+  '5\nOutstanding',
+];
 
 export function CalibrationPage() {
   return <LiveCalibrationPage />;
@@ -414,7 +420,11 @@ function LiveCalibrationPage() {
     tooltip: { trigger: 'axis' },
     legend: { top: 0, right: 0 },
     grid: { left: 36, right: 16, top: 32, bottom: 28 },
-    xAxis: { type: 'category', data: BAND_SHORT, axisLabel: { interval: 0, fontSize: 11 } },
+    xAxis: {
+      type: 'category',
+      data: BAND_SHORT,
+      axisLabel: { interval: 0, fontSize: 11, width: 84, overflow: 'break' },
+    },
     yAxis: { type: 'value', max: 100, axisLabel: { formatter: '{value}%' } },
     series: [
       { name: 'Actual %', type: 'bar', data: distributions, itemStyle: { color: themeColor('primary') } },

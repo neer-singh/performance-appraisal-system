@@ -86,7 +86,7 @@ function KraSelfRatingCard({
       </CardHeader>
       <CardContent className="gap-4">
         <Flex direction="col">
-          <Flex className="pp-self-scale-label">Self-Rating (1 = Developing, 5 = Role Model)</Flex>
+          <Flex className="pp-self-scale-label">Self-rating (1 = Unsatisfactory, 5 = Outstanding)</Flex>
           <StarRating
             value={kra.rating}
             label={kra.title}

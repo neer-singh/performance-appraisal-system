@@ -41,8 +41,8 @@ export const GOAL_STATUS_STYLES: Record<GoalStatus, { label: string; classes: st
 };
 
 export const PERFORMANCE_BANDS = [
-  { band: 1, label: 'Needs Improvement' },
-  { band: 2, label: 'Developing' },
+  { band: 1, label: 'Unsatisfactory' },
+  { band: 2, label: 'Needs Improvement' },
   { band: 3, label: 'Meets Expectations' },
   { band: 4, label: 'Exceeds Expectations' },
   { band: 5, label: 'Outstanding' },
