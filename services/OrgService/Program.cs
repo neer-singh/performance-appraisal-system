@@ -1593,7 +1593,7 @@ app.MapGet("/internal/reporting/tree/{managerId:guid}", async (
             return new EmployeeSummaryDto(
                 e.Id, e.EmployeeCode, e.FullName, e.Email, s.Designation,
                 s.DepartmentId, s.DepartmentName, s.L1ManagerId, l1?.FullName, l1?.Email,
-                s.L2ManagerId, l2?.FullName, e.Role, e.IsActive);
+                s.L2ManagerId, l2?.FullName, e.Role, e.IsActive, e.Responsibility, e.JoinedAtUtc, e.KeyResponsibilities);
         }
         return ToDto(e, empLookup);
     }).ToList());

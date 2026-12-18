@@ -214,6 +214,13 @@ export function ReviewFormPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
+                {goals.kras.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={4}>
+                      <span className="pp-muted-xs">No goals for this cycle yet.</span>
+                    </TableCell>
+                  </TableRow>
+                )}
                 {goals.kras.map((kra, i) => (
                   <TableRow key={kra.id ?? i}>
                     <TableCell>

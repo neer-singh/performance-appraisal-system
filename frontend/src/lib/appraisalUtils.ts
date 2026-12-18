@@ -123,3 +123,11 @@ export function getGoalNextStep(status: GoalStatus): string {
       return 'Draft → Submit';
   }
 }
+
+/** Plain-language reporting level, so screens never show "L1" or "L2". */
+export function relationshipLabel(relationship?: string | null): string {
+  if (!relationship) return '';
+  if (relationship.startsWith('Direct')) return 'Direct report';
+  if (relationship.startsWith('Skip-Level')) return 'Indirect report';
+  return relationship;
+}

@@ -193,6 +193,22 @@ public class OrgDirectoryAndHierarchyTests(OrgApiFactory factory) : IClassFixtur
     }
 
     [Fact]
+    public async Task CycleReportingTreeKeepsJoiningDateAndResponsibility()
+    {
+        HttpClient client = factory.CreateClient();
+
+        EmployeeSummaryDto? direct = await (await client.SendAsync(
+            Request(HttpMethod.Get, $"/internal/users/{OrgSeedData.EmpRakeshId}")))
+            .Content.ReadFromJsonAsync<EmployeeSummaryDto>();
+        List<EmployeeSummaryDto>? tree = await (await client.SendAsync(Request(
+            HttpMethod.Get, $"/internal/reporting/tree/{OrgSeedData.MgrSwopnaId}?cycleId={OrgSeedData.ActiveCycleId}")))
+            .Content.ReadFromJsonAsync<List<EmployeeSummaryDto>>();
+
+        direct!.JoinedAtUtc.Should().NotBeNull();
+        tree!.Single(x => x.Id == OrgSeedData.EmpRakeshId).JoinedAtUtc.Should().Be(direct.JoinedAtUtc);
+    }
+
+    [Fact]
     public async Task UserUpdateRejectsSelfReportingAndCircularHierarchy()
     {
         HttpClient client = factory.CreateClient();

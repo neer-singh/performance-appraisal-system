@@ -25,7 +25,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, ChevronDown, ChevronUp, MessageSquareWarning, Search } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
-import { isGoalApprovedOrLocked } from '@/lib/appraisalUtils';
+import { isGoalApprovedOrLocked, relationshipLabel } from '@/lib/appraisalUtils';
 import { formatShortDate, getErrorMessage } from '@/lib/utils';
 import { GOAL_PROGRESS, goalCategoryLabel } from '@/lib/goalOptions';
 import { BadgeTone, GoalStatus, UserRole } from '@/types/enums';
@@ -383,11 +383,7 @@ export function TeamGoalsPage() {
                     : 'pp-tone-neutral'
               }`}
             >
-              {info.getValue() === 'Direct (L1)'
-                ? 'Direct report'
-                : info.getValue() === 'Skip-Level (L2+)'
-                  ? 'Indirect report'
-                  : info.getValue()}
+              {relationshipLabel(info.getValue())}
             </span>
             {info.row.original.l1ManagerName && (
               <Flex className="pp-team-meta">Manager: {info.row.original.l1ManagerName}</Flex>
@@ -554,15 +550,15 @@ export function TeamGoalsPage() {
           <Flex className="pp-metric">{summary.total}</Flex>
         </Card>
         <Flex direction="col" className="pp-tile-blue">
-          <Flex className="pp-tile-blue-label">Pending Review</Flex>
+          <Flex className="pp-tile-blue-label">Waiting for your review</Flex>
           <Flex className="pp-metric-blue">{summary.pendingReview}</Flex>
         </Flex>
         <Flex direction="col" className="pp-tile-amber">
-          <Flex className="pp-tile-amber-label">Changes Requested</Flex>
+          <Flex className="pp-tile-amber-label">Changes asked for</Flex>
           <Flex className="pp-metric-amber">{summary.changesRequested}</Flex>
         </Flex>
         <Flex direction="col" className="pp-tile-emerald">
-          <Flex className="pp-tile-emerald-label">Approved / Locked</Flex>
+          <Flex className="pp-tile-emerald-label">Approved or locked</Flex>
           <Flex className="pp-metric-emerald">{summary.approved}</Flex>
         </Flex>
       </Grid>

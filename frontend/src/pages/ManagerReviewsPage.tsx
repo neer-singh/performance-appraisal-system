@@ -16,6 +16,7 @@ import {
   computeCompositeScore,
   computeWeightedKraAverage,
   getManagerReviewLevel,
+  relationshipLabel,
 } from '@/lib/appraisalUtils';
 import { formatScore, getErrorMessage } from '@/lib/utils';
 import { AppraisalReviewStatus, BadgeTone, ReviewLevel } from '@/types/enums';
@@ -187,6 +188,7 @@ function LiveManagerReviewsPage() {
     can('reviews.private') && isAwaitingOrPastL2
       ? ReviewLevel.L2
       : getManagerReviewLevel(selectedEmployee?.relationship);
+  const relationshipText = relationshipLabel(selectedEmployee?.relationship);
   const frameworksQuery = useQuery({
     queryKey: ['competency-frameworks', selectedEmployee?.role, selectedUserId],
     queryFn: () => api.getCompetencyFrameworks(undefined, selectedEmployee?.role),
@@ -417,7 +419,7 @@ function LiveManagerReviewsPage() {
             options={[
               ...teamQuery.data.map((person) => ({
                 value: person.employeeId,
-                label: `${person.fullName} · ${person.relationship}`,
+                label: `${person.fullName} · ${relationshipLabel(person.relationship)}`,
               })),
             ]}
           />
@@ -450,11 +452,11 @@ function LiveManagerReviewsPage() {
                       ? 'Completed'
                       : levelLabel(reviewLevel)}
                   </Flex>
-                  <Flex className="pp-muted-xs">{selectedEmployee.relationship}</Flex>
+                  <Flex className="pp-muted-xs">{relationshipText}</Flex>
                 </Flex>
                 <Flex direction="col">
                   <Flex className="pp-caption-strong">
-                    {livePreviewScore !== null ? 'Live Composite Preview' : 'Composite Score'}
+                    {livePreviewScore !== null ? 'Live overall score' : 'Overall score'}
                   </Flex>
                   <Flex className="pp-review-score">
                     {formatScore(livePreviewScore ?? reviewQuery.data.compositeScore)} / 5
