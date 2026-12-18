@@ -13,3 +13,11 @@ Every task runs in loops. Never report "done" until a check loop finds nothing l
 5. **Report.** Say what was verified and what was not. Never claim an unverified thing is done.
 
 Other rules: reply in Hinglish, simple words, write full forms before short forms, ask with AskUserQuestion when a choice is the user's, commit only when asked (or when told to finish completely), never print secrets from `infra/.env`.
+
+## Never stop early (HARD RULE)
+
+- Do not end a turn while any item is unfinished. A "still pending" or "not verified" list in the final message must be empty. If something is pending, do it now instead of listing it.
+- Never hand a task back to the user that Claude can do itself (running a flow, checking a screen, fixing a found bug). Find a safe way: scratch data, test files, throwaway checks, or the integration tests.
+- Only stop for: a decision that is truly the user's (ask with AskUserQuestion), a missing secret or access, or an action that is destructive or outward-facing.
+- After each fix, immediately start the next gap loop. The final message comes only after a full pass finds nothing.
+- The user can work for 40 hours straight; assume no time limit and keep going.
