@@ -610,7 +610,7 @@ public sealed class AppraisalReviewService(
                 actorId,
                 cycleId,
                 "L2ReviewSubmitted",
-                $"[Appraisal] {employee!.FullName} is ready for HR calibration",
+                $"[Appraisal] {employee!.FullName} is ready for calibration",
                 "Senior Manager Review Completed",
                 $"The manager and senior manager evaluations for {employee.FullName} are complete and ready for Calibration & Talent Grid finalization.",
                 mgrCorr,
@@ -635,7 +635,7 @@ public sealed class AppraisalReviewService(
         {
             if (!Perm.Has(permissions, "reviews.manage") || actorId == employeeId)
             {
-                return Forbidden<List<L2PrivateNoteDto>>("Senior manager or HR access required.");
+                return Forbidden<List<L2PrivateNoteDto>>("Senior manager or Admin access required.");
             }
 
             OrgUserDto? employee = await orgClient.GetUserAsync(employeeId, ct);
@@ -643,7 +643,7 @@ public sealed class AppraisalReviewService(
             if (!relationship.CanManage ||
                 !string.Equals(relationship.Relationship, "L2", StringComparison.OrdinalIgnoreCase))
             {
-                return Forbidden<List<L2PrivateNoteDto>>("Only the assigned senior manager or HR/Admin may view private notes.");
+                return Forbidden<List<L2PrivateNoteDto>>("Only the assigned senior manager or an Admin may view private notes.");
             }
         }
         List<L2PrivateNoteDto> notes = await db.L2PrivateNotes.Where(x => x.AppraisalReviewId == review.Id)
@@ -686,7 +686,7 @@ public sealed class AppraisalReviewService(
             "AppraisalCalibrated",
             "[Appraisal] Your calibrated appraisal summary is now available",
             "Appraisal Calibration Finalized",
-            "HR has finalized cycle calibration. You can now view your calibrated summary and manager feedback inside Self-Review.",
+            "Calibration is finished. You can now see your final rating and your manager's feedback in Review Form.",
             calCorr,
             ct);
 

@@ -564,7 +564,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
 
         if (!Perm.Has(permissions, "pip.manage") || actorId == employeeId)
         {
-            return Forbidden<T>("Assigned L1/L2 manager or Admin required.");
+            return Forbidden<T>("Only the assigned manager, senior manager or an Admin can do this.");
         }
 
         CanManageDto relation = await org.CanManageAsync(actorId, employeeId, cycleId, ct);

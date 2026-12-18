@@ -114,7 +114,7 @@ public sealed class GoalAppService(
             if (!GoalStateMachine.CanEmployeeEdit(plan.Status))
             {
                 return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status409Conflict,
-                    Error: $"Goals in '{plan.Status}' state cannot be edited. Ask your manager for changes or HR to unlock.");
+                    Error: $"Goals in '{plan.Status}' state cannot be edited. Ask your manager for changes or an Admin to unlock.");
             }
 
             // Saving replaces the KRAs. In a draft the employee's own ratings against them are hard
@@ -902,7 +902,7 @@ public sealed class GoalAppService(
             EmployeeName = emp?.FullName ?? "Employee",
             EmployeeEmail = emp?.Email ?? "",
             UnlockedByHrId = hrActorId,
-            UnlockedByHrName = string.IsNullOrWhiteSpace(hrActorName) ? "HR Admin" : hrActorName,
+            UnlockedByHrName = string.IsNullOrWhiteSpace(hrActorName) ? "Admin" : hrActorName,
             Reason = request.Reason.Trim()
         }, ct);
 

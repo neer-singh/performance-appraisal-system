@@ -213,7 +213,7 @@ public sealed class Phase3Service(
         if (!Perm.Has(permissions, "people.read.all") &&
             !string.Equals(relationship.Relationship, "L1", StringComparison.OrdinalIgnoreCase))
         {
-            return Forbidden<CompensationRecommendationDto>("The employee's assigned L1 manager must make the recommendation.");
+            return Forbidden<CompensationRecommendationDto>("The employee's manager must make the recommendation.");
         }
 
         bool calibrated = await db.AppraisalReviews.AnyAsync(
@@ -249,9 +249,9 @@ public sealed class Phase3Service(
                 l2?.Email,
                 l2?.FullName,
                 "CompensationRecommended",
-                $"[Compensation] L2 approval needed for {employee.FullName}",
+                $"[Compensation] Senior manager approval needed for {employee.FullName}",
                 "Compensation Recommendation Submitted",
-                $"L1 Manager submitted a percentage-based merit recommendation for {employee.FullName}. Please review inside Compensation & Promos.",
+                $"The manager recommended an increment percentage for {employee.FullName}. Please review it in Compensation & Promotions.",
                 Guid.NewGuid(),
                 ct);
         }
@@ -357,9 +357,9 @@ public sealed class Phase3Service(
                 actorId,
                 cycleId,
                 "CompensationPendingAdmin",
-                $"[Compensation] Final HR sign-off required for {employee?.FullName}",
-                "Compensation Passed L2 Manager Review",
-                $"L2 Manager approved the percentage recommendation for {employee?.FullName}. Ready for final HR/Admin approval.",
+                $"[Compensation] Final Admin approval needed for {employee?.FullName}",
+                "Increment approved by senior manager",
+                $"The senior manager approved the increment for {employee?.FullName}. It is ready for final Admin approval.",
                 Guid.NewGuid(),
                 ct);
         }
@@ -372,7 +372,7 @@ public sealed class Phase3Service(
                 "CompensationApproved",
                 "[Compensation] Your cycle merit & promotion review is finalized",
                 "Compensation Review Finalized",
-                "HR and Leadership have finalized your cycle merit increment percentage and promotion decision.",
+                "Your increment percentage and promotion decision for this cycle are final.",
                 Guid.NewGuid(),
                 ct);
         }

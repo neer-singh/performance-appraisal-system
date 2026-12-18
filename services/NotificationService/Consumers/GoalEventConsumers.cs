@@ -69,11 +69,11 @@ public sealed class GoalUnlockedConsumer(IEmailSender emailSender, InAppNotifica
     {
         GoalUnlockedEvent e = context.Message;
         string subject = "[Appraisal] Your goals were unlocked for edits";
-        string summary = $"HR ({e.UnlockedByHrName}) unlocked your {e.CycleName} goals. Reason: {e.Reason}";
+        string summary = $"Admin ({e.UnlockedByHrName}) unlocked your {e.CycleName} goals. Reason: {e.Reason}";
 
         string html = $"""
             <div style="font-family:Inter,Arial,sans-serif;max-width:560px;padding:24px;border:1px solid #e2e8f0;border-radius:12px;">
-              <h2 style="margin:0 0 12px;color:#0f172a;">Goal Plan Unlocked by HR</h2>
+              <h2 style="margin:0 0 12px;color:#0f172a;">Goal plan unlocked by Admin</h2>
               <p style="color:#475569;line-height:1.5;">
                 Hi {WebUtility.HtmlEncode(e.EmployeeName)}, HR ({WebUtility.HtmlEncode(e.UnlockedByHrName)}) unlocked your goals
                 for <strong>{WebUtility.HtmlEncode(e.CycleName)}</strong> so you can revise and resubmit.
@@ -82,7 +82,7 @@ public sealed class GoalUnlockedConsumer(IEmailSender emailSender, InAppNotifica
             </div>
             """;
 
-        await store.PushAsync(e.EmployeeEmail, "GoalUnlocked", subject, "Goal Plan Unlocked by HR", summary, e.CorrelationId, context.CancellationToken);
+        await store.PushAsync(e.EmployeeEmail, "GoalUnlocked", subject, "Goal plan unlocked by Admin", summary, e.CorrelationId, context.CancellationToken);
         await emailSender.SendHtmlAsync(e.EmployeeEmail, e.EmployeeName, subject, html, context.CancellationToken);
     }
 }
