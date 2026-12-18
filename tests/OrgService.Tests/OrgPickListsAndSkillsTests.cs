@@ -145,6 +145,38 @@ public class OrgPickListsAndSkillsTests(OrgApiFactory factory) : IClassFixture<O
     }
 
     [Fact]
+    public async Task Import_HandlesTwoHundredPeopleInOneFile()
+    {
+        HttpClient client = factory.CreateClient();
+        Guid actor = Guid.NewGuid();
+        var rows = new List<ImportUserRow>();
+        for (int m = 1; m <= 10; m++)
+        {
+            rows.Add(new($"SCL-M{m:00}", $"Scale Manager {m}", $"scale.m{m}@example.com", "Engineering Manager", $"Scale Team {m}", null, "Manager", null, null, null));
+        }
+
+        for (int e = 1; e <= 190; e++)
+        {
+            int team = ((e - 1) % 10) + 1;
+            rows.Add(new($"SCL-E{e:000}", $"Scale Employee {e}", $"scale.e{e}@example.com", "Software Engineer", $"Scale Team {team}", $"SCL-M{team:00}", "Employee", null, null, null));
+        }
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        HttpResponseMessage response = await client.SendAsync(Request(HttpMethod.Post, "/api/org/admin/users/import", actor, AppRoles.Admin, new ImportUsersRequest(rows)));
+        watch.Stop();
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        ImportUsersResult? result = await response.Content.ReadFromJsonAsync<ImportUsersResult>();
+        result!.Created.Should().Be(200);
+        result.Errors.Should().BeEmpty();
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(15));
+
+        List<EmployeeSummaryDto>? people = await (await client.SendAsync(Request(HttpMethod.Get, "/api/org/admin/users", actor, AppRoles.Admin)))
+            .Content.ReadFromJsonAsync<List<EmployeeSummaryDto>>();
+        people!.Count(p => p.EmployeeCode.StartsWith("SCL-")).Should().Be(200);
+    }
+
+    [Fact]
     public async Task PersonDetails_AreVisibleToSelfAdminAndTheirManagerOnly()
     {
         HttpClient client = factory.CreateClient();
