@@ -397,11 +397,27 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
             employee?.Email,
             employee?.FullName,
             "PipCreated",
-            "[Confidential] Action Required: Growth & Coaching Plan",
-            "Confidential Growth Plan Created",
-            "A 30/60/90-day confidential Growth & Coaching Plan has been shared with you. Please read and acknowledge it in Improvement Plans. If you do nothing, it is acknowledged automatically after 48 hours.",
+            "[Confidential] Action needed: your Improvement Plan",
+            "Improvement Plan shared with you",
+            "A confidential Improvement Plan with 30, 60 and 90 day milestones has been shared with you. Please read and acknowledge it in Improvement Plans. If you do nothing, it is acknowledged automatically after 48 hours.",
             Guid.NewGuid(),
             ct);
+
+    /// <summary>Background sweep: acknowledges every approved plan that has waited more than 48 hours.</summary>
+    public async Task<int> AutoAcknowledgeAllOverdueAsync(CancellationToken ct)
+    {
+        DateTime cutoff = DateTime.UtcNow.AddHours(-48);
+        var pairs = await db.PipPlans.AsNoTracking()
+            .Where(x => x.Status == PipStatus.PendingApprovals && x.CosignedAtUtc != null && x.CosignedAtUtc <= cutoff
+                        && x.EmployeeAcknowledgedAtUtc == null)
+            .Select(x => new { x.CycleId, x.EmployeeId }).Distinct().ToListAsync(ct);
+        foreach (var pair in pairs)
+        {
+            await AutoAcknowledgeOverdueAsync(pair.CycleId, pair.EmployeeId, ct);
+        }
+
+        return pairs.Count;
+    }
 
     /// <summary>An approved plan the employee has not acknowledged within 48 hours counts as acknowledged.</summary>
     private async Task AutoAcknowledgeOverdueAsync(Guid cycleId, Guid employeeId, CancellationToken ct)
@@ -435,9 +451,9 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
                 employee?.Email,
                 employee?.FullName,
                 "PipActivated",
-                "[Confidential] Your Growth & Coaching Plan is now Active",
-                "Growth Plan Active",
-                "Your improvement plan is acknowledged and active. Your 30/60/90-day milestone dates are now set.",
+                "[Confidential] Your Improvement Plan is now active",
+                "Improvement Plan active",
+                "Your improvement plan is acknowledged and active. Your 30, 60 and 90 day milestone dates are now set.",
                 corr,
                 ct);
             await NotificationHelper.SendAsync(
@@ -445,8 +461,8 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
                 employee?.L1ManagerEmail,
                 employee?.L1ManagerName,
                 "PipActivated",
-                $"[Confidential] Growth Plan Active for {employee?.FullName}",
-                "Team Member Growth Plan Active",
+                $"[Confidential] Improvement Plan active for {employee?.FullName}",
+                "Team member Improvement Plan active",
                 $"{employee?.FullName}'s improvement plan is acknowledged and active. Coaching check-ins and milestone tracking are now open.",
                 corr,
                 ct);

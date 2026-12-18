@@ -95,6 +95,7 @@ builder.Services.AddScoped<AppraisalReviewService>();
 builder.Services.AddScoped<Phase3Service>();
 builder.Services.AddScoped<FeedbackService>();
 builder.Services.AddScoped<PipService>();
+builder.Services.AddHostedService<PipAutoAcknowledgeWorker>();
 builder.Services.AddScoped<IdpService>();
 builder.Services.AddScoped<ProgressService>();
 

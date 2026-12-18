@@ -77,6 +77,23 @@ public class PipServiceTests
     }
 
     [Fact]
+    public async Task BackgroundSweepAcknowledgesOverduePlansWithoutAnyoneOpeningThem()
+    {
+        (AppraisalDbContext? db, PipService? service) = Create();
+        ServiceResult<PipPlanDto> created = await service.CreateAsync(Cycle, Employee, L1, PermissionCatalog.Defaults(AppRoles.Manager),
+            new CreatePipRequest("Goal", "Criteria", "Day 30", "Day 60", "Day 90"), default);
+        await service.CosignAsync(Cycle, created.Data!.Id, Admin, PermissionCatalog.Defaults(AppRoles.Admin), default);
+        (await service.AutoAcknowledgeAllOverdueAsync(default)).Should().Be(0);
+
+        db.PipPlans.Single().CosignedAtUtc = DateTime.UtcNow.AddHours(-49);
+        await db.SaveChangesAsync();
+
+        (await service.AutoAcknowledgeAllOverdueAsync(default)).Should().Be(1);
+        db.PipPlans.Single().EmployeeAcknowledgedAtUtc.Should().NotBeNull();
+        db.PipPlans.Single().Status.ToString().Should().Be("Active");
+    }
+
+    [Fact]
     public async Task OnlyTargetAndAssignedL1OrL2ManagersCanReadConfidentialPlans()
     {
         (AppraisalDbContext _, PipService? service) = Create();
