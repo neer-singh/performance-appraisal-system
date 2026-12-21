@@ -21,3 +21,7 @@ Mermaid sources (`.mmd`) with rendered PNGs, embedded in Confluence `PAS`. Edit 
 ## Editorial style (22 Dec 2026)
 
 `editorial/` has the same diagrams as self-contained HTML + SVG pages in the diagram-design style (open `editorial/index.html`). Not yet linked from Confluence. The `.mmd` + PNG files above stay the source for Confluence until these are exported.
+
+
+## Pictures (22 Dec 2026)
+The numbered `.png` files are now renders of the editorial-style HTML diagrams in `editorial/` (cleaner and easier to read). The `.mmd` files are kept as text sources but the PNGs no longer come from them.
