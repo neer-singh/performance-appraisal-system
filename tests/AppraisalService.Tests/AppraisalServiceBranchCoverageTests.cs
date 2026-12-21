@@ -76,8 +76,11 @@ public class AppraisalServiceBranchCoverageTests
             new ReviewGoalPlanRequest("Approved", "Ok"), default)).StatusCode.Should().Be(409);
 
         (await svc.SubmitAsync(ActiveCycle, EmpId, AppRoles.Employee, "c1", default)).Success.Should().BeTrue();
+        // Not approved yet, so the employee can still edit, but not empty the plan
         (await svc.SaveDraftAsync(ActiveCycle, EmpId, AppRoles.Employee, "c1", SingleKraRequest(), default))
-            .StatusCode.Should().Be(409);
+            .Success.Should().BeTrue();
+        (await svc.SaveDraftAsync(ActiveCycle, EmpId, AppRoles.Employee, "c1", new SaveGoalPlanRequest([]), default))
+            .StatusCode.Should().Be(400);
         (await svc.SubmitAsync(ActiveCycle, EmpId, AppRoles.Employee, "c1", default)).StatusCode.Should().Be(409);
 
         (await svc.ReviewAsync(ActiveCycle, EmpId, EmpId, "", PermissionCatalog.Defaults(AppRoles.Employee), "c1",
@@ -88,9 +91,6 @@ public class AppraisalServiceBranchCoverageTests
             new ReviewGoalPlanRequest("Approved", "IDOR"), default)).StatusCode.Should().Be(403);
         (await svc.ReviewAsync(ActiveCycle, OtherEmpId, L2Id, "", PermissionCatalog.Defaults(AppRoles.Manager), "c1",
             new ReviewGoalPlanRequest("Approved", "Missing"), default)).StatusCode.Should().Be(404);
-
-        (await svc.UnlockAsync(ActiveCycle, EmpId, AdminId, "", PermissionCatalog.Defaults(AppRoles.Admin), "c1",
-            new UnlockGoalPlanRequest("Not yet approved"), default)).StatusCode.Should().Be(409);
 
         // Approve, lock guard, then unlock with empty reviewer names
         Guid firstKra = (await svc.GetGoalPlanAsync(ActiveCycle, EmpId, L1Id, PermissionCatalog.Defaults(AppRoles.Manager), default))
@@ -104,13 +104,27 @@ public class AppraisalServiceBranchCoverageTests
         revised.Data!.Reviews[0].KraComments.Should().ContainSingle(x => x.KraId == firstKra && x.Comment == "Make the target measurable");
         (await svc.SubmitAsync(ActiveCycle, EmpId, AppRoles.Employee, "c1", default)).Success.Should().BeTrue();
         (await svc.ReviewAsync(ActiveCycle, EmpId, L1Id, "", PermissionCatalog.Defaults(AppRoles.Manager), "c1",
+            new ReviewGoalPlanRequest("Approved", null, SeenUpdatedAtUtc: DateTime.UtcNow.AddDays(-1)), default))
+            .StatusCode.Should().Be(409);
+        (await svc.ReviewAsync(ActiveCycle, EmpId, L1Id, "", PermissionCatalog.Defaults(AppRoles.Manager), "c1",
             new ReviewGoalPlanRequest("Approved", null), default)).Success.Should().BeTrue();
-        (await svc.UnlockAsync(ActiveCycle, EmpId, AdminId, "", PermissionCatalog.Defaults(AppRoles.Employee), "c1",
-            new UnlockGoalPlanRequest("Forbidden"), default)).StatusCode.Should().Be(403);
-        (await svc.UnlockAsync(ActiveCycle, Guid.NewGuid(), AdminId, "", PermissionCatalog.Defaults(AppRoles.Admin), "c1",
-            new UnlockGoalPlanRequest("Missing"), default)).StatusCode.Should().Be(404);
-        (await svc.UnlockAsync(ActiveCycle, EmpId, AdminId, "", PermissionCatalog.Defaults(AppRoles.Admin), "c1",
-            new UnlockGoalPlanRequest("Reopen"), default)).Success.Should().BeTrue();
+
+        // A goal added after approval stays editable until the manager approves it
+        ServiceResult<GoalPlanDto> added = await svc.AddGoalAsync(ActiveCycle, EmpId, AppRoles.Employee, "c1",
+            new AddGoalRequest("Extra goal", "Objective", "Added later"), default);
+        added.Success.Should().BeTrue();
+        KraDto fresh = added.Data!.Kras[^1];
+        fresh.EditRequestStatus.Should().Be("New");
+        ServiceResult<GoalPlanDto> edited = await svc.EditGoalAsync(ActiveCycle, fresh.Id, EmpId,
+            PermissionCatalog.Defaults(AppRoles.Employee), AppRoles.Employee, "c1", new EditGoalRequest("Extra goal v2", "Objective", "Changed"), default);
+        edited.Data!.Kras[^1].EditRequestStatus.Should().Be("New");
+        (await svc.DecideGoalEditAsync(ActiveCycle, fresh.Id, L1Id, PermissionCatalog.Defaults(AppRoles.Manager), "", "c1",
+            new GoalEditDecisionRequest(false), default)).StatusCode.Should().Be(400);
+        ServiceResult<GoalPlanDto> decided = await svc.DecideGoalEditAsync(ActiveCycle, fresh.Id, L1Id,
+            PermissionCatalog.Defaults(AppRoles.Manager), "", "c1", new GoalEditDecisionRequest(true), default);
+        decided.Data!.Kras[^1].EditRequestStatus.Should().Be("None");
+        (await svc.EditGoalAsync(ActiveCycle, fresh.Id, EmpId, PermissionCatalog.Defaults(AppRoles.Employee), AppRoles.Employee,
+            "c1", new EditGoalRequest("Extra goal v3", "Objective", "Again"), default)).StatusCode.Should().Be(409);
 
         // GetTeamGoalsAsync covers L1, L2+, Admin, Employee(403), and missing plan NotStarted
         (await svc.GetTeamGoalsAsync(ActiveCycle, EmpId, PermissionCatalog.Defaults(AppRoles.Employee), default)).StatusCode.Should().Be(403);
@@ -184,17 +198,17 @@ public class AppraisalServiceBranchCoverageTests
 
         // SaveSelfDraft guards
         (await svc.SaveSelfDraftAsync(ActiveCycle, EmpId, L1Id, AppRoles.Employee, "c1",
-            new SaveSelfAppraisalRequest([new GoalSelfRatingInput(kraId, "Ok", null, 3)]), default)).StatusCode.Should().Be(403);
+            new SaveSelfAppraisalRequest([new GoalSelfRatingInput(kraId, "Ok", 3)]), default)).StatusCode.Should().Be(403);
         (await svc.SaveSelfDraftAsync(ActiveCycle, EmpId, EmpId, AppRoles.Employee, "c1",
-            new SaveSelfAppraisalRequest([new GoalSelfRatingInput(kraId, "Ok", null, 3)],
+            new SaveSelfAppraisalRequest([new GoalSelfRatingInput(kraId, "Ok", 3)],
                 [new CompetencyRatingInput(compIds[0], 3, new string('x', 2005))]), default)).StatusCode.Should().Be(400);
         (await svc.SaveSelfDraftAsync(ActiveCycle, OtherEmpId, OtherEmpId, AppRoles.Employee, "c1",
-            new SaveSelfAppraisalRequest([new GoalSelfRatingInput(kraId, "Ok", null, 3)]), default)).StatusCode.Should().Be(409);
+            new SaveSelfAppraisalRequest([new GoalSelfRatingInput(kraId, "Ok", 3)]), default)).StatusCode.Should().Be(409);
         (await svc.SaveSelfDraftAsync(ActiveCycle, EmpId, EmpId, AppRoles.Employee, "c1",
-            new SaveSelfAppraisalRequest([new GoalSelfRatingInput(kraId, "Ok", null, 3)],
+            new SaveSelfAppraisalRequest([new GoalSelfRatingInput(kraId, "Ok", 3)],
                 [new CompetencyRatingInput(compIds[0], 3, "Only one")]), default)).StatusCode.Should().Be(400);
         (await svc.SaveSelfDraftAsync(ActiveCycle, EmpId, EmpId, AppRoles.Employee, "c1",
-            new SaveSelfAppraisalRequest([new GoalSelfRatingInput(Guid.NewGuid(), "Wrong goal", null, 3)],
+            new SaveSelfAppraisalRequest([new GoalSelfRatingInput(Guid.NewGuid(), "Wrong goal", 3)],
                 [.. compIds.Select(id => new CompetencyRatingInput(id, 4, null))]), default)).StatusCode.Should().Be(400);
 
         // Save valid self draft, re-save to cover update path, and submit guards
@@ -202,7 +216,7 @@ public class AppraisalServiceBranchCoverageTests
         (await svc.SubmitSelfAsync(ActiveCycle, EmpId, EmpId, AppRoles.Employee, "c1", default)).StatusCode.Should().Be(404);
 
         var validSelf = new SaveSelfAppraisalRequest(
-            [new GoalSelfRatingInput(kraId, "Strong uptime", "https://pr", 4)],
+            [new GoalSelfRatingInput(kraId, "Strong uptime", 4)],
             [.. compIds.Select(id => new CompetencyRatingInput(id, 4, "Consistent"))]);
         (await svc.SaveSelfDraftAsync(ActiveCycle, EmpId, EmpId, AppRoles.Employee, "c1", validSelf, default)).Success.Should().BeTrue();
         (await svc.SaveSelfDraftAsync(ActiveCycle, EmpId, EmpId, AppRoles.Employee, "c1", validSelf, default)).Success.Should().BeTrue();
@@ -247,22 +261,19 @@ public class AppraisalServiceBranchCoverageTests
     {
         using AppraisalDbContext db = CreateDb();
         var org = new BranchOrg();
-        IConfiguration cfg = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Compensation:MaxIncrementPercent"] = "11"
-        }).Build();
+        IConfiguration cfg = new ConfigurationBuilder().AddInMemoryCollection([]).Build();
         var phase3 = new Phase3Service(db, org, cfg, new NoopBus());
         var pip = new PipService(db, org, new NoopBus());
 
 
         (await phase3.AdjustCalibrationAsync(ActiveCycle, Guid.NewGuid(), EmpId, AdminId, PermissionCatalog.Defaults(AppRoles.Admin), "c1",
-            new CalibrationAdjustmentRequest(5, 2, "Bad score"), default)).StatusCode.Should().Be(400);
+            new CalibrationAdjustmentRequest(6, "Bad score"), default)).StatusCode.Should().Be(400);
         (await phase3.AdjustCalibrationAsync(ActiveCycle, Guid.NewGuid(), EmpId, Peer1Id, PermissionCatalog.Defaults(AppRoles.Employee), "c1",
-            new CalibrationAdjustmentRequest(3, 2, "No role"), default)).StatusCode.Should().Be(403);
+            new CalibrationAdjustmentRequest(3, "No role"), default)).StatusCode.Should().Be(403);
         (await phase3.AdjustCalibrationAsync(Guid.NewGuid(), Guid.NewGuid(), EmpId, AdminId, PermissionCatalog.Defaults(AppRoles.Admin), "c1",
-            new CalibrationAdjustmentRequest(3, 2, "Bad cycle"), default)).StatusCode.Should().Be(404);
+            new CalibrationAdjustmentRequest(3, "Bad cycle"), default)).StatusCode.Should().Be(404);
         (await phase3.AdjustCalibrationAsync(ActiveCycle, Guid.NewGuid(), EmpId, AdminId, PermissionCatalog.Defaults(AppRoles.Admin), "c1",
-            new CalibrationAdjustmentRequest(3, 2, "Missing session"), default)).StatusCode.Should().Be(404);
+            new CalibrationAdjustmentRequest(3, "Missing session"), default)).StatusCode.Should().Be(404);
 
         (await phase3.DecideCompensationAsync(ActiveCycle, Guid.NewGuid(), AdminId, PermissionCatalog.Defaults(AppRoles.Admin), "admin",
             new CompensationDecisionRequest("Approve", "Missing"), default)).StatusCode.Should().Be(404);
@@ -285,21 +296,32 @@ public class AppraisalServiceBranchCoverageTests
         (await phase3.DecideCompensationAsync(ActiveCycle, rec.Data.Id, AdminId, PermissionCatalog.Defaults(AppRoles.Admin), "admin",
             new CompensationDecisionRequest("Approve", "Need L2"), default)).StatusCode.Should().Be(409);
 
+        // Only a rejected recommendation can be made again, and a job title is kept only with a promotion.
+        var again = new CompensationRecommendationRequest(5m, true, "Second try", "Lead");
+        Task<ServiceResult<CompensationRecommendationDto>> Recommend(CompensationRecommendationRequest body) =>
+            phase3.RecommendCompensationAsync(ActiveCycle, EmpId, L1Id, PermissionCatalog.Defaults(AppRoles.Manager), body, default);
+        (await Recommend(again)).StatusCode.Should().Be(409);
+        db.CompensationRecommendations.Single(x => x.Id == rec.Data.Id).Status = CompensationStatus.Rejected;
+        await db.SaveChangesAsync();
+        CompensationRecommendationDto redone = (await Recommend(again)).Data!;
+        redone.Status.Should().Be(CompensationStatus.PendingManager.ToString());
+        redone.NewJobTitle.Should().Be("Lead");
+
         // PIP guards
         (await pip.CreateAsync(ActiveCycle, EmpId, Peer1Id, PermissionCatalog.Defaults(AppRoles.Employee),
-            new CreatePipRequest("G", "S", "1", "2", "3"), default)).StatusCode.Should().Be(403);
+            new CreatePipRequest("G", "S", PipSteps.Of("1", "2", "3")), default)).StatusCode.Should().Be(403);
         (await pip.CreateAsync(Guid.NewGuid(), EmpId, AdminId, PermissionCatalog.Defaults(AppRoles.Admin),
-            new CreatePipRequest("G", "S", "1", "2", "3"), default)).StatusCode.Should().Be(404);
+            new CreatePipRequest("G", "S", PipSteps.Of("1", "2", "3")), default)).StatusCode.Should().Be(404);
         (await pip.CreateAsync(ActiveCycle, EmpId, AdminId, PermissionCatalog.Defaults(AppRoles.Admin),
-            new CreatePipRequest("", "S", "1", "2", "3"), default)).StatusCode.Should().Be(400);
+            new CreatePipRequest("", "S", PipSteps.Of("1", "2", "3")), default)).StatusCode.Should().Be(400);
 
         ServiceResult<PipPlanDto> pipCreated = await pip.CreateAsync(ActiveCycle, EmpId, L1Id, PermissionCatalog.Defaults(AppRoles.Manager),
-            new CreatePipRequest("Improve reliability", "Zero Sev1s", "D30", "D60", "D90"), default);
+            new CreatePipRequest("Improve reliability", "Zero Sev1s", PipSteps.Of("D30", "D60", "D90")), default);
         Guid pipId = pipCreated.Data!.Id;
         Guid msId = pipCreated.Data.Milestones[0].Id;
 
         (await pip.CreateAsync(ActiveCycle, EmpId, L1Id, PermissionCatalog.Defaults(AppRoles.Manager),
-            new CreatePipRequest("Duplicate", "S", "1", "2", "3"), default)).StatusCode.Should().Be(409);
+            new CreatePipRequest("Duplicate", "S", PipSteps.Of("1", "2", "3")), default)).StatusCode.Should().Be(409);
         (await pip.AcknowledgeAsync(ActiveCycle, Guid.NewGuid(), EmpId, PermissionCatalog.Defaults(AppRoles.Employee),
             new PipAcknowledgementRequest("Ack"), default)).StatusCode.Should().Be(404);
         (await pip.AcknowledgeAsync(ActiveCycle, pipId, L1Id, PermissionCatalog.Defaults(AppRoles.Manager),
@@ -434,7 +456,7 @@ public class AppraisalServiceBranchCoverageTests
         // PipService AddCheckIn & Complete guards
         var pip = new PipService(db, org, new NoopBus());
         ServiceResult<PipPlanDto> plan = await pip.CreateAsync(
-            ActiveCycle, EmpId, L1Id, PermissionCatalog.Defaults(AppRoles.Manager), new CreatePipRequest("G", "S", "1", "2", "3"), default);
+            ActiveCycle, EmpId, L1Id, PermissionCatalog.Defaults(AppRoles.Manager), new CreatePipRequest("G", "S", PipSteps.Of("1", "2", "3")), default);
         (await pip.AddCheckInAsync(ActiveCycle, Guid.NewGuid(), L1Id, PermissionCatalog.Defaults(AppRoles.Manager),
             new CreatePipCheckInRequest(null, "Check"), default)).StatusCode.Should().Be(404);
         (await pip.AddCheckInAsync(ActiveCycle, plan.Data!.Id, Peer1Id, PermissionCatalog.Defaults(AppRoles.Employee),
@@ -481,7 +503,7 @@ public class AppraisalServiceBranchCoverageTests
         }).Build(), new NoopBus());
         Guid noL2KraId = noL2Plan.Kras.First().Id;
         await reviews.SaveSelfDraftAsync(ActiveCycle, OtherEmpId, OtherEmpId, AppRoles.Employee, "c2",
-            new SaveSelfAppraisalRequest([new GoalSelfRatingInput(noL2KraId, "Done", null, 4)]), default);
+            new SaveSelfAppraisalRequest([new GoalSelfRatingInput(noL2KraId, "Done", 4)]), default);
         await reviews.SubmitSelfAsync(ActiveCycle, OtherEmpId, OtherEmpId, AppRoles.Employee, "c2", default);
         ServiceResult<AppraisalReviewDto> autoL2 = await reviews.SubmitManagerReviewAsync(
             ActiveCycle, OtherEmpId, L2Id, PermissionCatalog.Defaults(AppRoles.Manager), "c2", ReviewLevel.L1,
@@ -563,14 +585,9 @@ public class AppraisalServiceBranchCoverageTests
             .Success.Should().BeTrue();
         (await goals.ReviewAsync(ActiveCycle, MissingUserId, L1Id, "L1", PermissionCatalog.Defaults(AppRoles.Manager), validCid,
             new ReviewGoalPlanRequest("Approved", "Ok"), default)).Success.Should().BeTrue();
-        (await goals.UnlockAsync(ActiveCycle, MissingUserId, AdminId, "Admin", PermissionCatalog.Defaults(AppRoles.Admin), validCid,
-            new UnlockGoalPlanRequest("Unlock"), default)).Success.Should().BeTrue();
 
         // Phase3 extra branches
-        IConfiguration cfg = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Compensation:MaxIncrementPercent"] = "11"
-        }).Build();
+        IConfiguration cfg = new ConfigurationBuilder().AddInMemoryCollection([]).Build();
         var phase3 = new Phase3Service(db, org, cfg, new NoopBus());
 
 
@@ -578,11 +595,11 @@ public class AppraisalServiceBranchCoverageTests
         ServiceResult<Guid> sess = await phase3.CreateCalibrationSessionAsync(
             ActiveCycle, AdminId, PermissionCatalog.Defaults(AppRoles.Admin), new CreateCalibrationSessionRequest("Calibrate"), default);
         (await phase3.AdjustCalibrationAsync(ActiveCycle, sess.Data, EmpId, AdminId, PermissionCatalog.Defaults(AppRoles.Admin), validCid,
-            new CalibrationAdjustmentRequest(2, 2, "First"), default)).Success.Should().BeTrue();
+            new CalibrationAdjustmentRequest(2, "First"), default)).Success.Should().BeTrue();
         (await phase3.AdjustCalibrationAsync(ActiveCycle, sess.Data, EmpId, AdminId, PermissionCatalog.Defaults(AppRoles.Admin), validCid,
-            new CalibrationAdjustmentRequest(3, 2, "Second override"), default)).Success.Should().BeTrue();
+            new CalibrationAdjustmentRequest(3, "Second override"), default)).Success.Should().BeTrue();
         (await phase3.AdjustCalibrationAsync(ActiveCycle, sess.Data, EmpId, AdminId, PermissionCatalog.Defaults(AppRoles.Admin), validCid,
-            new CalibrationAdjustmentRequest(3, 2, new string('r', 1005)), default)).StatusCode.Should().Be(400);
+            new CalibrationAdjustmentRequest(3, new string('r', 1005)), default)).StatusCode.Should().Be(400);
 
         db.AppraisalReviews.Add(new AppraisalReview
         {
@@ -662,7 +679,7 @@ public class AppraisalServiceBranchCoverageTests
             ["AppraisalScoring:CompetencyWeightPercent"] = "30"
         }).Build(), new NoopBus());
         (await freshReviews.SaveSelfDraftAsync(ActiveCycle, L1Id, L1Id, AppRoles.Employee, validCid,
-            new SaveSelfAppraisalRequest([new GoalSelfRatingInput(Guid.NewGuid(), "None", null, 3)]), default)).StatusCode.Should().Be(409);
+            new SaveSelfAppraisalRequest([new GoalSelfRatingInput(Guid.NewGuid(), "None", 3)]), default)).StatusCode.Should().Be(409);
         (await freshGoals.SaveDraftAsync(ActiveCycle, MissingUserId, AppRoles.Employee, validCid,
             new SaveGoalPlanRequest([new KraInput("Title", null!, 100m, [new KpiInput("M", "10", "%", null!)])]), default)).Success.Should().BeTrue();
         await freshGoals.SubmitAsync(ActiveCycle, MissingUserId, AppRoles.Employee, validCid, default);
@@ -671,14 +688,14 @@ public class AppraisalServiceBranchCoverageTests
         await freshGoals.LockAsync(ActiveCycle, MissingUserId, AdminId, PermissionCatalog.Defaults(AppRoles.Admin), validCid, default);
         Guid missingKraId = freshDb.GoalPlans.First(g => g.EmployeeId == MissingUserId).Kras.First().Id;
         (await freshReviews.SaveSelfDraftAsync(ActiveCycle, MissingUserId, MissingUserId, AppRoles.Employee, validCid,
-            new SaveSelfAppraisalRequest([new GoalSelfRatingInput(missingKraId, "Done", null, 4)]), default)).StatusCode.Should().Be(404);
+            new SaveSelfAppraisalRequest([new GoalSelfRatingInput(missingKraId, "Done", 4)]), default)).StatusCode.Should().Be(404);
 
         // PipService SavePlanAsync null-email notification fallback + missing user 404 + Milestone InProgress -> Completed
         var pip = new PipService(freshDb, org, new NoopBus());
         (await pip.CreateAsync(ActiveCycle, MissingUserId, AdminId, PermissionCatalog.Defaults(AppRoles.Admin),
-            new CreatePipRequest("G", "S", "1", "2", "3"), default)).StatusCode.Should().Be(404);
+            new CreatePipRequest("G", "S", PipSteps.Of("1", "2", "3")), default)).StatusCode.Should().Be(404);
         ServiceResult<PipPlanDto> noEmailPip = await pip.CreateAsync(
-            ActiveCycle, NoEmailEmpId, AdminId, PermissionCatalog.Defaults(AppRoles.Admin), new CreatePipRequest("G", "S", "1", "2", "3"), default);
+            ActiveCycle, NoEmailEmpId, AdminId, PermissionCatalog.Defaults(AppRoles.Admin), new CreatePipRequest("G", "S", PipSteps.Of("1", "2", "3")), default);
         (await pip.AcknowledgeAsync(ActiveCycle, noEmailPip.Data!.Id, NoEmailEmpId, PermissionCatalog.Defaults(AppRoles.Employee),
             new PipAcknowledgementRequest("Ack"), default)).Success.Should().BeTrue();
         (await pip.UpdateMilestoneAsync(ActiveCycle, noEmailPip.Data.Id, noEmailPip.Data.Milestones[0].Id, AdminId, PermissionCatalog.Defaults(AppRoles.Admin),
@@ -734,7 +751,7 @@ public class AppraisalServiceBranchCoverageTests
             Task.FromResult(fn(request));
     }
 
-    private sealed class NoopBus : IPublishEndpoint
+    internal sealed class NoopBus : IPublishEndpoint
     {
         public ConnectHandle ConnectPublishObserver(IPublishObserver observer) => throw new NotImplementedException();
         public Task Publish<T>(T message, CancellationToken cancellationToken = default) where T : class => Task.CompletedTask;

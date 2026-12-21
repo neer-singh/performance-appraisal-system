@@ -63,30 +63,6 @@ public sealed class GoalReviewedConsumer(IEmailSender emailSender, InAppNotifica
     }
 }
 
-public sealed class GoalUnlockedConsumer(IEmailSender emailSender, InAppNotificationStore store) : IConsumer<GoalUnlockedEvent>
-{
-    public async Task Consume(ConsumeContext<GoalUnlockedEvent> context)
-    {
-        GoalUnlockedEvent e = context.Message;
-        string subject = "[Appraisal] Your goals were unlocked for edits";
-        string summary = $"Admin ({e.UnlockedByHrName}) unlocked your {e.CycleName} goals. Reason: {e.Reason}";
-
-        string html = $"""
-            <div style="font-family:Inter,Arial,sans-serif;max-width:560px;padding:24px;border:1px solid #e2e8f0;border-radius:12px;">
-              <h2 style="margin:0 0 12px;color:#0f172a;">Goal plan unlocked by Admin</h2>
-              <p style="color:#475569;line-height:1.5;">
-                Hi {WebUtility.HtmlEncode(e.EmployeeName)}, HR ({WebUtility.HtmlEncode(e.UnlockedByHrName)}) unlocked your goals
-                for <strong>{WebUtility.HtmlEncode(e.CycleName)}</strong> so you can revise and resubmit.
-              </p>
-              <p style="color:#334155;"><strong>Reason:</strong> {WebUtility.HtmlEncode(e.Reason)}</p>
-            </div>
-            """;
-
-        await store.PushAsync(e.EmployeeEmail, "GoalUnlocked", subject, "Goal plan unlocked by Admin", summary, e.CorrelationId, context.CancellationToken);
-        await emailSender.SendHtmlAsync(e.EmployeeEmail, e.EmployeeName, subject, html, context.CancellationToken);
-    }
-}
-
 public sealed class AppraisalNotificationConsumer(IEmailSender emailSender, InAppNotificationStore store) : IConsumer<AppraisalNotificationEvent>
 {
     public async Task Consume(ConsumeContext<AppraisalNotificationEvent> context)

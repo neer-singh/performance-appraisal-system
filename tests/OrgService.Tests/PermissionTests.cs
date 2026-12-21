@@ -5,7 +5,10 @@ using Contracts.Security;
 
 using FluentAssertions;
 
+using Microsoft.AspNetCore.Hosting;
+
 using OrgService;
+using OrgService.Data;
 using OrgService.Services;
 
 using Xunit;
@@ -24,11 +27,36 @@ public class PermissionTests(OrgApiFactory factory) : IClassFixture<OrgApiFactor
     }
 
     [Fact]
+    public async Task FeatureStatusComesFromSettingsAndAnUnknownValueMeansWorking()
+    {
+        HttpClient client = factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Features:Reports", "comingsoon");
+            builder.UseSetting("Features:Exports", "nonsense");
+        }).CreateClient();
+        var request = new HttpRequestMessage(HttpMethod.Get, "/api/org/features");
+        request.Headers.Add(InternalHeaders.GatewaySecret, "test-secret");
+
+        string body = await (await client.SendAsync(request)).Content.ReadAsStringAsync();
+
+        body.Should().Contain("ComingSoon").And.Contain("Working");
+
+        // A change made without a signed-in actor is still saved and returned.
+        var save = new HttpRequestMessage(HttpMethod.Put, $"/api/org/admin/users/{OrgSeedData.EmpRakeshId}/permissions")
+        {
+            Content = JsonContent.Create(new { extra = new[] { "analytics.read" } })
+        };
+        save.Headers.Add(InternalHeaders.GatewaySecret, "test-secret");
+        save.Headers.Add(InternalHeaders.UserPermissions, "users.manage");
+        (await client.SendAsync(save)).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task UnknownUserGetsNoKeysAndManagingKeysComeFromTheForwardedPermissions()
     {
         HttpClient client = factory.CreateClient();
 
-        HttpRequestMessage Send(string url, string? permissions)
+        static HttpRequestMessage Send(string url, string? permissions)
         {
             var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.Add(InternalHeaders.GatewaySecret, "test-secret");

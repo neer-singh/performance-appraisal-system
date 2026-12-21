@@ -1,11 +1,15 @@
+import { NavTab } from '@/types/enums';
+import { useOpenPerson } from '@/lib/openPerson';
+import { RecommendCard, type Candidate, type RecommendInput } from '@/pages/compensation/RecommendCard';
+import { Stars } from '@/components/ui/StarRating';
 import { usePermissions } from '@/context/usePermissions';
 import { Toast } from '@/components/ui/Toast';
 import { formatStatus, formatPercent } from '@/lib/utils';
 import { ConfirmButton } from '@/components/ui/ConfirmButton';
-import { RowDetails } from '@/components/ui/RowDetails';
+import { Steps } from '@/components/ui/Steps';
 import { useCycleClosed } from '@/context/useCycleClosed';
 import { PageShell } from '@/components/ui/Shell';
-import { Checkbox, Input, Label } from '@/components/ui/Form';
+import { Input } from '@/components/ui/Form';
 import React, { useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
@@ -15,18 +19,26 @@ import { AppraisalReviewStatus, BadgeTone } from '@/types/enums';
 import {
   AlertBanner,
   Badge,
-  BentoStatCard,
   Button,
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   Flex,
-  Grid,
   LoadingSkeleton,
   PageHeader,
+  StatRow,
+  Section,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableHeader,
+  TableRow,
 } from '@/components/ui';
 import type { AppraisalReviewDto, CompensationRecommendationDto, TeamGoalRowDto } from '@/types/api';
+
+const STAGE_LABELS: Record<string, string> = {
+  PendingManager: 'Waiting for senior manager',
+  PendingAdmin: 'Waiting for final approval',
+};
 
 export function CompensationPage() {
   return <LiveCompensationPage />;
@@ -37,40 +49,26 @@ function LiveCompensationEmployeeRow({
   review,
   recommendation,
   isCompensationLoading,
-  isL1,
+  canRecommendAgain,
   canManagerApprove,
   canAdminApprove,
-  form,
   decisionReason,
-  isRecommendPending,
   isDecisionPending,
-  onUpdateForm,
+  onRecommendAgain,
   onUpdateDecisionReason,
-  onRecommend,
   onDecide,
 }: {
   person: TeamGoalRowDto;
   review?: AppraisalReviewDto;
   recommendation?: CompensationRecommendationDto;
   isCompensationLoading: boolean;
-  isL1: boolean;
+  canRecommendAgain: boolean;
   canManagerApprove: boolean;
   canAdminApprove: boolean;
-  form: { increment: string; promotion: boolean; reason: string };
   decisionReason: string;
-  isRecommendPending: boolean;
   isDecisionPending: boolean;
-  onUpdateForm: (
-    employeeId: string,
-    patch: Partial<{ increment: string; promotion: boolean; reason: string }>,
-  ) => void;
+  onRecommendAgain: (person: TeamGoalRowDto) => void;
   onUpdateDecisionReason: (recommendationId: string, reason: string) => void;
-  onRecommend: (input: {
-    employeeId: string;
-    incrementPercent: number;
-    promotionRecommended: boolean;
-    reason: string;
-  }) => void;
   onDecide: (input: {
     recommendationId: string;
     stage: 'manager' | 'admin';
@@ -105,37 +103,32 @@ function LiveCompensationEmployeeRow({
     });
   };
 
-  const handleIncrementInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    onUpdateForm(person.employeeId, { increment: event.target.value });
-  };
+  const handleRecommendAgainClick = () => onRecommendAgain(person);
 
-  const handlePromotionCheckboxChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    onUpdateForm(person.employeeId, { promotion: event.target.checked });
-  };
-
-  const handleRecommendationReasonChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    onUpdateForm(person.employeeId, { reason: event.target.value });
-  };
-
-  const handleSubmitCompRecommendation = () => {
-    onRecommend({
-      employeeId: person.employeeId,
-      incrementPercent: Number(form.increment),
-      promotionRecommended: form.promotion,
-      reason: form.reason,
-    });
-  };
+  const canDecide = Boolean(recommendation) && !cycleClosed && (canManagerApprove || canAdminApprove);
 
   return (
-    <Flex className="pp-comp-row" direction="col">
-      <Flex direction="row" align="start" justify="between" wrap="wrap" gap="3">
-        <Flex direction="col">
-          <Flex className="pp-strong">{person.fullName}</Flex>
-          <Flex className="pp-muted-xs">
+    <TableRow>
+      <TableCell>
+        <Flex direction="col" gap="0">
+          <span className="pp-strong">{person.fullName}</span>
+          <span className="pp-muted-xs">
             {person.designation} · {person.departmentName}
-          </Flex>
+          </span>
         </Flex>
-        <Flex direction="row" wrap="wrap" gap="2">
+      </TableCell>
+      <TableCell>
+        <Stars value={review?.compositeScore} label={person.fullName} showValue />
+      </TableCell>
+      <TableCell>{recommendation ? formatPercent(recommendation.incrementPercent) : '—'}</TableCell>
+      <TableCell>
+        {recommendation
+          ? recommendation.newJobTitle || (recommendation.promotionRecommended ? 'Recommended' : 'No')
+          : '—'}
+      </TableCell>
+      <TableCell>{recommendation ? <span className="pp-note">{recommendation.reason}</span> : '—'}</TableCell>
+      <TableCell>
+        <Flex direction="col" gap="1" align="start">
           <Badge
             tone={
               recommendation?.status === 'Approved'
@@ -146,115 +139,69 @@ function LiveCompensationEmployeeRow({
             }
           >
             {recommendation
-              ? formatStatus(recommendation.status)
+              ? (STAGE_LABELS[recommendation.status] ?? formatStatus(recommendation.status))
               : isCompensationLoading
                 ? 'Loading'
                 : 'No recommendation'}
           </Badge>
-          <Badge tone={BadgeTone.Slate}>Review: {review ? formatStatus(review.status) : 'Unavailable'}</Badge>
+          <span className="pp-muted-xs">Review: {review ? formatStatus(review.status) : 'Unavailable'}</span>
         </Flex>
-      </Flex>
-
-      <RowDetails name={person.fullName}>
-        {recommendation ? (
-          <Grid className="pp-comp-decision">
-            <span>
-              Increment: <strong>{formatPercent(recommendation.incrementPercent)}</strong>
-            </span>
-            <span>
-              Promotion: <strong>{recommendation.promotionRecommended ? 'Recommended' : 'No'}</strong>
-            </span>
-            <span className="pp-note">{recommendation.reason}</span>
-            {!cycleClosed && (canManagerApprove || canAdminApprove) && (
-              <Flex direction="row" align="center" wrap="wrap" gap="2">
-                <Input
-                  aria-label={`Approval reason for ${person.fullName}`}
-                  value={decisionReason}
-                  onChange={handleDecisionReasonInput}
-                  placeholder="Reason (required to approve or reject)"
-                  className="min-w-36"
-                  size="sm"
-                />
-                <ConfirmButton
-                  size="sm"
-                  disabled={!decisionReason.trim() || isDecisionPending}
-                  question="Approve this recommendation?"
-                  detail="Your decision is recorded and cannot be undone."
-                  onConfirm={handleApproveCompDecision}
-                >
-                  Approve
-                </ConfirmButton>
-                <ConfirmButton
-                  size="sm"
-                  variant="secondary"
-                  disabled={!decisionReason.trim() || isDecisionPending}
-                  question="Reject this recommendation?"
-                  detail="Your decision is recorded and cannot be undone."
-                  onConfirm={handleRejectCompDecision}
-                >
-                  Reject
-                </ConfirmButton>
-              </Flex>
-            )}
-          </Grid>
-        ) : !cycleClosed && isL1 && !isCompensationLoading ? (
-          <Grid className="pp-comp-form">
-            <Label className="pp-stack">
-              Increment % (max 11)
-              <Input
-                type="number"
-                min="0"
-                max="11"
-                step="0.01"
-                value={form.increment}
-                onChange={handleIncrementInputChange}
-              />
-            </Label>
-            <Label className="pp-inline-row">
-              <Checkbox checked={form.promotion} onChange={handlePromotionCheckboxChange} />
-              Promotion
-            </Label>
+      </TableCell>
+      <TableCell>
+        {canDecide && (
+          <Flex direction="col" gap="2" align="start">
             <Input
-              aria-label={`Recommendation reason for ${person.fullName}`}
-              value={form.reason}
-              onChange={handleRecommendationReasonChange}
-              placeholder="Recommendation rationale *"
+              aria-label={`Approval reason for ${person.fullName}`}
+              value={decisionReason}
+              onChange={handleDecisionReasonInput}
+              placeholder="Reason (required to approve or reject)"
+              className="min-w-36"
               size="sm"
             />
-            <Button
-              size="sm"
-              disabled={
-                review?.status !== AppraisalReviewStatus.Calibrated ||
-                !form.reason.trim() ||
-                isRecommendPending
-              }
-              onClick={handleSubmitCompRecommendation}
-            >
-              Recommend
-            </Button>
-            {review?.status !== AppraisalReviewStatus.Calibrated && (
-              <span className="pp-comp-warning">Requires a calibrated review.</span>
-            )}
-            {review?.status === AppraisalReviewStatus.Calibrated && !form.reason.trim() && (
-              <span className="pp-hint-xs">Add a rationale to recommend.</span>
-            )}
-          </Grid>
-        ) : null}
-      </RowDetails>
-    </Flex>
+            <Flex direction="row" gap="2">
+              <ConfirmButton
+                size="sm"
+                disabled={!decisionReason.trim() || isDecisionPending}
+                question="Approve this recommendation?"
+                detail="Your decision is recorded and cannot be undone."
+                onConfirm={handleApproveCompDecision}
+              >
+                Approve
+              </ConfirmButton>
+              <ConfirmButton
+                size="sm"
+                variant="secondary"
+                disabled={!decisionReason.trim() || isDecisionPending}
+                question="Reject this recommendation?"
+                detail="Your decision is recorded and cannot be undone."
+                onConfirm={handleRejectCompDecision}
+              >
+                Reject
+              </ConfirmButton>
+            </Flex>
+          </Flex>
+        )}
+        {canRecommendAgain && (
+          <Button size="sm" variant="secondary" onClick={handleRecommendAgainClick}>
+            Recommend again
+          </Button>
+        )}
+      </TableCell>
+    </TableRow>
   );
 }
 
 function LiveCompensationPage() {
   const { currentUser, activeCycle, selectedUserId } = useAuth();
-  const [nameFilter, setNameFilter] = useState('');
+  const asked = useOpenPerson(NavTab.Compensation);
+  const [nameFilter, setNameFilter] = useState(asked?.name ?? '');
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
   const { can } = usePermissions();
   const canAccessCompensation = can('compensation.read');
-  const [values, setValues] = useState<
-    Record<string, { increment: string; promotion: boolean; reason: string }>
-  >({});
+  const cycleClosed = useCycleClosed();
+  const [picked, setPicked] = useState<Candidate | null>(null);
+  const [formVersion, setFormVersion] = useState(0);
   const [decisionReasons, setDecisionReasons] = useState<Record<string, string>>({});
   const teamQuery = useQuery({
     queryKey: ['team-goals', cycleId, selectedUserId],
@@ -278,13 +225,12 @@ function LiveCompensationPage() {
     await queryClient.invalidateQueries({ queryKey: ['cycle-compensation', cycleId] });
   };
   const recommendMutation = useMutation({
-    mutationFn: (input: {
-      employeeId: string;
-      incrementPercent: number;
-      promotionRecommended: boolean;
-      reason: string;
-    }) => api.recommendCompensation(cycleId, input.employeeId, input),
-    onSuccess: invalidate,
+    mutationFn: (input: RecommendInput) => api.recommendCompensation(cycleId, input.employeeId, input),
+    onSuccess: async () => {
+      setPicked(null);
+      setFormVersion((version) => version + 1);
+      await invalidate();
+    },
   });
   const decisionMutation = useMutation({
     mutationFn: (input: {
@@ -300,31 +246,16 @@ function LiveCompensationPage() {
     onSuccess: invalidate,
   });
 
-  const handleUpdateRecommendationForm = (
-    employeeId: string,
-    patch: Partial<{ increment: string; promotion: boolean; reason: string }>,
-  ) => {
-    setValues((previous) => {
-      const current = previous[employeeId] ?? { increment: '0', promotion: false, reason: '' };
-      return {
-        ...previous,
-        [employeeId]: { ...current, ...patch },
-      };
-    });
-  };
-
   const handleUpdateCompDecisionReason = (recommendationId: string, reason: string) => {
     setDecisionReasons((previous) => ({ ...previous, [recommendationId]: reason }));
   };
 
-  const handleRecommendCompensation = (input: {
-    employeeId: string;
-    incrementPercent: number;
-    promotionRecommended: boolean;
-    reason: string;
-  }) => {
+  const handleRecommendCompensation = (input: RecommendInput) => {
     recommendMutation.mutate(input);
   };
+
+  const handleRecommendAgain = (person: TeamGoalRowDto) =>
+    setPicked({ employeeId: person.employeeId, fullName: person.fullName });
 
   const handleDecideCompensation = (input: {
     recommendationId: string;
@@ -358,11 +289,22 @@ function LiveCompensationPage() {
   const matching = rows.filter((row) =>
     row.person.fullName.toLowerCase().includes(nameFilter.trim().toLowerCase()),
   );
-  // Only people who can be acted on get a full row; the rest are listed by name.
-  const eligible = matching.filter(
-    (row) => row.recommendation || row.review?.status === AppraisalReviewStatus.Calibrated,
-  );
-  const waiting = matching.filter((row) => !eligible.includes(row));
+  const mayRecommend = (person: TeamGoalRowDto) =>
+    !cycleClosed &&
+    can('compensation.recommend') &&
+    person.employeeId !== currentUser?.id &&
+    (person.l1ManagerId === currentUser?.id || can('compensation.finalize'));
+  // A person can be picked once the rating is final and there is no open recommendation.
+  const candidates = rows
+    .filter(
+      (row) =>
+        row.review?.status === AppraisalReviewStatus.Calibrated &&
+        (!row.recommendation || row.recommendation.status === 'Rejected') &&
+        mayRecommend(row.person),
+    )
+    .map((row) => ({ employeeId: row.person.employeeId, fullName: row.person.fullName }));
+  const recommended = matching.filter((row) => row.recommendation);
+  const waiting = matching.filter((row) => row.review?.status !== AppraisalReviewStatus.Calibrated);
 
   if (!cycleId) {
     return <AlertBanner tone="warning">No active appraisal cycle is available.</AlertBanner>;
@@ -374,29 +316,13 @@ function LiveCompensationPage() {
 
   return (
     <PageShell data-testid="compensation-page">
-      <PageHeader
-        title="Compensation & Promotions"
-        subtitle="Recommend and approve increments and promotions."
+      <PageHeader title="Increment & Promotion" subtitle="Recommend and approve increments and promotions." />
+      <StatRow
+        stats={[
+          { label: 'Average increment recommended', value: `${avgIncrement}%` },
+          { label: 'Promotions', value: promoCount },
+        ]}
       />
-      <Grid cols="1-sm-2" gap="4" className="pp-comp-stats">
-        <BentoStatCard
-          label="Highest increment allowed"
-          value="11.0%"
-          subtext="No one can be recommended more than this"
-        />
-        <BentoStatCard
-          label="Average increment recommended"
-          value={`${avgIncrement}%`}
-          subtext={`${allRecommendations.length} ${allRecommendations.length === 1 ? 'recommendation' : 'recommendations'}`}
-          accent="emerald"
-        />
-        <BentoStatCard
-          label="Promotions"
-          value={String(promoCount)}
-          subtext="Promotions recommended"
-          accent="cobalt"
-        />
-      </Grid>
 
       {recommendMutation.isError && (
         <Toast tone="error">
@@ -407,64 +333,92 @@ function LiveCompensationPage() {
         <Toast tone="error">{getErrorMessage(decisionMutation.error, 'Unable to save approval.')}</Toast>
       )}
 
-      <Input
-        aria-label="Search people"
-        placeholder="Search by name"
-        value={nameFilter}
-        onChange={handleNameFilterChange}
-        className="max-w-sm"
+      <Steps
+        label="Approval stages"
+        steps={['1. Manager recommends', '2. Senior manager approves', '3. Final approval']}
+        current={
+          allRecommendations.some((item) => item.status === 'PendingAdmin')
+            ? 2
+            : allRecommendations.some((item) => item.status === 'PendingManager')
+              ? 1
+              : 0
+        }
       />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Merit &amp; Promotion Recommendations</CardTitle>
-          <CardDescription>
-            Recommendations require a calibrated appraisal; approval stages are handled by the assigned senior
-            manager and Admin reviewers.
-          </CardDescription>
-        </CardHeader>
-        <Flex direction="col" className="pp-comp-list">
-          {eligible.map(({ person, review, recommendation }) => (
-            <LiveCompensationEmployeeRow
-              key={person.employeeId}
-              person={person}
-              review={review}
-              recommendation={recommendation}
-              isCompensationLoading={compensationQuery.isLoading}
-              isL1={
-                can('compensation.recommend') &&
-                person.employeeId !== currentUser?.id &&
-                (person.l1ManagerId === currentUser?.id || can('compensation.finalize'))
-              }
-              canManagerApprove={
-                recommendation?.status === 'PendingManager' &&
-                can('compensation.approve') &&
-                (recommendation.recommendedById !== currentUser?.id || can('compensation.finalize'))
-              }
-              canAdminApprove={
-                can('compensation.finalize') &&
-                person.employeeId !== currentUser?.id &&
-                recommendation?.status === 'PendingAdmin'
-              }
-              form={values[person.employeeId] ?? { increment: '0', promotion: false, reason: '' }}
-              decisionReason={recommendation ? (decisionReasons[recommendation.id] ?? '') : ''}
-              isRecommendPending={recommendMutation.isPending}
-              isDecisionPending={decisionMutation.isPending}
-              onUpdateForm={handleUpdateRecommendationForm}
-              onUpdateDecisionReason={handleUpdateCompDecisionReason}
-              onRecommend={handleRecommendCompensation}
-              onDecide={handleDecideCompensation}
-            />
-          ))}
-          {waiting.length > 0 && (
-            <p className="pp-empty-row">
-              Waiting for a calibrated review ({waiting.length}):{' '}
-              {waiting.map((row) => row.person.fullName).join(', ')}
-            </p>
-          )}
-          {!rows.length && <Flex className="pp-empty-row">No employees in your review scope.</Flex>}
-        </Flex>
-      </Card>
+      {!cycleClosed && can('compensation.recommend') && (
+        <RecommendCard
+          key={formVersion}
+          candidates={candidates}
+          picked={picked}
+          disabled={recommendMutation.isPending}
+          handlePick={setPicked}
+          handleSave={handleRecommendCompensation}
+        />
+      )}
+
+      <Section
+        title="Recommendations"
+        description="Recommendations require a calibrated appraisal; approval stages are handled by the assigned senior manager and Admin reviewers."
+      >
+        <span className="pp-field-label">Search people</span>
+        <Input
+          aria-label="Search people"
+          placeholder="Search by name"
+          value={nameFilter}
+          onChange={handleNameFilterChange}
+        />
+        {recommended.length > 0 && (
+          <TableContainer>
+            <Table aria-label="Recommendations">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Employee</TableHead>
+                  <TableHead>Rating</TableHead>
+                  <TableHead>Increment</TableHead>
+                  <TableHead>Promotion</TableHead>
+                  <TableHead>Rationale</TableHead>
+                  <TableHead>Stage</TableHead>
+                  <TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {recommended.map(({ person, review, recommendation }) => (
+                  <LiveCompensationEmployeeRow
+                    key={person.employeeId}
+                    person={person}
+                    review={review}
+                    recommendation={recommendation}
+                    isCompensationLoading={compensationQuery.isLoading}
+                    canRecommendAgain={recommendation?.status === 'Rejected' && mayRecommend(person)}
+                    canManagerApprove={
+                      recommendation?.status === 'PendingManager' &&
+                      can('compensation.approve') &&
+                      (recommendation.recommendedById !== currentUser?.id || can('compensation.finalize'))
+                    }
+                    canAdminApprove={
+                      can('compensation.finalize') &&
+                      person.employeeId !== currentUser?.id &&
+                      recommendation?.status === 'PendingAdmin'
+                    }
+                    decisionReason={recommendation ? (decisionReasons[recommendation.id] ?? '') : ''}
+                    isDecisionPending={decisionMutation.isPending}
+                    onUpdateDecisionReason={handleUpdateCompDecisionReason}
+                    onRecommendAgain={handleRecommendAgain}
+                    onDecide={handleDecideCompensation}
+                  />
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
+        {waiting.length > 0 && (
+          <p className="pp-empty-row">
+            Waiting for a calibrated review ({waiting.length}):{' '}
+            {waiting.map((row) => row.person.fullName).join(', ')}
+          </p>
+        )}
+        {!rows.length && <p className="pp-empty-row">No employees in your review scope.</p>}
+      </Section>
     </PageShell>
   );
 }

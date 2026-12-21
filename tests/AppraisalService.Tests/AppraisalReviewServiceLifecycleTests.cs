@@ -25,7 +25,7 @@ public class AppraisalReviewServiceLifecycleTests
     {
         using AppraisalDbContext db = CreateDb();
         AppraisalReviewService service = CreateService(db, new ReviewOrgClient());
-        Guid admin = Guid.NewGuid();
+        var admin = Guid.NewGuid();
         var request = new SaveCompetencyFrameworkRequest("Core", null, null, true,
             [.. Enumerable.Range(1, 4).Select(i => new CompetencyItemInput($"Skill {i}", "", "1: Low; 5: High", i))]);
 
@@ -78,7 +78,7 @@ public class AppraisalReviewServiceLifecycleTests
 
         ServiceResult<AppraisalReviewDto> saved = await service.SaveSelfDraftAsync(
             CycleId, EmployeeId, EmployeeId, AppRoles.Employee, "corr",
-            new SaveSelfAppraisalRequest([new GoalSelfRatingInput(kraId, "Delivered the reliability target.", null, 3)]),
+            new SaveSelfAppraisalRequest([new GoalSelfRatingInput(kraId, "Delivered the reliability target.", 3)]),
             default);
         saved.Success.Should().BeTrue();
         saved.Data!.Status.Should().Be(AppraisalReviewStatus.SelfDraft.ToString());
@@ -250,6 +250,60 @@ public class AppraisalReviewServiceLifecycleTests
         ServiceResult<AppraisalReviewDto> missingNote = await service.SubmitManagerReviewAsync(
             CycleId, EmployeeId, L2ManagerId, PermissionCatalog.Defaults(AppRoles.Manager), "", ReviewLevel.L2, request, default);
         missingNote.StatusCode.Should().Be(400);
+    }
+
+    [Fact]
+    public async Task ReviewsCanSkipTheSelfAppraisalAndBeSentBackStepByStep()
+    {
+        using AppraisalDbContext db = CreateDb();
+        var flow = new ReviewFlowService(db, new ReviewOrgClient(), new AppraisalServiceBranchCoverageTests.NoopBus());
+        IReadOnlyCollection<string> manager = PermissionCatalog.Defaults(AppRoles.Manager);
+        IReadOnlyCollection<string> admin = PermissionCatalog.Defaults(AppRoles.Admin);
+        var why = new ReviewReasonRequest("Please look again");
+
+        Task<ServiceResult<ReviewFlowDto>> Skip(Guid actor, ReviewReasonRequest request) =>
+            flow.SkipSelfAsync(CycleId, EmployeeId, actor, manager, "corr", request, default);
+        Task<ServiceResult<ReviewFlowDto>> Back(Guid actor, IReadOnlyCollection<string> permissions) =>
+            flow.SendBackAsync(CycleId, EmployeeId, actor, "Sender", permissions, "corr", why, default);
+
+        (await Skip(L1ManagerId, new ReviewReasonRequest("no"))).StatusCode.Should().Be(400);
+        (await Skip(L2ManagerId, why)).StatusCode.Should().Be(403);
+        (await Skip(L1ManagerId, why)).StatusCode.Should().Be(409);
+        (await Back(L1ManagerId, manager)).StatusCode.Should().Be(404);
+        db.GoalPlans.Add(new GoalPlan { Id = Guid.NewGuid(), CycleId = CycleId, EmployeeId = EmployeeId, Status = GoalPlanStatus.Approved });
+        await db.SaveChangesAsync();
+        (await Skip(L1ManagerId, why)).Data!.Status.Should().Be("SelfSubmitted");
+        (await Skip(L1ManagerId, why)).StatusCode.Should().Be(409);
+        // There is no self-appraisal to give back.
+        (await Back(L1ManagerId, manager)).StatusCode.Should().Be(409);
+
+        AppraisalReview review = db.AppraisalReviews.Single();
+        review.SelfSkippedReason = null;
+        await db.SaveChangesAsync();
+        (await Back(L2ManagerId, manager)).StatusCode.Should().Be(403);
+        (await Back(L1ManagerId, manager)).Data!.Status.Should().Be("SelfDraft");
+        review.ReturnReason.Should().Be("Please look again");
+        review.ReturnedByName.Should().Be("Sender");
+
+        review.Status = AppraisalReviewStatus.L1Submitted;
+        await db.SaveChangesAsync();
+        (await Back(L1ManagerId, manager)).StatusCode.Should().Be(403);
+        (await Back(L2ManagerId, manager)).Data!.Status.Should().Be("SelfSubmitted");
+        // What the senior manager told the manager stays between them.
+        AppraisalReviewService reviews = CreateService(db, new ReviewOrgClient());
+        (await reviews.GetReviewAsync(CycleId, EmployeeId, EmployeeId, PermissionCatalog.Defaults(AppRoles.Employee), default))
+            .Data!.ReturnReason.Should().BeNull();
+        (await reviews.GetReviewAsync(CycleId, EmployeeId, L1ManagerId, manager, default))
+            .Data!.ReturnReason.Should().Be("Please look again");
+
+        review.Status = AppraisalReviewStatus.L2Submitted;
+        await db.SaveChangesAsync();
+        (await Back(L2ManagerId, manager)).StatusCode.Should().Be(403);
+        (await Back(Guid.NewGuid(), admin)).Data!.Status.Should().Be("SelfSubmitted");
+
+        (await flow.GetTeamAsync(CycleId, L1ManagerId, manager, default)).Data!.Should().ContainSingle(x => x.EmployeeId == EmployeeId);
+        (await flow.GetTeamAsync(CycleId, EmployeeId, PermissionCatalog.Defaults(AppRoles.Employee), default)).StatusCode.Should().Be(403);
+        db.AuditLogs.Count().Should().Be(4);
     }
 
     private static AppraisalDbContext CreateDb() =>

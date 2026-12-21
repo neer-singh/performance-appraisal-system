@@ -1,18 +1,10 @@
 @layer utilities {
   .pp-calibration-row {
-    @apply grid gap-3 rounded-xl border border-zinc-200 p-3 md:grid-cols-[1.4fr_1fr_1fr_1fr_2fr_auto] md:items-center;
+    @apply grid gap-4 rounded-xl border border-zinc-200 p-4 md:grid-cols-[1.4fr_1fr_1fr_1fr_2fr_auto] md:items-center;
   }
 
   .pp-calibration-skeleton {
     @apply h-10 rounded-xl bg-zinc-100;
-  }
-
-  .pp-nine-box-cell {
-    @apply min-h-24 rounded-xl border border-zinc-200 bg-zinc-50 p-2 text-xs;
-  }
-
-  .pp-calibration-footnote {
-    @apply mt-3 text-xs text-muted-foreground;
   }
 
   .pp-audit-list {

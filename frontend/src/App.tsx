@@ -1,3 +1,5 @@
+import { SectionTabs } from '@/components/layout/SectionTabs';
+import { SectionTabsContext } from '@/components/ui/sectionTabsContext';
 import { Flex } from '@/components/ui/Layout';
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -21,9 +23,6 @@ const TeamGoalsPage = lazy(() =>
 );
 const AdminPortalPage = lazy(() =>
   import('@/pages/AdminPortalPage').then((module) => ({ default: module.AdminPortalPage })),
-);
-const SkillsPage = lazy(() =>
-  import('@/pages/SkillsPage').then((module) => ({ default: module.SkillsPage })),
 );
 const IdpPage = lazy(() => import('@/pages/IdpPage').then((module) => ({ default: module.IdpPage })));
 const ReviewFormPage = lazy(() =>
@@ -53,11 +52,11 @@ const AnalyticsPage = lazy(() =>
 
 const PAGES: Record<NavTab, React.LazyExoticComponent<() => React.JSX.Element | null>> = {
   [NavTab.OkrsGoals]: MyGoalsPage,
-  [NavTab.MySkills]: SkillsPage,
   [NavTab.TeamAlignment]: TeamGoalsPage,
   [NavTab.PeopleCycles]: AdminPortalPage,
   [NavTab.SelfReview]: SelfReviewPage,
   [NavTab.ReviewForm]: ReviewFormPage,
+  [NavTab.TeamReviewForm]: ReviewFormPage,
   [NavTab.Idp]: IdpPage,
   [NavTab.ManagerReviews]: ManagerReviewsPage,
   [NavTab.Feedback360]: Feedback360Page,
@@ -82,7 +81,9 @@ const queryClient = new QueryClient({
 });
 
 function readTabFromHash(): NavTab {
-  const value = window.location.hash.slice(1);
+  const raw = window.location.hash.slice(1);
+  // Skills moved into Competency Assessment; old links still land there.
+  const value = raw === 'my-skills' ? NavTab.Idp : raw;
   return Object.values(NavTab).find((tab) => tab === value) ?? NavTab.OkrsGoals;
 }
 
@@ -146,7 +147,13 @@ function MainRouter() {
         {permissionsLoading && <PageLoadingFallback />}
         {status !== 'Working' && <FeatureNotice status={status} />}
         {!permissionsLoading && routes.length === 0 && <FeatureNotice status="NoAccess" />}
-        {Page && <Page />}
+        {Page && resolvedTab && (
+          <SectionTabsContext.Provider
+            value={<SectionTabs active={resolvedTab} can={can} onSelect={handleSelectNavigationTab} />}
+          >
+            <Page key={resolvedTab} />
+          </SectionTabsContext.Provider>
+        )}
       </Suspense>
       <Modal
         open={Boolean(leavingTo)}

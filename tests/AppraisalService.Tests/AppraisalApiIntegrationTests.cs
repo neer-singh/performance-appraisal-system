@@ -44,8 +44,13 @@ public class FakeOrgClient : IOrgClient
         return Task.FromResult<OrgUserDto?>(null);
     }
 
+    /// <summary>When set, every cycle asked for has this status.</summary>
+    public string? CycleStatus { get; init; }
+
     public Task<OrgCycleDto?> GetCycleAsync(Guid cycleId, CancellationToken ct = default) =>
-        Task.FromResult<OrgCycleDto?>(cycleId == CycleId
+        Task.FromResult<OrgCycleDto?>(CycleStatus is not null
+            ? new OrgCycleDto(cycleId, "Cycle", "FY", CycleStatus, 1, 8)
+            : cycleId == CycleId
             ? new OrgCycleDto(CycleId, "FY 2026-27", "FY 2026-27", "Active", 1, 8)
             : cycleId == ClosedCycleId
                 ? new OrgCycleDto(ClosedCycleId, "FY 2025-26", "FY 2025-26", "Closed", 1, 8)
@@ -182,6 +187,29 @@ public class AppraisalApiIntegrationTests(AppraisalApiFactory factory) : IClassF
     }
 
     [Fact]
+    public async Task ReviewFlowRoutesAreWired()
+    {
+        HttpClient client = factory.CreateClient();
+        string reviews = $"/api/appraisals/cycles/{FakeOrgClient.CycleId}/reviews";
+        async Task<HttpStatusCode> Post(string path, Guid actor, string role)
+        {
+            HttpRequestMessage message = Authed(HttpMethod.Post, reviews + path, actor, role);
+            message.Content = JsonContent.Create(new ReviewReasonRequest("x"));
+            return (await client.SendAsync(message)).StatusCode;
+        }
+
+        (await client.SendAsync(Authed(HttpMethod.Get, $"{reviews}/team", FakeOrgClient.L1Id, AppRoles.Manager)))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.SendAsync(Authed(HttpMethod.Get, $"{reviews}/team", FakeOrgClient.EmpId, AppRoles.Employee)))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        foreach (string action in new[] { "skip-self", "send-back" })
+        {
+            (await Post($"/employee/{FakeOrgClient.EmpId}/{action}", FakeOrgClient.L1Id, AppRoles.Manager))
+                .Should().Be(HttpStatusCode.BadRequest);
+        }
+    }
+
+    [Fact]
     public async Task FeedbackSentOverviewAndOwnPayAreAvailableToAnySignedInRole()
     {
         HttpClient client = factory.CreateClient();
@@ -304,6 +332,30 @@ public class AppraisalApiIntegrationTests(AppraisalApiFactory factory) : IClassF
         (await SetStatus(FakeOrgClient.L1Id, AppRoles.Manager, "InProgress")).Should().Be(HttpStatusCode.OK);
         (await SetStatus(FakeOrgClient.HrId, AppRoles.Admin, "NotStarted")).Should().Be(HttpStatusCode.OK);
 
+        // 6b2. Closing is the manager's step; done and closed times and the dates are recorded
+        (await SetStatus(FakeOrgClient.EmpId, AppRoles.Employee, "Closed")).Should().Be(HttpStatusCode.Forbidden);
+        async Task<HttpResponseMessage> SetDates(Guid actor, string role, string status, DateOnly? start, DateOnly? end)
+        {
+            HttpRequestMessage req = Authed(HttpMethod.Put, $"/api/appraisals/cycles/{cycleId}/goals/{kraId}/status", actor, role);
+            req.Content = JsonContent.Create(new UpdateGoalStatusRequest(status, start, end));
+            return await client.SendAsync(req);
+        }
+
+        (await SetDates(FakeOrgClient.L1Id, AppRoles.Manager, "Closed", new DateOnly(2026, 9, 30), new DateOnly(2026, 4, 1)))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        HttpResponseMessage closed = await SetDates(FakeOrgClient.L1Id, AppRoles.Manager, "Closed", new DateOnly(2026, 4, 1), new DateOnly(2026, 9, 30));
+        closed.StatusCode.Should().Be(HttpStatusCode.OK);
+        KraDto closedGoal = (await closed.Content.ReadFromJsonAsync<GoalPlanDto>())!.Kras.Single(k => k.Id == kraId);
+        closedGoal.EndDate.Should().Be(new DateOnly(2026, 9, 30));
+        closedGoal.DoneAtUtc.Should().NotBeNull();
+        closedGoal.ClosedAtUtc.Should().NotBeNull();
+        (await SetStatus(FakeOrgClient.EmpId, AppRoles.Employee, "InProgress")).Should().Be(HttpStatusCode.Conflict);
+        HttpResponseMessage reopened = await SetDates(FakeOrgClient.L1Id, AppRoles.Manager, "NotStarted", null, null);
+        KraDto reopenedGoal = (await reopened.Content.ReadFromJsonAsync<GoalPlanDto>())!.Kras.Single(k => k.Id == kraId);
+        reopenedGoal.DoneAtUtc.Should().BeNull();
+        reopenedGoal.ClosedAtUtc.Should().BeNull();
+        reopenedGoal.StartDate.Should().Be(new DateOnly(2026, 4, 1));
+
         // 6c. Rating: only after Completed, 1 to 5, by manager in tree or admin
         async Task<HttpStatusCode> Rate(Guid actor, string role, int rating)
         {
@@ -324,10 +376,10 @@ public class AppraisalApiIntegrationTests(AppraisalApiFactory factory) : IClassF
 
         // 6d. Add a goal any time; change request -> manager approval -> employee edit
         HttpRequestMessage addReq = Authed(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/goals/me/add", FakeOrgClient.EmpId, AppRoles.Employee);
-        addReq.Content = JsonContent.Create(new AddGoalRequest("Mentor two juniors", "PersonalDevelopment", "Weekly pairing"));
+        addReq.Content = JsonContent.Create(new AddGoalRequest("Mentor two juniors", "PersonalDevelopment", "Weekly pairing", "Two sessions a month"));
         HttpResponseMessage addResp = await client.SendAsync(addReq);
         addResp.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await addResp.Content.ReadFromJsonAsync<GoalPlanDto>())!.Kras.Select(k => k.Title).Should().Contain("Mentor two juniors");
+        (await addResp.Content.ReadFromJsonAsync<GoalPlanDto>())!.Kras.Should().Contain(k => k.Title == "Mentor two juniors" && k.PerformanceMeasure == "Two sessions a month");
 
         async Task<HttpStatusCode> EditStep(HttpMethod method, string path, Guid actor, string role, object body)
         {
@@ -347,20 +399,12 @@ public class AppraisalApiIntegrationTests(AppraisalApiFactory factory) : IClassF
         (await EditStep(HttpMethod.Put, "", FakeOrgClient.EmpId, AppRoles.Employee, edited)).Should().Be(HttpStatusCode.OK);
         (await EditStep(HttpMethod.Put, "", FakeOrgClient.EmpId, AppRoles.Employee, edited)).Should().Be(HttpStatusCode.Conflict);
 
-        // 7. Admin Unlocks with mandatory reason -> ChangesRequested + AuditLog + GoalUnlockedEvent
-        HttpRequestMessage unlockReq = Authed(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/goals/employee/{FakeOrgClient.EmpId}/unlock", FakeOrgClient.HrId, AppRoles.Admin, "Prangya");
-        unlockReq.Content = JsonContent.Create(new UnlockGoalPlanRequest("Team OKR priority shifted mid-quarter"));
-        HttpResponseMessage unlockResp = await client.SendAsync(unlockReq);
-        unlockResp.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await unlockResp.Content.ReadFromJsonAsync<GoalPlanDto>())!.Status.Should().Be("ChangesRequested");
-        factory.Bus.Published.Should().ContainItemsAssignableTo<GoalUnlockedEvent>();
-
         // 8. Audit timeline has recorded all actions
         HttpRequestMessage timelineReq = Authed(HttpMethod.Get, $"/api/appraisals/cycles/{cycleId}/goals/employee/{FakeOrgClient.EmpId}/timeline", FakeOrgClient.EmpId, AppRoles.Employee);
         HttpResponseMessage timelineResp = await client.SendAsync(timelineReq);
         timelineResp.StatusCode.Should().Be(HttpStatusCode.OK);
         List<AuditEventDto>? events = await timelineResp.Content.ReadFromJsonAsync<List<AuditEventDto>>();
-        events!.Select(e => e.Action).Should().Contain(["GoalsDraftSaved", "GoalsSubmitted", "GoalsApproved", "GoalsUnlockedByAdmin"]);
+        events!.Select(e => e.Action).Should().Contain(["GoalsDraftSaved", "GoalsSubmitted", "GoalsApproved"]);
     }
 
     [Fact]
@@ -528,6 +572,25 @@ public class AppraisalApiIntegrationTests(AppraisalApiFactory factory) : IClassF
             .StatusCode.Should().Be(HttpStatusCode.Conflict);
 
         (await client.SendAsync(Sign(FakeOrgClient.UnrelatedL1Id, AppRoles.Manager, FakeOrgClient.EmpId))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        // The manager may return it with a reason; the employee signs again.
+        async Task<HttpResponseMessage> SendBack(Guid actor, string role, string? reason)
+        {
+            HttpRequestMessage req = Authed(HttpMethod.Post, $"{url}/employee/{FakeOrgClient.EmpId}/send-back", actor, role, "Kavita");
+            req.Content = JsonContent.Create(new ReturnIdpRequest(reason));
+            return await client.SendAsync(req);
+        }
+
+        (await SendBack(FakeOrgClient.EmpId, AppRoles.Employee, "Mine")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await SendBack(FakeOrgClient.UnrelatedL1Id, AppRoles.Manager, "No")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await SendBack(FakeOrgClient.L1Id, AppRoles.Manager, " ")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        IdpDto returned = (await (await SendBack(FakeOrgClient.L1Id, AppRoles.Manager, "Add one measurable activity")).Content.ReadFromJsonAsync<IdpDto>())!;
+        returned.EmployeeSignedAtUtc.Should().BeNull();
+        returned.ReturnReason.Should().Be("Add one measurable activity");
+        returned.ReturnedByName.Should().Be("Kavita");
+        (await SendBack(FakeOrgClient.L1Id, AppRoles.Manager, "Twice")).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        IdpDto again = (await (await client.SendAsync(Sign(FakeOrgClient.EmpId, AppRoles.Employee, FakeOrgClient.EmpId))).Content.ReadFromJsonAsync<IdpDto>())!;
+        again.ReturnReason.Should().BeNull();
+
         HttpResponseMessage managerSigned = await client.SendAsync(Sign(FakeOrgClient.L1Id, AppRoles.Manager, FakeOrgClient.EmpId, "Good plan"));
         managerSigned.StatusCode.Should().Be(HttpStatusCode.OK);
         IdpDto? signed = await managerSigned.Content.ReadFromJsonAsync<IdpDto>();

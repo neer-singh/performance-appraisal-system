@@ -6,21 +6,26 @@ import { Bell, CheckCheck, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { getAccessToken } from '@/lib/session';
 import { api } from '@/lib/api';
+import { notificationPage, timeAgo } from '@/lib/notificationLinks';
+import { BadgeTone } from '@/types/enums';
 import type { InAppNotificationDto, NotificationInboxResponse } from '@/types/api';
-import { Flex, Popover, PopoverContent, PopoverTrigger } from '@/components/ui';
+import { Badge, Flex, Popover, PopoverContent, PopoverTrigger } from '@/components/ui';
 import { Button } from '@/components/ui/Button';
 
 function NotificationItemCard({
   item,
   onMarkRead,
+  onOpen,
 }: {
   item: InAppNotificationDto;
   onMarkRead: (id: string) => void;
+  onOpen: (eventType: string) => void;
 }) {
   const handleSelectNotificationItem = () => {
     if (!item.isRead) {
       onMarkRead(item.id);
     }
+    onOpen(item.eventType);
   };
 
   return (
@@ -32,11 +37,10 @@ function NotificationItemCard({
     >
       <Flex direction="row" align="start" justify="between" gap="2">
         <span className="pp-bold-xs">{item.headline}</span>
-        <span className="pp-notice-time">
-          {new Date(item.createdAtUtc).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-        </span>
+        {!item.isRead && <Badge tone={BadgeTone.Crimson}>New</Badge>}
       </Flex>
       <p className="pp-notice-body">{item.body}</p>
+      <span className="pp-notice-time">{timeAgo(item.createdAtUtc)}</span>
     </Button>
   );
 }
@@ -149,6 +153,13 @@ export function NotificationCenter() {
     markReadMutation.mutate(id);
   };
 
+  const handleOpenNotificationPage = (eventType: string) => {
+    const page = notificationPage(eventType);
+    if (!page) return;
+    setOpen(false);
+    window.location.hash = page;
+  };
+
   return (
     <Popover open={open} onOpenChange={handleNotificationPopoverChange}>
       <PopoverTrigger asChild>
@@ -215,7 +226,7 @@ export function NotificationCenter() {
                 size="sm"
               >
                 <CheckCheck className="pp-live-icon" />
-                <span>Mark all read</span>
+                <span>Mark all as read</span>
               </Button>
             </Flex>
           )}
@@ -227,7 +238,12 @@ export function NotificationCenter() {
           )}
 
           {items.map((item) => (
-            <NotificationItemCard key={item.id} item={item} onMarkRead={handleMarkNotificationRead} />
+            <NotificationItemCard
+              key={item.id}
+              item={item}
+              onMarkRead={handleMarkNotificationRead}
+              onOpen={handleOpenNotificationPage}
+            />
           ))}
         </Flex>
       </PopoverContent>

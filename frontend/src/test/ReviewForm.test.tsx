@@ -4,13 +4,18 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
+import { chooseOption } from '@/test/selectHelpers';
 import { OVERALL_RATINGS, suggestOverallRating } from '@/lib/reviewForm';
 import { ReviewFormPage } from '@/pages/ReviewFormPage';
 import { UserRole } from '@/types/enums';
 
 jest.mock('@/context/AuthContext', () => ({ useAuth: jest.fn() }));
+let mockManager = false;
 jest.mock('@/context/usePermissions', () => ({
-  usePermissions: () => ({ can: () => false, isLoading: false }),
+  usePermissions: () => ({
+    can: (permission: string) => mockManager && permission !== 'reviews.private',
+    isLoading: false,
+  }),
 }));
 jest.mock('@/lib/api', () => ({
   api: {
@@ -70,6 +75,7 @@ function renderForm() {
 describe('review form', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockManager = false;
     jest.mocked(useAuth).mockReturnValue({
       currentUser: person,
       activeCycle: {
@@ -123,6 +129,21 @@ describe('review form', () => {
     renderForm();
     expect(await screen.findByText(/Niraj Singh · EMP-004/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sign as employee' })).not.toBeInTheDocument();
+  });
+
+  it('lets the manager fill the ratings on the form when it is their turn', async () => {
+    const user = userEvent.setup();
+    mockManager = true;
+    mockedApi.getTeamGoals.mockResolvedValue([
+      { employeeId: 'e2', fullName: 'Aarav Mehta', employeeCode: 'EMP-005', relationship: 'Direct (L1)' },
+    ] as never);
+    mockedApi.getEmployeeGoals.mockResolvedValue({ status: 'Approved', kras: [] } as never);
+    mockedApi.getEmployeeAppraisalReview.mockResolvedValue({ ...review, status: 'SelfSubmitted' } as never);
+    renderForm();
+    await screen.findByText(/Niraj Singh · EMP-004/);
+    await chooseOption(user, screen.getByLabelText('Whose form'), 'Aarav Mehta (EMP-005)');
+    expect(await screen.findByRole('button', { name: 'Submit Manager Review' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Rating for Teamwork')).toBeInTheDocument();
   });
 
   it('suggests an overall rating from the score', () => {

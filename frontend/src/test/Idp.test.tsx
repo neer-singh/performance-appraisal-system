@@ -77,7 +77,7 @@ describe('development plan', () => {
     const user = userEvent.setup();
     renderIdp();
     expect(await screen.findByText('Individual Development Plan (IDP)')).toBeInTheDocument();
-    expect(await screen.findByText(/React · 5 years · 4 \/ 5/)).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: '4 out of 5 for React' })).toBeInTheDocument();
     await user.type(screen.getByLabelText('Short term goals'), 'Learn Azure');
     await user.click(screen.getByRole('button', { name: /Save draft/ }));
     await waitFor(() =>

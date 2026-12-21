@@ -19,10 +19,15 @@ public static class AppraisalSchemaInitializer
         """,
         "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_kpi_actuals_GoalSelfRatingId_KpiId\" ON kpi_actuals (\"GoalSelfRatingId\", \"KpiId\")",
         "ALTER TABLE kras ADD COLUMN IF NOT EXISTS \"Category\" character varying(30) NOT NULL DEFAULT 'Objective'",
+        "ALTER TABLE kras ADD COLUMN IF NOT EXISTS \"PerformanceMeasure\" character varying(500) NOT NULL DEFAULT ''",
         "ALTER TABLE kras ADD COLUMN IF NOT EXISTS \"Status\" character varying(20) NOT NULL DEFAULT 'NotStarted'",
         "ALTER TABLE kras ADD COLUMN IF NOT EXISTS \"ManagerRating\" integer NULL",
         "ALTER TABLE kras ADD COLUMN IF NOT EXISTS \"EditRequestStatus\" character varying(20) NOT NULL DEFAULT 'None'",
         "ALTER TABLE kras ADD COLUMN IF NOT EXISTS \"EditRequestReason\" character varying(1000) NULL",
+        "ALTER TABLE kras ADD COLUMN IF NOT EXISTS \"StartDate\" date NULL",
+        "ALTER TABLE kras ADD COLUMN IF NOT EXISTS \"EndDate\" date NULL",
+        "ALTER TABLE kras ADD COLUMN IF NOT EXISTS \"DoneAtUtc\" timestamp with time zone NULL",
+        "ALTER TABLE kras ADD COLUMN IF NOT EXISTS \"ClosedAtUtc\" timestamp with time zone NULL",
         "ALTER TABLE kpis ADD COLUMN IF NOT EXISTS \"Direction\" character varying(10) NOT NULL DEFAULT 'Higher'",
         // Targets are plain numbers now; drop old comparison signs such as ">=95".
         "UPDATE kpis SET \"TargetValue\" = regexp_replace(\"TargetValue\", '^[<>=\\s]+', '') WHERE \"TargetValue\" ~ '^[<>=\\s]+'",
@@ -158,10 +163,19 @@ public static class AppraisalSchemaInitializer
         """
         CREATE TABLE IF NOT EXISTS calibration_adjustments (
             "Id" uuid PRIMARY KEY, "SessionId" uuid NOT NULL REFERENCES calibration_sessions ("Id") ON DELETE RESTRICT,
-            "CycleId" uuid NOT NULL, "EmployeeId" uuid NOT NULL, "Performance" integer NOT NULL,
-            "Potential" integer NOT NULL, "Reason" character varying(1000) NOT NULL,
+            "CycleId" uuid NOT NULL, "EmployeeId" uuid NOT NULL, "Rating" integer NOT NULL DEFAULT 0,
+            "Reason" character varying(1000) NOT NULL,
             "AdjustedById" uuid NOT NULL, "CreatedAtUtc" timestamp with time zone NOT NULL
         )
+        """,
+        """ALTER TABLE calibration_adjustments ADD COLUMN IF NOT EXISTS "Rating" integer NOT NULL DEFAULT 0""",
+        // Older databases keep the unused Performance and Potential columns; new rows must not need them.
+        """
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'calibration_adjustments' AND column_name = 'Performance') THEN
+                ALTER TABLE calibration_adjustments ALTER COLUMN "Performance" SET DEFAULT 0, ALTER COLUMN "Potential" SET DEFAULT 0;
+            END IF;
+        END $$
         """,
         """CREATE INDEX IF NOT EXISTS "IX_calibration_adjustments_SessionId_EmployeeId" ON calibration_adjustments ("SessionId", "EmployeeId")""",
         """
@@ -195,6 +209,7 @@ public static class AppraisalSchemaInitializer
             "Version" integer NOT NULL DEFAULT 0
         )
         """,
+        """ALTER TABLE compensation_recommendations ADD COLUMN IF NOT EXISTS "NewJobTitle" character varying(200) NULL""",
         """CREATE UNIQUE INDEX IF NOT EXISTS "IX_compensation_recommendations_CycleId_EmployeeId" ON compensation_recommendations ("CycleId", "EmployeeId")"""
     ];
 
@@ -229,10 +244,11 @@ public static class AppraisalSchemaInitializer
             "Objective" character varying(1000) NOT NULL,
             "Status" character varying(32) NOT NULL,
             "CompletedAtUtc" timestamp with time zone NULL,
-            "Version" integer NOT NULL DEFAULT 0,
-            CONSTRAINT "CK_pip_milestones_DayNumber" CHECK ("DayNumber" IN (30, 60, 90))
+            "Version" integer NOT NULL DEFAULT 0
         )
         """,
+        """ALTER TABLE pip_milestones DROP CONSTRAINT IF EXISTS "CK_pip_milestones_DayNumber" """,
+        """ALTER TABLE pip_milestones ADD COLUMN IF NOT EXISTS "StartDate" date NULL""",
         """CREATE UNIQUE INDEX IF NOT EXISTS "IX_pip_milestones_PipPlanId_DayNumber" ON pip_milestones ("PipPlanId", "DayNumber")""",
         """
         CREATE TABLE IF NOT EXISTS pip_checkins (
@@ -271,7 +287,27 @@ public static class AppraisalSchemaInitializer
                 FOR EACH ROW EXECUTE FUNCTION reject_pip_audit_mutation();
             END IF;
         END $$
+        """,
         """
+        CREATE TABLE IF NOT EXISTS deleted_records (
+            "Id" uuid PRIMARY KEY,
+            "CycleId" uuid NOT NULL,
+            "EmployeeId" uuid NOT NULL,
+            "Kind" character varying(32) NOT NULL,
+            "ItemId" uuid NOT NULL,
+            "Label" character varying(400) NOT NULL,
+            "Payload" text NOT NULL,
+            "Reason" character varying(500) NOT NULL,
+            "DeletedById" uuid NOT NULL,
+            "DeletedByName" character varying(200) NOT NULL,
+            "DeletedAtUtc" timestamp with time zone NOT NULL,
+            "RestoredAtUtc" timestamp with time zone NULL
+        )
+        """,
+        """CREATE INDEX IF NOT EXISTS "IX_deleted_records_CycleId" ON deleted_records ("CycleId")""",
+        // A deleted improvement plan leaves its append-only audit trail behind, so it cannot be a foreign key.
+        """ALTER TABLE pip_audit_entries DROP CONSTRAINT IF EXISTS "FK_pip_audit_entries_pip_plans_PipPlanId" """,
+        """ALTER TABLE pip_audit_entries DROP CONSTRAINT IF EXISTS "pip_audit_entries_PipPlanId_fkey" """
     ];
 
     public static async Task EnsurePhase2Async(AppraisalDbContext db, CancellationToken ct = default)
@@ -389,6 +425,12 @@ public static class AppraisalSchemaInitializer
             "ManagerSignedById" uuid NULL, "CreatedAtUtc" timestamp with time zone NOT NULL, "UpdatedAtUtc" timestamp with time zone NOT NULL
         )
         """,
+        """ALTER TABLE idp_plans ADD COLUMN IF NOT EXISTS "ReturnReason" character varying(1000) NULL""",
+        """ALTER TABLE idp_plans ADD COLUMN IF NOT EXISTS "ReturnedByName" character varying(200) NULL""",
+        """ALTER TABLE appraisal_reviews ADD COLUMN IF NOT EXISTS "ReturnReason" character varying(500) NULL""",
+        """ALTER TABLE appraisal_reviews ADD COLUMN IF NOT EXISTS "ReturnedByName" character varying(200) NULL""",
+        """ALTER TABLE appraisal_reviews ADD COLUMN IF NOT EXISTS "SelfSkippedReason" character varying(500) NULL""",
+        """ALTER TABLE appraisal_reviews ADD COLUMN IF NOT EXISTS "GoalComments" character varying(2000) NULL""",
         """CREATE UNIQUE INDEX IF NOT EXISTS "IX_idp_plans_CycleId_EmployeeId" ON idp_plans ("CycleId", "EmployeeId")"""
     ];
 

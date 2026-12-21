@@ -97,6 +97,8 @@ builder.Services.AddScoped<FeedbackService>();
 builder.Services.AddScoped<PipService>();
 builder.Services.AddHostedService<PipAutoAcknowledgeWorker>();
 builder.Services.AddScoped<IdpService>();
+builder.Services.AddScoped<ReviewFlowService>();
+builder.Services.AddScoped<TrashService>();
 builder.Services.AddScoped<ProgressService>();
 
 WebApplication app = builder.Build();
@@ -444,30 +446,35 @@ app.MapPost("/api/appraisals/cycles/{cycleId:guid}/goals/employee/{empId:guid}/l
     return ToHttpResult(res);
 });
 
-app.MapPost("/api/appraisals/cycles/{cycleId:guid}/goals/employee/{empId:guid}/unlock", async (
-    Guid cycleId,
-    Guid empId,
-    UnlockGoalPlanRequest request,
-    IValidator<UnlockGoalPlanRequest> validator,
-    HttpContext ctx,
-    GoalAppService service,
-    CancellationToken ct) =>
+app.MapGet("/api/appraisals/cycles/{cycleId:guid}/trash/items", async (
+    Guid cycleId, string kind, HttpContext ctx, TrashService service, CancellationToken ct) =>
 {
     Guid? actorId = GetActorId(ctx);
-    if (actorId is null)
-    {
-        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
-    }
+    return actorId is null
+        ? Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized)
+        : ToHttpResult(await service.ItemsAsync(cycleId, kind, actorId.Value, GetActorPermissions(ctx), ct));
+});
 
-    FluentValidation.Results.ValidationResult validation = await validator.ValidateAsync(request, ct);
-    if (!validation.IsValid)
-    {
-        return Results.ValidationProblem(validation.ToDictionary());
-    }
+app.MapGet("/api/appraisals/cycles/{cycleId:guid}/trash", async (
+    Guid cycleId, HttpContext ctx, TrashService service, CancellationToken ct) =>
+    ToHttpResult(await service.ListAsync(cycleId, GetActorPermissions(ctx), ct)));
 
-    ServiceResult<GoalPlanDto> res = await service.UnlockAsync(
-        cycleId, empId, actorId.Value, GetActorName(ctx), GetActorPermissions(ctx), GetCorrelationId(ctx), request, ct);
-    return ToHttpResult(res);
+app.MapPost("/api/appraisals/cycles/{cycleId:guid}/trash", async (
+    Guid cycleId, DeleteRecordRequest request, HttpContext ctx, TrashService service, CancellationToken ct) =>
+{
+    Guid? actorId = GetActorId(ctx);
+    return actorId is null
+        ? Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized)
+        : ToHttpResult(await service.DeleteAsync(cycleId, actorId.Value, GetActorName(ctx), GetActorPermissions(ctx), GetCorrelationId(ctx), request, ct));
+});
+
+app.MapPost("/api/appraisals/trash/{recordId:guid}/restore", async (
+    Guid recordId, HttpContext ctx, TrashService service, CancellationToken ct) =>
+{
+    Guid? actorId = GetActorId(ctx);
+    return actorId is null
+        ? Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized)
+        : ToHttpResult(await service.RestoreAsync(recordId, actorId.Value, GetActorPermissions(ctx), GetCorrelationId(ctx), ct));
 });
 
 app.MapGet("/api/appraisals/competency-frameworks", async (
@@ -657,6 +664,55 @@ app.MapPost("/api/appraisals/cycles/{cycleId:guid}/idp/employee/{empId:guid}/sig
 
     IReadOnlyCollection<string> permissions = GetActorPermissions(ctx);
     return ToHttpResult(await service.SignAsync(cycleId, empId, actorId.Value, permissions, Perm.Label(permissions), GetCorrelationId(ctx), request, ct));
+});
+
+app.MapPost("/api/appraisals/cycles/{cycleId:guid}/idp/employee/{empId:guid}/send-back", async (
+    Guid cycleId, Guid empId, ReturnIdpRequest request, HttpContext ctx, IdpService service, CancellationToken ct) =>
+{
+    Guid? actorId = GetActorId(ctx);
+    if (actorId is null)
+    {
+        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    IReadOnlyCollection<string> permissions = GetActorPermissions(ctx);
+    return ToHttpResult(await service.SendBackAsync(cycleId, empId, actorId.Value, GetActorName(ctx), permissions, Perm.Label(permissions), GetCorrelationId(ctx), request, ct));
+});
+
+app.MapGet("/api/appraisals/cycles/{cycleId:guid}/reviews/team", async (
+    Guid cycleId, HttpContext ctx, ReviewFlowService service, CancellationToken ct) =>
+{
+    Guid? actorId = GetActorId(ctx);
+    if (actorId is null)
+    {
+        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    return ToHttpResult(await service.GetTeamAsync(cycleId, actorId.Value, GetActorPermissions(ctx), ct));
+});
+
+app.MapPost("/api/appraisals/cycles/{cycleId:guid}/reviews/employee/{empId:guid}/skip-self", async (
+    Guid cycleId, Guid empId, ReviewReasonRequest request, HttpContext ctx, ReviewFlowService service, CancellationToken ct) =>
+{
+    Guid? actorId = GetActorId(ctx);
+    if (actorId is null)
+    {
+        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    return ToHttpResult(await service.SkipSelfAsync(cycleId, empId, actorId.Value, GetActorPermissions(ctx), GetCorrelationId(ctx), request, ct));
+});
+
+app.MapPost("/api/appraisals/cycles/{cycleId:guid}/reviews/employee/{empId:guid}/send-back", async (
+    Guid cycleId, Guid empId, ReviewReasonRequest request, HttpContext ctx, ReviewFlowService service, CancellationToken ct) =>
+{
+    Guid? actorId = GetActorId(ctx);
+    if (actorId is null)
+    {
+        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    return ToHttpResult(await service.SendBackAsync(cycleId, empId, actorId.Value, GetActorName(ctx), GetActorPermissions(ctx), GetCorrelationId(ctx), request, ct));
 });
 
 app.MapPost("/api/appraisals/cycles/{cycleId:guid}/reviews/employee/{empId:guid}/sign", async (

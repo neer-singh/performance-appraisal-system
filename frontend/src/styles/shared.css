@@ -66,7 +66,7 @@
   }
 
   .pp-meta {
-    @apply text-[11px] text-zinc-500;
+    @apply text-xs text-zinc-500;
   }
 
   .pp-note {
@@ -90,11 +90,11 @@
   }
 
   .pp-empty-row {
-    @apply p-5 text-sm text-muted-foreground;
+    @apply p-4 text-sm text-muted-foreground;
   }
 
   .pp-info-box {
-    @apply rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs;
+    @apply rounded-lg border border-zinc-200 bg-zinc-50 p-4 text-xs;
   }
 
   .pp-inline-row {
@@ -106,15 +106,15 @@
   }
 
   .pp-tile {
-    @apply rounded-xl border border-zinc-200 p-3 text-sm;
+    @apply rounded-xl border border-zinc-200 p-4 text-sm;
   }
 
   .pp-narrow-form {
-    @apply flex flex-col gap-1.5 max-w-lg;
+    @apply flex flex-col gap-2 max-w-lg;
   }
 
   .pp-stack {
-    @apply flex flex-col gap-1.5;
+    @apply flex flex-col gap-2;
   }
 
   .pp-top-note {
@@ -135,5 +135,45 @@
 
   .pp-top-meta {
     @apply mt-2 text-xs text-zinc-500;
+  }
+}
+
+@layer utilities {
+  .pp-meter {
+    @apply h-2 overflow-hidden rounded-full bg-accent;
+  }
+  .pp-meter-fill {
+    @apply h-2 rounded-full bg-primary;
+  }
+}
+
+@layer utilities {
+  .pp-self-comp {
+    @apply border-b border-border pb-3 last:border-b-0 last:pb-0;
+  }
+  @media (width >= 48rem) {
+    .pp-team-table {
+      @apply min-w-0;
+    }
+    .pp-team-table th,
+    .pp-team-table td {
+      @apply px-2;
+    }
+    .pp-team-table td:first-child {
+      @apply whitespace-nowrap;
+    }
+    .pp-team-table td:nth-child(4) * {
+      @apply whitespace-nowrap;
+    }
+  }
+}
+
+@layer utilities {
+  @media (width >= 80rem) {
+    .pp-team-grid.pp-team-grid {
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    }
+  }
+  @media (width < 48rem) {
   }
 }

@@ -33,7 +33,6 @@ builder.Services.AddMassTransit(x =>
 {
     x.AddConsumer<GoalSubmittedConsumer>();
     x.AddConsumer<GoalReviewedConsumer>();
-    x.AddConsumer<GoalUnlockedConsumer>();
     x.AddConsumer<AppraisalNotificationConsumer>();
 
     x.UsingRabbitMq((context, cfg) =>

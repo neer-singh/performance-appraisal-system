@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 /**
  * Spacing contract (4px grid):
  * - PageShell: sections separated by gap-6
- * - Section: card header px-5 py-4, body p-5, body children gap-4
+ * - Section: card header px-5 py-4, body p-4, body children gap-4
  * - Stack: generic vertical rhythm, gap-4 by default
  */
 export function PageShell({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
@@ -56,6 +56,6 @@ export function Stack({
   gap = '4',
   className,
   ...props
-}: React.HTMLAttributes<HTMLDivElement> & { gap?: '2' | '3' | '4' | '6' }) {
+}: React.HTMLAttributes<HTMLDivElement> & { gap?: '2' | '4' | '6' }) {
   return <Flex direction="col" gap={gap} className={cn('min-w-0', className)} {...props} />;
 }

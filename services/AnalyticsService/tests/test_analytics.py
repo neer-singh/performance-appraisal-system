@@ -22,7 +22,7 @@ from app.security import ActorContext, verify_internal_gateway
 client = TestClient(app)
 
 
-def _install_fake_psycopg(monkeypatch, org_rows, app_results=()):
+def _install_fake_psycopg(monkeypatch, org_rows, app_results=(), cycle_budget=None):
     executed = []
 
     class Cursor:
@@ -40,6 +40,9 @@ def _install_fake_psycopg(monkeypatch, org_rows, app_results=()):
 
         def fetchall(self):
             return next(self.results)
+
+        def fetchone(self):
+            return None if cycle_budget is None else (cycle_budget,)
 
     class Connection:
         def __init__(self, results):
@@ -418,7 +421,8 @@ def test_fetch_people_analytics_admin_path_and_aggregates(monkeypatch):
     assert result["pipCompletion"]["completedCount"] == 1
     assert result["compensationBudget"]["budgetCapacityPercentPoints"] == 10.0
     assert "WITH RECURSIVE" not in executed[0][0]
-    assert len(executed) == 5
+    assert "IncrementBudgetPercent" in executed[1][0]
+    assert len(executed) == 6
 
 
 def test_fetch_people_analytics_manager_empty_scope(monkeypatch):
@@ -428,7 +432,19 @@ def test_fetch_people_analytics_manager_empty_scope(monkeypatch):
     )
     assert result["employeeCount"] == 0
     assert "WITH RECURSIVE" in executed[0][0]
-    assert len(executed) == 1
+    assert len(executed) == 2
+
+
+def test_fetch_people_analytics_uses_the_cycle_budget(monkeypatch):
+    _install_fake_psycopg(
+        monkeypatch,
+        [("e1", "Engineering", "m1", "m2")],
+        [[], [], [], [("Approved", 3.0)]],
+        cycle_budget=6.0,
+    )
+    budget = fetch_and_compute_people_analytics("cycle", "admin", True, "org", "app", 10.0)["compensationBudget"]
+    assert budget["budgetGuidelinePercentPerEmployee"] == 6.0
+    assert budget["utilizationPct"] == 50.0
 
 
 def test_people_analytics_endpoint_requires_auth_and_returns_aggregates(monkeypatch):

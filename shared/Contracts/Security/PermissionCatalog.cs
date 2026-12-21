@@ -39,6 +39,6 @@ public static class PermissionCatalog
     public static IReadOnlyList<string> Effective(string role, IEnumerable<string> extra)
     {
         HashSet<string> held = [.. Defaults(role), .. extra];
-        return All.Where(held.Contains).ToList();
+        return [.. All.Where(held.Contains)];
     }
 }

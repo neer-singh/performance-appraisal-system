@@ -1,3 +1,8 @@
+import { NavTab } from '@/types/enums';
+import { useOpenPerson } from '@/lib/openPerson';
+import { CompetencyRatingsTable } from '@/pages/idp/CompetencyRatingsTable';
+import { MySkillsPanel } from '@/pages/SkillsPage';
+import { Stars } from '@/components/ui/StarRating';
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Printer, Save } from 'lucide-react';
@@ -8,7 +13,6 @@ import { formatShortDate, getErrorMessage } from '@/lib/utils';
 import type { IdpDto, IdpFields } from '@/types/api';
 import { BadgeTone } from '@/types/enums';
 import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
 import { ConfirmButton } from '@/components/ui/ConfirmButton';
 import { Toast } from '@/components/ui/Toast';
 import {
@@ -21,7 +25,7 @@ import {
   Select,
   Textarea,
 } from '@/components/ui';
-import { PageShell } from '@/components/ui/Shell';
+import { PageShell, Section } from '@/components/ui/Shell';
 
 type SectionKey = keyof IdpFields;
 
@@ -161,7 +165,8 @@ function IdpForm({
 
   const skillsQuery = useQuery({
     queryKey: ['idp-skills', employeeId],
-    queryFn: () => (isSelf ? api.getMySkills() : api.getEmployeeSkills(employeeId)),
+    queryFn: () => api.getEmployeeSkills(employeeId),
+    enabled: !isSelf,
   });
 
   const refresh = async () => {
@@ -187,6 +192,17 @@ function IdpForm({
     onError: (err) => setMessage({ tone: 'error', text: getErrorMessage(err, 'Could not sign the plan.') }),
   });
 
+  const sendBackMutation = useMutation({
+    mutationFn: () => api.sendBackIdp(cycleId, employeeId, note.trim()),
+    onSuccess: async () => {
+      setMessage({ tone: 'success', text: 'Sent back to the employee.' });
+      setNote('');
+      await refresh();
+    },
+    onError: (err) => setMessage({ tone: 'error', text: getErrorMessage(err, 'Could not send it back.') }),
+  });
+  const handleSendBack = () => sendBackMutation.mutate();
+
   const handleChangeField = (key: SectionKey, value: string) => {
     setMessage(null);
     setFields((current) => ({ ...current, [key]: value }));
@@ -197,49 +213,57 @@ function IdpForm({
 
   return (
     <Flex direction="col" gap="4">
+      {plan.returnReason && !plan.employeeSignedAtUtc && (
+        <AlertBanner tone="warning">
+          Sent back{plan.returnedByName ? ` by ${plan.returnedByName}` : ''}: “{plan.returnReason}” Update the
+          plan, then sign and send it again.
+        </AlertBanner>
+      )}
       {SECTIONS.map((section) => (
-        <Flex key={section.title} direction="col" gap="3" className="pp-form-section">
-          <h2 className="pp-heading-sm">{section.title}</h2>
-          {section.title.startsWith('2.') && (skillsQuery.data?.length ?? 0) > 0 && (
+        <Section key={section.title} title={section.title}>
+          {section.title.startsWith('2.') && isSelf && <MySkillsPanel />}
+          {section.title.startsWith('2.') && !isSelf && (skillsQuery.data?.length ?? 0) > 0 && (
             <Flex direction="row" wrap="wrap" gap="2">
               {skillsQuery.data?.map((s) => (
                 <Badge key={s.skillName} tone={BadgeTone.Slate}>
-                  {s.skillName} · {s.years} {s.years === 1 ? 'year' : 'years'} · {s.rating} / 5
+                  {s.skillName} · {s.years} {s.years === 1 ? 'year' : 'years'} ·{' '}
+                  <Stars value={s.rating} label={s.skillName} />
                 </Badge>
               ))}
             </Flex>
           )}
-          {section.fields.map((f) => (
-            <IdpField
-              key={f.key}
-              fieldKey={f.key}
-              label={f.label}
-              hint={f.hint}
-              value={fields[f.key]}
-              readOnly={readOnly}
-              handleChange={handleChangeField}
-            />
-          ))}
-        </Flex>
+          <Grid cols={section.fields.length > 1 ? '1-md-2' : '1'} gap="4">
+            {section.fields.map((f) => (
+              <IdpField
+                key={f.key}
+                fieldKey={f.key}
+                label={f.label}
+                hint={f.hint}
+                value={fields[f.key]}
+                readOnly={readOnly}
+                handleChange={handleChangeField}
+              />
+            ))}
+          </Grid>
+        </Section>
       ))}
 
-      <Flex direction="col" gap="3" className="pp-form-section">
-        <h2 className="pp-heading-sm">6. Sign-Off</h2>
+      <Section title="6. Sign-Off">
         <Grid cols="1-sm-2" gap="4">
           <Flex direction="col" gap="1">
             <span className="pp-label-muted">Employee</span>
             {plan.employeeSignedAtUtc ? (
-              <span className="pp-sign-done">Signed {formatShortDate(plan.employeeSignedAtUtc)}</span>
+              <span className="pp-idp-box">Signed {formatShortDate(plan.employeeSignedAtUtc)}</span>
             ) : (
-              <span className="pp-muted-xs">Not signed yet.</span>
+              <span className="pp-idp-box pp-muted-xs">Not signed yet.</span>
             )}
           </Flex>
           <Flex direction="col" gap="1">
             <span className="pp-label-muted">Manager</span>
             {plan.managerSignedAtUtc ? (
-              <span className="pp-sign-done">Signed off {formatShortDate(plan.managerSignedAtUtc)}</span>
+              <span className="pp-idp-box">Signed off {formatShortDate(plan.managerSignedAtUtc)}</span>
             ) : (
-              <span className="pp-muted-xs">Not signed off yet.</span>
+              <span className="pp-idp-box pp-muted-xs">Not signed off yet.</span>
             )}
             {plan.managerNote && <span className="pp-muted-xs">Note: {plan.managerNote}</span>}
           </Flex>
@@ -251,7 +275,7 @@ function IdpForm({
               rows={2}
               value={note}
               onChange={handleNoteInput}
-              placeholder="Note for the employee (optional)"
+              placeholder="Note for the employee (needed to send it back)"
             />
           </Flex>
         )}
@@ -287,8 +311,19 @@ function IdpForm({
               Sign off as manager
             </ConfirmButton>
           )}
+          {canSignOff && !isSelf && Boolean(plan.employeeSignedAtUtc) && !plan.managerSignedAtUtc && (
+            <ConfirmButton
+              question="Send this plan back?"
+              detail="The employee changes it and signs again. Your note is shown to them."
+              onConfirm={handleSendBack}
+              disabled={!note.trim() || sendBackMutation.isPending}
+              variant="secondary"
+            >
+              Send back
+            </ConfirmButton>
+          )}
         </Flex>
-      </Flex>
+      </Section>
     </Flex>
   );
 }
@@ -299,7 +334,8 @@ export function IdpPage() {
   const { can } = usePermissions();
   const cycleId = activeCycle?.id ?? '';
   const myId = currentUser?.id ?? '';
-  const [pickedId, setPickedId] = useState('');
+  const asked = useOpenPerson(NavTab.Idp);
+  const [pickedId, setPickedId] = useState(asked?.id ?? '');
   const employeeId = pickedId || myId;
   const isSelf = employeeId === myId;
   const canSeeTeam = can('goals.review') || can('people.read.all');
@@ -340,10 +376,11 @@ export function IdpPage() {
     })),
   ];
 
+  const planDate = plan.employeeSignedAtUtc ?? plan.updatedAtUtc;
   return (
     <PageShell data-testid="idp-page">
       <PageHeader
-        title="Development Plan"
+        title="Competency Assessment & Development Plan"
         subtitle="Your career goals, skills and the help you need to grow. Write it, sign it, and your manager signs it off."
         actions={
           <Flex direction="row" gap="2" className="pp-print-hide">
@@ -361,22 +398,35 @@ export function IdpPage() {
           </Flex>
         }
       />
-      <Card direction="col" className="pp-review-form p-6">
-        <h1 className="pp-form-title">Individual Development Plan (IDP)</h1>
-        <Grid cols="1-sm-3" gap="4">
-          <Flex direction="col" gap="1">
-            <span className="pp-label-muted">Name</span>
-            <span className="pp-people-value">{person.fullName}</span>
-          </Flex>
-          <Flex direction="col" gap="1">
-            <span className="pp-label-muted">Role</span>
-            <span className="pp-people-value">{person.designation}</span>
-          </Flex>
-          <Flex direction="col" gap="1">
-            <span className="pp-label-muted">Manager</span>
-            <span className="pp-people-value">{person.l1ManagerName ?? '—'}</span>
-          </Flex>
-        </Grid>
+      <Flex direction="col" gap="4" className="pp-review-form">
+        <Section
+          title="Individual Development Plan (IDP)"
+          actions={
+            <Badge tone={plan.managerSignedAtUtc ? BadgeTone.Emerald : BadgeTone.Blue}>
+              {plan.managerSignedAtUtc ? 'Signed off' : plan.employeeSignedAtUtc ? 'Submitted' : 'Draft'}
+            </Badge>
+          }
+        >
+          <Grid cols="1-md-4" gap="4">
+            <Flex direction="col" gap="1">
+              <span className="pp-label-muted">Name</span>
+              <span className="pp-idp-box">{person.fullName}</span>
+            </Flex>
+            <Flex direction="col" gap="1">
+              <span className="pp-label-muted">Role</span>
+              <span className="pp-idp-box">{person.designation}</span>
+            </Flex>
+            <Flex direction="col" gap="1">
+              <span className="pp-label-muted">Manager</span>
+              <span className="pp-idp-box">{person.l1ManagerName ?? '—'}</span>
+            </Flex>
+            <Flex direction="col" gap="1">
+              <span className="pp-label-muted">Date</span>
+              <span className="pp-idp-box">{planDate ? formatShortDate(planDate) : '—'}</span>
+            </Flex>
+          </Grid>
+        </Section>
+        <CompetencyRatingsTable cycleId={cycleId} person={person} isSelf={isSelf} />
         <IdpForm
           key={`${employeeId}:${plan.updatedAtUtc ?? 'new'}`}
           plan={plan}
@@ -385,7 +435,7 @@ export function IdpPage() {
           cycleId={cycleId}
           canSignOff={canSeeTeam}
         />
-      </Card>
+      </Flex>
     </PageShell>
   );
 }

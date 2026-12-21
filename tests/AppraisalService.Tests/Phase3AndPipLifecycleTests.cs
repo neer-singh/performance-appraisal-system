@@ -34,10 +34,7 @@ public class Phase3AndPipLifecycleTests
 
     private static Phase3Service CreatePhase3(AppraisalDbContext db)
     {
-        IConfigurationRoot config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Compensation:MaxIncrementPercent"] = "11"
-        }).Build();
+        IConfigurationRoot config = new ConfigurationBuilder().AddInMemoryCollection([]).Build();
         return new Phase3Service(db, new TestOrg(), config);
     }
 
@@ -53,7 +50,7 @@ public class Phase3AndPipLifecycleTests
         session.Success.Should().BeTrue();
         (await service.GetCalibrationSessionsAsync(Cycle, PermissionCatalog.Defaults(AppRoles.Manager), default)).Data.Should().ContainSingle();
         (await service.AdjustCalibrationAsync(Cycle, session.Data, Employee, Admin, PermissionCatalog.Defaults(AppRoles.Admin),
-            "corr-1", new CalibrationAdjustmentRequest(3, 3, "High performer"), default)).Success.Should().BeTrue();
+            "corr-1", new CalibrationAdjustmentRequest(3, "High performer"), default)).Success.Should().BeTrue();
         (await service.GetCalibrationAsync(Cycle, session.Data, L1, PermissionCatalog.Defaults(AppRoles.Manager), default)).Data.Should().ContainSingle();
         (await service.GetCalibrationAsync(Cycle, session.Data, Admin, PermissionCatalog.Defaults(AppRoles.Admin), default)).Data.Should().ContainSingle();
         (await service.GetCalibrationAuditAsync(Cycle, session.Data, Employee, Admin, PermissionCatalog.Defaults(AppRoles.Admin), default))
@@ -74,9 +71,9 @@ public class Phase3AndPipLifecycleTests
         });
         await db.SaveChangesAsync();
 
-        // Exceeding cap returns 400
+        // A negative increment is refused; there is no upper cap
         (await service.RecommendCompensationAsync(Cycle, Employee, L1, PermissionCatalog.Defaults(AppRoles.Manager),
-            new CompensationRecommendationRequest(15m, true, "Over cap"), default)).StatusCode.Should().Be(400);
+            new CompensationRecommendationRequest(-1m, true, "Negative"), default)).StatusCode.Should().Be(400);
 
         ServiceResult<CompensationRecommendationDto> rec = await service.RecommendCompensationAsync(
             Cycle, Employee, L1, PermissionCatalog.Defaults(AppRoles.Manager),
@@ -120,7 +117,7 @@ public class Phase3AndPipLifecycleTests
 
         ServiceResult<PipPlanDto> created = await service.CreateAsync(
             Cycle, Employee, L1, PermissionCatalog.Defaults(AppRoles.Manager),
-            new CreatePipRequest("Improve reliability", "Zero Sev1", "D30", "D60", "D90"), default);
+            new CreatePipRequest("Improve reliability", "Zero Sev1", PipSteps.Of("D30", "D60", "D90")), default);
         Guid planId = created.Data!.Id;
 
         await service.CosignAsync(Cycle, planId, Admin, PermissionCatalog.Defaults(AppRoles.Admin), default);
@@ -160,7 +157,7 @@ public class Phase3AndPipLifecycleTests
         // Second PIP can be cancelled
         ServiceResult<PipPlanDto> second = await service.CreateAsync(
             Cycle, Employee, L1, PermissionCatalog.Defaults(AppRoles.Manager),
-            new CreatePipRequest("Second plan", "Criteria", "D30", "D60", "D90"), default);
+            new CreatePipRequest("Second plan", "Criteria", PipSteps.Of("D30", "D60", "D90")), default);
         ServiceResult<PipPlanDto> cancelled = await service.CancelAsync(
             Cycle, second.Data!.Id, Admin, PermissionCatalog.Defaults(AppRoles.Admin), new PipDecisionRequest("Role changed"), default);
         cancelled.Success.Should().BeTrue();

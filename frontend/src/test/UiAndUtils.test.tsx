@@ -7,11 +7,9 @@ import {
   computeCompositeScore,
   computeWeightedKraAverage,
   getManagerReviewLevel,
-  getNineBoxPlacement,
   getPerformanceBand,
   isGoalApprovedOrLocked,
   isGoalEditable,
-  isGoalUnlockable,
 } from '@/lib/appraisalUtils';
 import { getPreviewGoalPlan, getPreviewTeamRows } from '@/test/fixtures';
 import { formatPercent, formatScore, getErrorMessage, roundTo } from '@/lib/utils';
@@ -63,7 +61,7 @@ describe('UI Layout primitives (Flex & Grid)', () => {
 });
 
 describe('Domain enums & shared appraisal utilities', () => {
-  it('computes weighted Goal average, composite score, bands, and 9-box placement', () => {
+  it('computes weighted Goal average, composite score and bands', () => {
     const kraAvg = computeWeightedKraAverage([
       { score: 5, weightage: 40 },
       { score: 4, weightage: 60 },
@@ -74,8 +72,6 @@ describe('Domain enums & shared appraisal utilities', () => {
     expect(computeCompositeScore(4, 3)).toBe(3.7);
     expect(getPerformanceBand(4.28)).toEqual({ band: 4, label: 'Exceeds Expectations' });
     expect(getPerformanceBand(0)).toEqual({ band: 3, label: 'Meets Expectations' });
-    expect(getNineBoxPlacement(3, 3)).toBe('High Potential · High Performance');
-    expect(getNineBoxPlacement(1, 1)).toBe('Low Potential · Low Performance');
   });
 
   it('enforces role/status guards and formatting helpers cleanly', () => {
@@ -89,8 +85,6 @@ describe('Domain enums & shared appraisal utilities', () => {
     expect(screen.getByText('Draft')).toBeInTheDocument();
     expect(isGoalEditable(GoalStatus.Draft)).toBe(true);
     expect(isGoalEditable(GoalStatus.Approved)).toBe(false);
-    expect(isGoalUnlockable(GoalStatus.Locked)).toBe(true);
-    expect(isGoalUnlockable(GoalStatus.Draft)).toBe(false);
     expect(isGoalApprovedOrLocked(GoalStatus.Approved)).toBe(true);
     expect(isGoalApprovedOrLocked(GoalStatus.NotStarted)).toBe(false);
     expect(getManagerReviewLevel('Skip-Level (L2)')).toBe(ReviewLevel.L2);

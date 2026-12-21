@@ -22,7 +22,7 @@ public sealed class AuthSessionService(OrgDbContext db)
         int absoluteHours = Math.Clamp(request.AbsoluteTimeoutHours, 1, 72);
         string rawToken = GenerateRefreshToken();
         string hash = HashRefreshToken(rawToken);
-        string email = AccessRequestService.NormalizeEmail(request.Email);
+        string email = EmailText.NormalizeEmail(request.Email);
 
         var session = new AuthSession
         {
@@ -189,7 +189,7 @@ public sealed class AuthSessionService(OrgDbContext db)
         {
             string? normEmail = string.IsNullOrWhiteSpace(request.Email)
                 ? null
-                : AccessRequestService.NormalizeEmail(request.Email);
+                : EmailText.NormalizeEmail(request.Email);
             targets = await db.AuthSessions
                 .Where(s => s.RevokedAtUtc == null &&
                             ((request.UserId.HasValue && request.UserId.Value != Guid.Empty && s.UserId == request.UserId.Value) ||

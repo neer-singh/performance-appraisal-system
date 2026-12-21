@@ -73,7 +73,7 @@ public static class OrgSeedData
             GoalSettingStart = new DateOnly(2026, 4, 1),
             GoalSettingEnd = new DateOnly(2026, 5, 15),
             MinKras = 1,
-            MaxKras = 8,
+            MaxKras = 50,
             CreatedBy = AdminPrangyaId,
             ActivatedAtUtc = DateTime.UtcNow
         };

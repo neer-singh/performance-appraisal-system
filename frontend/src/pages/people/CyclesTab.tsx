@@ -20,6 +20,8 @@ import {
   Textarea,
 } from '@/components/ui';
 
+import { FormShell } from '@/pages/people/FormShell';
+
 type CycleValues = {
   name: string;
   cycleType: 'MidYear' | 'FinalYear';
@@ -27,6 +29,7 @@ type CycleValues = {
   reviewPeriodEnd: string;
   goalSettingStart: string;
   goalSettingEnd: string;
+  incrementBudgetPercent: string;
 };
 
 const CYCLE_TYPES = [
@@ -43,6 +46,7 @@ const blankCycle = (): CycleValues => ({
   reviewPeriodEnd: isoDay(0),
   goalSettingStart: isoDay(0),
   goalSettingEnd: isoDay(30),
+  incrementBudgetPercent: '8',
 });
 
 const fiscalYearOf = (start: string, end: string) => {
@@ -57,14 +61,19 @@ function validateCycle(v: CycleValues): string | null {
   if (v.reviewPeriodEnd < v.reviewPeriodStart) return 'The review period must end after it starts.';
   if (!v.goalSettingStart || !v.goalSettingEnd) return 'Choose the goal setting dates.';
   if (v.goalSettingEnd < v.goalSettingStart) return 'Goal setting must end after it starts.';
+  const budget = Number(v.incrementBudgetPercent);
+  if (v.incrementBudgetPercent.trim() === '' || !(budget >= 0 && budget <= 100))
+    return 'Increment budget must be from 0 to 100 percent.';
   return null;
 }
 
 function CycleModal({
   cycle,
+  inline = false,
   handleCloseCycleForm,
 }: {
   cycle: AppraisalCycle | null;
+  inline?: boolean;
   handleCloseCycleForm: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -77,10 +86,12 @@ function CycleModal({
           reviewPeriodEnd: cycle.reviewPeriodEnd ?? '',
           goalSettingStart: cycle.goalSettingStart,
           goalSettingEnd: cycle.goalSettingEnd,
+          incrementBudgetPercent: String(cycle.incrementBudgetPercent ?? 8),
         }
       : blankCycle(),
   );
   const [problem, setProblem] = useState<string | null>(null);
+  const prefix = inline ? 'new-' : '';
 
   const saveMutation = useMutation<unknown, Error>({
     mutationFn: () => {
@@ -92,10 +103,11 @@ function CycleModal({
         reviewPeriodStart: values.reviewPeriodStart,
         reviewPeriodEnd: values.reviewPeriodEnd,
         cycleType: values.cycleType,
+        incrementBudgetPercent: Number(values.incrementBudgetPercent),
       };
       return cycle
         ? api.updateCycle(cycle.id, payload)
-        : api.createCycle({ ...payload, minKras: 1, maxKras: 8 });
+        : api.createCycle({ ...payload, minKras: 1, maxKras: 50 });
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries();
@@ -116,6 +128,8 @@ function CycleModal({
     set('goalSettingStart', e.target.value);
   const handleGoalEndInput = (e: React.ChangeEvent<HTMLInputElement>) =>
     set('goalSettingEnd', e.target.value);
+  const handleBudgetInput = (e: React.ChangeEvent<HTMLInputElement>) =>
+    set('incrementBudgetPercent', e.target.value);
   const handleSaveCycle = () => {
     const message = validateCycle(values);
     setProblem(message);
@@ -123,75 +137,89 @@ function CycleModal({
   };
 
   return (
-    <Modal
-      open
-      onClose={handleCloseCycleForm}
+    <FormShell
+      inline={inline}
+      id="add-cycle"
+      handleCloseShell={handleCloseCycleForm}
       title={cycle ? 'Edit review cycle' : 'New review cycle'}
       description="A review cycle is one round of reviews, such as Sep 2025 to Mar 2026."
     >
-      <Flex direction="col" gap="3">
-        <FormField label="Cycle name" htmlFor="cycle-name">
+      <Flex direction="col" gap="4">
+        <FormField label="Cycle name" htmlFor={`${prefix}cycle-name`}>
           <Input
-            id="cycle-name"
+            id={`${prefix}cycle-name`}
             value={values.name}
             onChange={handleNameInput}
             placeholder="e.g., Mid-year review Sep 2025 to Mar 2026"
           />
         </FormField>
-        <FormField label="Cycle type" htmlFor="cycle-type">
+        <FormField label="Cycle type" htmlFor={`${prefix}cycle-type`}>
           <Select
-            id="cycle-type"
+            id={`${prefix}cycle-type`}
             options={CYCLE_TYPES}
             value={values.cycleType}
             onValueChange={handleTypeChange}
             aria-label="Cycle type"
           />
         </FormField>
-        <Grid cols="1-sm-2" gap="3">
-          <FormField label="Review period starts" htmlFor="cycle-review-start">
+        <Grid cols="1-sm-2" gap="4">
+          <FormField label="Review period starts" htmlFor={`${prefix}cycle-review-start`}>
             <Input
-              id="cycle-review-start"
+              id={`${prefix}cycle-review-start`}
               type="date"
               value={values.reviewPeriodStart}
               onChange={handleReviewStartInput}
             />
           </FormField>
-          <FormField label="Review period ends" htmlFor="cycle-review-end">
+          <FormField label="Review period ends" htmlFor={`${prefix}cycle-review-end`}>
             <Input
-              id="cycle-review-end"
+              id={`${prefix}cycle-review-end`}
               type="date"
               value={values.reviewPeriodEnd}
               onChange={handleReviewEndInput}
             />
           </FormField>
-          <FormField label="Goal setting starts" htmlFor="cycle-goal-start">
+          <FormField label="Goal setting starts" htmlFor={`${prefix}cycle-goal-start`}>
             <Input
-              id="cycle-goal-start"
+              id={`${prefix}cycle-goal-start`}
               type="date"
               value={values.goalSettingStart}
               onChange={handleGoalStartInput}
             />
           </FormField>
-          <FormField label="Goal setting ends" htmlFor="cycle-goal-end">
+          <FormField label="Goal setting ends" htmlFor={`${prefix}cycle-goal-end`}>
             <Input
-              id="cycle-goal-end"
+              id={`${prefix}cycle-goal-end`}
               type="date"
               value={values.goalSettingEnd}
               onChange={handleGoalEndInput}
+            />
+          </FormField>
+          <FormField label="Increment budget (average % per person)" htmlFor={`${prefix}cycle-budget`}>
+            <Input
+              id={`${prefix}cycle-budget`}
+              type="number"
+              min={0}
+              max={100}
+              step="0.5"
+              inputMode="decimal"
+              aria-label="Increment budget percent"
+              value={values.incrementBudgetPercent}
+              onChange={handleBudgetInput}
             />
           </FormField>
         </Grid>
         {problem && <Toast tone="error">{problem}</Toast>}
         <Flex direction="row" justify="end" gap="2">
           <Button type="button" variant="secondary" onClick={handleCloseCycleForm}>
-            Cancel
+            {inline ? 'Clear' : 'Cancel'}
           </Button>
           <Button type="button" onClick={handleSaveCycle} disabled={saveMutation.isPending}>
             {saveMutation.isPending ? 'Saving...' : cycle ? 'Save cycle' : 'Create cycle'}
           </Button>
         </Flex>
       </Flex>
-    </Modal>
+    </FormShell>
   );
 }
 
@@ -249,7 +277,7 @@ function CycleActionModal({
       title={`${titles[kind]} ${cycle.name}?`}
       description={notes[kind]}
     >
-      <Flex direction="col" gap="3">
+      <Flex direction="col" gap="4">
         {kind === 'close' && (
           <p className="pp-muted-xs">
             {pending.data
@@ -298,7 +326,7 @@ function CycleCard({
 
   return (
     <Card direction="col" className="p-4">
-      <Flex direction="row" align="start" justify="between" wrap="wrap" gap="3">
+      <Flex direction="row" align="start" justify="between" wrap="wrap" gap="4">
         <Flex direction="col" gap="1">
           <Flex direction="row" align="center" gap="2">
             <span className="pp-name">{cycle.name}</span>
@@ -354,10 +382,13 @@ export function CyclesTab() {
   const [formOpen, setFormOpen] = useState(false);
   const [action, setAction] = useState<Action | null>(null);
 
+  const [newFormKey, setNewFormKey] = useState(0);
   const handleNewCycle = () => {
-    setEditing(null);
-    setFormOpen(true);
+    const field = document.getElementById('new-cycle-name');
+    field?.scrollIntoView?.({ block: 'center' });
+    field?.focus();
   };
+  const handleResetNewCycle = () => setNewFormKey((key) => key + 1);
   const handleEditCycle = (cycle: AppraisalCycle) => {
     setEditing(cycle);
     setFormOpen(true);
@@ -387,6 +418,7 @@ export function CyclesTab() {
           handleAction={handleStartCycleAction}
         />
       ))}
+      <CycleModal key={`new-${newFormKey}`} cycle={null} inline handleCloseCycleForm={handleResetNewCycle} />
       {formOpen && (
         <CycleModal key={editing?.id ?? 'new'} cycle={editing} handleCloseCycleForm={handleCloseForm} />
       )}

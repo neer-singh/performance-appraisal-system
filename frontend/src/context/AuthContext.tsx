@@ -1,8 +1,8 @@
 import React, { createContext, useContext, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { CycleStatus } from '@/types/enums';
-import type { AppraisalCycle, EmployeeProfile, MyAccessStatusDto } from '@/types/api';
+import type { AppraisalCycle, EmployeeProfile } from '@/types/api';
 
 interface AuthContextValue {
   selectedUserId: string | null;
@@ -11,8 +11,6 @@ interface AuthContextValue {
   activeCycle: AppraisalCycle | null;
   isLoading: boolean;
   authError: boolean;
-  pendingAccess: MyAccessStatusDto | null;
-  refreshAccessStatus: () => void;
   selectCycleId: (cycleId: string) => void;
 }
 
@@ -20,17 +18,9 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 /** The gateway session (password sign-in or Cloudflare Access) decides who the user is. */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const queryClient = useQueryClient();
   const [selectedCycleId, setSelectedCycleId] = useState<string | null>(null);
 
   const meQuery = useQuery({ queryKey: ['me'], queryFn: api.getMe, retry: false });
-
-  const accessStatusQuery = useQuery({
-    queryKey: ['my-access-status'],
-    queryFn: api.getMyAccessStatus,
-    enabled: meQuery.isError,
-    retry: false,
-  });
 
   const userId = meQuery.data?.id ?? null;
   const cyclesQuery = useQuery({
@@ -47,17 +37,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     cycles[0] ??
     null;
 
-  const pendingAccess =
-    meQuery.isError && accessStatusQuery.data && !accessStatusQuery.data.hasAccess
-      ? accessStatusQuery.data
-      : null;
-
-  const refreshAccessStatus = () => {
-    void queryClient.invalidateQueries({ queryKey: ['me'] });
-    void queryClient.invalidateQueries({ queryKey: ['my-access-status'] });
-    void queryClient.invalidateQueries({ queryKey: ['cycles'] });
-  };
-
   return (
     <AuthContext.Provider
       value={{
@@ -65,13 +44,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         currentUser: meQuery.data ?? null,
         cycles,
         activeCycle,
-        isLoading:
-          meQuery.isLoading ||
-          (meQuery.isError && accessStatusQuery.isLoading) ||
-          (Boolean(userId) && cyclesQuery.isLoading),
-        authError: meQuery.isError && accessStatusQuery.isError,
-        pendingAccess,
-        refreshAccessStatus,
+        isLoading: meQuery.isLoading || (Boolean(userId) && cyclesQuery.isLoading),
+        authError: meQuery.isError,
         selectCycleId: setSelectedCycleId,
       }}
     >

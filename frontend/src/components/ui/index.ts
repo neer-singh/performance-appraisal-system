@@ -1,7 +1,7 @@
 export { Badge, type BadgeProps } from './Badge';
 export { BrandLockup } from './BrandLockup';
 export { Button, type ButtonProps } from './Button';
-export { BentoStatCard, Card, CardContent, CardDescription, CardHeader, CardTitle } from './Card';
+export { BentoStatCard, StatRow, Card, CardContent, CardDescription, CardHeader, CardTitle } from './Card';
 export { Drawer, Sheet, SheetClose, SheetTitle, type SheetProps } from './Drawer';
 export { AlertBanner, FieldError, LoadingSkeleton, PageHeader, type AlertBannerProps } from './Feedback';
 export { Flex, Grid, type FlexProps, type GridProps } from './Layout';

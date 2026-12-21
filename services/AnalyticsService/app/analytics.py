@@ -475,6 +475,15 @@ def fetch_and_compute_people_analytics(
                 for row in cur.fetchall()
             ]
 
+            # The cycle's own increment budget; the setting is only a fallback.
+            cur.execute(
+                'SELECT "IncrementBudgetPercent"::float8 FROM appraisal_cycles WHERE "Id"::text = %s',
+                (cycle_id,),
+            )
+            budget_row = cur.fetchone()
+            if budget_row and budget_row[0] is not None:
+                budget_guideline_percent = budget_row[0]
+
     employee_ids = [row["employee_id"] for row in snapshots]
     if not employee_ids:
         return compute_people_analytics([], [], [], [], [], actor_id, is_admin, budget_guideline_percent)
@@ -483,7 +492,14 @@ def fetch_and_compute_people_analytics(
         with app_conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT "EmployeeId"::text, "CompositeScore"::float8
+                SELECT "EmployeeId"::text,
+                       COALESCE(
+                           (SELECT a."Rating" FROM calibration_adjustments a
+                            WHERE a."CycleId" = appraisal_reviews."CycleId"
+                              AND a."EmployeeId" = appraisal_reviews."EmployeeId" AND a."Rating" > 0
+                            ORDER BY a."CreatedAtUtc" DESC LIMIT 1),
+                           "CompositeScore"
+                       )::float8
                 FROM appraisal_reviews
                 WHERE "CycleId"::text = %s
                   AND "EmployeeId"::text = ANY(%s)

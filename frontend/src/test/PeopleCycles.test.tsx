@@ -13,7 +13,6 @@ jest.mock('@/context/AuthContext', () => ({ useAuth: jest.fn() }));
 jest.mock('@/lib/api', () => ({
   api: {
     getAdminUsers: jest.fn(),
-    getAdminAccessRequests: jest.fn(),
     getDepartments: jest.fn(),
     getCycles: jest.fn(),
     getTeamGoals: jest.fn(),
@@ -24,7 +23,6 @@ jest.mock('@/lib/api', () => ({
     createCycle: jest.fn(),
     updateCycle: jest.fn(),
     activateCycle: jest.fn(),
-    unlockEmployeeGoals: jest.fn(),
     getLookup: jest.fn(),
   },
 }));
@@ -91,7 +89,6 @@ describe('People & Cycles', () => {
         i === 1 ? { ...u, keyResponsibilities: 'Lead the UI team\nMentor juniors' } : u,
       ) as never,
     );
-    mockedApi.getAdminAccessRequests.mockResolvedValue([] as never);
     mockedApi.getDepartments.mockResolvedValue(PREVIEW_DEPARTMENTS as never);
     mockedApi.getCycles.mockResolvedValue([...PREVIEW_CYCLES, draftCycle] as never);
     mockedApi.getTeamGoals.mockResolvedValue(getPreviewTeamRows('emp-prangya') as never);
@@ -106,7 +103,6 @@ describe('People & Cycles', () => {
     mockedApi.updateCompetencyFramework.mockResolvedValue({} as never);
     mockedApi.createCycle.mockResolvedValue({} as never);
     mockedApi.activateCycle.mockResolvedValue({} as never);
-    mockedApi.unlockEmployeeGoals.mockResolvedValue({} as never);
     jest.mocked(useAuth).mockReturnValue({ activeCycle: PREVIEW_CYCLES[0] } as never);
   });
 
@@ -128,7 +124,7 @@ describe('People & Cycles', () => {
   it('imports people from a CSV sheet and lists skipped rows', async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(await screen.findByRole('button', { name: /Import from sheet/ }));
+    await user.click(await screen.findByRole('button', { name: /Import CSV/ }));
     const dialog = await screen.findByRole('dialog');
     const file = new File([PEOPLE_CSV_TEMPLATE], 'people.csv', { type: 'text/csv' });
     await user.upload(within(dialog).getByLabelText('People CSV file'), file);
@@ -145,7 +141,9 @@ describe('People & Cycles', () => {
     await user.click(await screen.findByRole('tab', { name: 'Review cycles' }));
     expect(await screen.findByText(/Review period: Sep 2025 to Mar 2026/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /New review cycle/ }));
-    const dialog = await screen.findByRole('dialog');
+    // The new cycle form sits on the page; the header button jumps to it.
+    const dialog = document.getElementById('add-cycle') as HTMLElement;
+    expect(within(dialog).getByLabelText('Cycle name')).toHaveFocus();
     await user.type(within(dialog).getByLabelText('Cycle name'), 'Mid-year 2026');
     const end = within(dialog).getByLabelText('Review period ends');
     await user.clear(end);
@@ -172,7 +170,7 @@ describe('People & Cycles', () => {
     await waitFor(() => expect(mockedApi.activateCycle).toHaveBeenCalledWith('cycle-draft'));
   });
 
-  it('shows competencies and reopens goals with a reason', async () => {
+  it('shows competencies and the goal plan list', async () => {
     const user = userEvent.setup();
     renderPage();
     await user.click(await screen.findByRole('tab', { name: 'Competencies' }));
@@ -183,11 +181,6 @@ describe('People & Cycles', () => {
     await waitFor(() => expect(mockedApi.updateCompetencyFramework).toHaveBeenCalledTimes(1));
     expect(mockedApi.updateCompetencyFramework.mock.calls[0][1].items).toHaveLength(9);
     await user.click(screen.getByRole('tab', { name: 'Goal plans' }));
-    const buttons = await screen.findAllByRole('button', { name: /Reopen goals/ });
-    await user.click(buttons[0]);
-    const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText('Reason for reopening'), 'Scope changed');
-    await user.click(within(dialog).getByRole('button', { name: 'Reopen goals' }));
-    await waitFor(() => expect(mockedApi.unlockEmployeeGoals).toHaveBeenCalled());
+    expect(await screen.findByRole('table', { name: 'Goal plans' })).toBeInTheDocument();
   });
 });

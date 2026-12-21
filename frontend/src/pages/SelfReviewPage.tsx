@@ -1,4 +1,4 @@
-import { StarRating } from '@/components/ui/StarRating';
+import { StarRating, Stars } from '@/components/ui/StarRating';
 import { usePermissions } from '@/context/usePermissions';
 import { Toast } from '@/components/ui/Toast';
 import { useCycleClosed } from '@/context/useCycleClosed';
@@ -6,7 +6,7 @@ import { PageShell } from '@/components/ui/Shell';
 import { Label, Textarea } from '@/components/ui/Form';
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Link2, Save, Send } from 'lucide-react';
+import { CheckCircle2, Save, Send } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
 import {
@@ -15,32 +15,32 @@ import {
   isGoalApprovedOrLocked,
 } from '@/lib/appraisalUtils';
 import { formatScore, getErrorMessage, formatPercent } from '@/lib/utils';
+import { goalCategoryLabel } from '@/lib/goalOptions';
 import { AppraisalReviewStatus, BadgeTone, ReviewLevel } from '@/types/enums';
 import { NavTab } from '@/types/enums';
 import {
   AlertBanner,
   Badge,
   Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   Flex,
   Grid,
   LoadingSkeleton,
   Modal,
   PageHeader,
+  Section,
+  StatRow,
 } from '@/components/ui';
+import type { AppraisalReviewDto } from '@/types/api';
 
 interface KraDraft {
   id: string;
   code: string;
   title: string;
   weightage: number;
+  performanceMeasure?: string;
+  category?: string;
   rating: number;
   summary: string;
-  evidence: string[];
 }
 
 interface CompDraft {
@@ -66,70 +66,35 @@ function KraSelfRatingCard({
     onUpdateKra(kra.id, { summary: event.target.value });
   };
 
-  const handleEvidenceLinksChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
-    onUpdateKra(kra.id, {
-      evidence: event.target.value
-        .split('\n')
-        .map((value) => value.trim())
-        .filter(Boolean),
-    });
-  };
-
   return (
-    <Card>
-      <CardHeader className="pp-self-head">
-        <Flex direction="col">
-          <span className="pp-self-code">{kra.code}</span>
-          <CardTitle className="mt-0.5">{kra.title}</CardTitle>
-        </Flex>
-        <Badge tone={BadgeTone.Crimson}>{kra.rating || '—'}/5</Badge>
-      </CardHeader>
-      <CardContent className="gap-4">
-        <Flex direction="col">
-          <Flex className="pp-self-scale-label">Self-rating (1 = Unsatisfactory, 5 = Outstanding)</Flex>
-          <StarRating
-            value={kra.rating}
-            label={kra.title}
-            disabled={isSubmitted}
-            handlePickStar={handleSelectKraScore}
-          />
-        </Flex>
+    <Section
+      title={kra.title}
+      actions={<Badge tone={BadgeTone.Slate}>{goalCategoryLabel(kra.category)}</Badge>}
+    >
+      {kra.performanceMeasure && (
+        <span className="pp-muted-xs">Performance measure: {kra.performanceMeasure}</span>
+      )}
+      <Flex direction="col" gap="2">
+        <span className="pp-label-strong">Self rating</span>
+        <StarRating
+          value={kra.rating}
+          label={kra.title}
+          disabled={isSubmitted}
+          handlePickStar={handleSelectKraScore}
+        />
+      </Flex>
 
-        <Flex direction="col">
-          <Label className="mb-1.5" htmlFor={`summary-${kra.id}`}>
-            Achievement Summary &amp; Measurable Impact
-          </Label>
-          <Textarea
-            id={`summary-${kra.id}`}
-            rows={4}
-            readOnly={isSubmitted}
-            value={kra.summary}
-            onChange={handleAchievementSummaryChange}
-            className="pp-self-guide"
-          />
-        </Flex>
-
-        <Flex align="center" wrap="wrap" gap="2">
-          {kra.evidence.map((ev) => (
-            <Badge key={ev} tone={BadgeTone.Cobalt}>
-              <Link2 className="pp-icon-xs" />
-              <span>{ev}</span>
-            </Badge>
-          ))}
-          {!isSubmitted && (
-            <Label className="pp-full-stack">
-              Evidence links (one per line)
-              <Textarea
-                rows={2}
-                value={kra.evidence.join('\n')}
-                onChange={handleEvidenceLinksChange}
-                className="font-normal"
-              />
-            </Label>
-          )}
-        </Flex>
-      </CardContent>
-    </Card>
+      <Flex direction="col" gap="2">
+        <Label htmlFor={`summary-${kra.id}`}>What did you achieve?</Label>
+        <Textarea
+          id={`summary-${kra.id}`}
+          rows={3}
+          readOnly={isSubmitted}
+          value={kra.summary}
+          onChange={handleAchievementSummaryChange}
+        />
+      </Flex>
+    </Section>
   );
 }
 
@@ -147,11 +112,8 @@ function CompetencySelfCard({
   };
 
   return (
-    <Flex direction="col" className="pp-self-anchor">
-      <Flex direction="row" align="center" justify="between" gap="2">
-        <span className="pp-label-strong">{comp.name}</span>
-        <Badge tone={comp.rating >= 5 ? BadgeTone.Crimson : BadgeTone.Slate}>{comp.rating || '—'}/5</Badge>
-      </Flex>
+    <Flex direction="col" gap="2" className="pp-self-comp">
+      <span className="pp-label-strong">{comp.name}</span>
       <StarRating
         value={comp.rating}
         label={comp.name}
@@ -162,25 +124,54 @@ function CompetencySelfCard({
   );
 }
 
-/** The approved increment and promotion, shown to the person it belongs to. */
-function MyReward({ cycleId, employeeId }: { cycleId: string; employeeId: string }) {
+/** What the person gets to see after the final approval: rating, comments, increment and promotion. */
+function MyOutcome({
+  cycleId,
+  employeeId,
+  review,
+}: {
+  cycleId: string;
+  employeeId?: string;
+  review?: AppraisalReviewDto;
+}) {
+  const final = review?.status === AppraisalReviewStatus.Calibrated;
   const reward = useQuery({
     queryKey: ['my-reward', cycleId, employeeId],
-    queryFn: () => api.getCompensationRecommendation(cycleId, employeeId),
+    queryFn: () => api.getCompensationRecommendation(cycleId, employeeId!),
+    enabled: Boolean(final && employeeId),
     retry: false,
   });
-  if (reward.data?.status !== 'Approved') return null;
+  const approved = reward.data?.status === 'Approved' ? reward.data : null;
 
   return (
-    <Grid cols="1-md-2" gap="3">
-      <Card className="p-4">
-        <span className="pp-caption">Approved increment</span>
-        <span className="pp-metric">{formatPercent(reward.data.incrementPercent)}</span>
-      </Card>
-      <Card className="p-4">
-        <span className="pp-caption">Promotion</span>
-        <span className="pp-metric">{reward.data.promotionRecommended ? 'Yes' : 'No'}</span>
-      </Card>
+    <Grid cols="1-md-2" gap="4">
+      <Section title="Your final rating">
+        {final ? (
+          <Flex direction="col" gap="1">
+            <Stars value={review.compositeScore} label="your final rating" showValue />
+            <span className="pp-strong">{review.overallRating}</span>
+            <p className="pp-hint-sm">{review.overallComments}</p>
+          </Flex>
+        ) : (
+          <p className="pp-hint-sm">
+            Not shared yet. Your overall rating and your manager’s comments appear here after calibration.
+          </p>
+        )}
+      </Section>
+      <Section title="Your increment and promotion (after final approval)">
+        {approved ? (
+          <Flex direction="col" gap="1">
+            <span className="pp-caption">Approved increment</span>
+            <span className="pp-metric">{formatPercent(approved.incrementPercent)}</span>
+            <span className="pp-caption">Promotion</span>
+            <span className="pp-metric">
+              {approved.newJobTitle || (approved.promotionRecommended ? 'Yes' : 'No')}
+            </span>
+          </Flex>
+        ) : (
+          <p className="pp-hint-sm">Nothing to show yet. It appears here after the final approval.</p>
+        )}
+      </Section>
     </Grid>
   );
 }
@@ -219,9 +210,10 @@ export function SelfReviewPage() {
         code: `Goal ${String(index + 1).padStart(2, '0')}`,
         title: kra.title,
         weightage: kra.weightage,
+        performanceMeasure: kra.performanceMeasure,
+        category: kra.category,
         rating: saved?.score ?? 0,
         summary: saved?.achievementSummary ?? '',
-        evidence: saved?.evidenceLinks ? saved.evidenceLinks.split('\n').filter(Boolean) : [],
       };
     });
   }, [goalsQuery.data, reviewQuery.data]);
@@ -255,7 +247,6 @@ export function SelfReviewPage() {
         ratings: kras.map((kra) => ({
           kraId: kra.id,
           achievementSummary: kra.summary,
-          evidenceLinks: kra.evidence.join('\n'),
           score: kra.rating,
         })),
         competencyRatings: comps.map((comp) => ({ competencyItemId: comp.id, score: comp.rating })),
@@ -265,7 +256,7 @@ export function SelfReviewPage() {
       await queryClient.invalidateQueries({ queryKey: ['my-appraisal-review', cycleId] });
     },
     onError: (error) =>
-      setSaveError(`Draft not saved. ${getErrorMessage(error, 'Unable to save self-review.')}`),
+      setSaveError(`Draft not saved. ${getErrorMessage(error, 'Unable to save self-appraisal.')}`),
   });
   const submitMutation = useMutation({
     onMutate: () => setSaveError(null),
@@ -276,7 +267,7 @@ export function SelfReviewPage() {
       await queryClient.invalidateQueries({ queryKey: ['my-appraisal-review', cycleId] });
     },
     onError: (error) =>
-      setSaveError(`Not submitted. ${getErrorMessage(error, 'Unable to submit self-review.')}`),
+      setSaveError(`Not submitted. ${getErrorMessage(error, 'Unable to submit self-appraisal.')}`),
   });
   const cycleClosed = useCycleClosed();
   const isSubmitted =
@@ -295,11 +286,6 @@ export function SelfReviewPage() {
     const competencyWeight = reviewQuery.data?.competencyWeightPercent ?? 30;
     return formatScore(computeCompositeScore(kraAvg, compAvgValue, kraWeight, competencyWeight));
   }, [comps, kras, reviewQuery.data?.competencyWeightPercent, reviewQuery.data?.kraWeightPercent]);
-
-  const compAvg = useMemo(
-    () => formatScore(comps.length ? comps.reduce((acc, c) => acc + c.rating, 0) / comps.length : 0),
-    [comps],
-  );
 
   const handleUpdateKraDraft = (id: string, patch: Partial<KraDraft>) => {
     if (readOnly) return;
@@ -356,18 +342,23 @@ export function SelfReviewPage() {
     return <LoadingSkeleton />;
   }
 
+  let submitLabel = isSubmitted ? 'Self-appraisal Submitted' : 'Submit self-appraisal';
+  if (reviewQuery.data?.selfSkippedReason) submitLabel = 'Self-appraisal skipped';
+
   if (goalsQuery.isError || reviewQuery.isError || frameworksQuery.isError) {
     return (
-      <AlertBanner tone="error">Unable to load your self-review. Please try again in a moment.</AlertBanner>
+      <AlertBanner tone="error">
+        Unable to load your self-appraisal. Please try again in a moment.
+      </AlertBanner>
     );
   }
 
   if (!goalsQuery.data?.id || !isGoalApprovedOrLocked(goalsQuery.data.status)) {
     return (
       <PageShell>
-        <PageHeader title="Self-Review" subtitle={activeCycle?.fiscalYear ?? ''} />
+        <PageHeader title="Self-Appraisal" subtitle={activeCycle?.fiscalYear ?? ''} />
         <AlertBanner tone="warning">
-          Self-review opens after your goal plan is approved. Contact your manager if you believe this is
+          Self-appraisal opens after your goal plan is approved. Contact your manager if you believe this is
           incorrect.
         </AlertBanner>
         <Button variant="secondary" className="self-start" onClick={handleOpenMyGoals}>
@@ -377,28 +368,62 @@ export function SelfReviewPage() {
     );
   }
 
+  const incomplete = !allRated || kras.some((kra) => !kra.summary.trim());
+  const statusText =
+    reviewQuery.data?.status === AppraisalReviewStatus.Calibrated
+      ? 'Calibrated & Released'
+      : reviewQuery.data?.status === AppraisalReviewStatus.L1Submitted ||
+          reviewQuery.data?.status === AppraisalReviewStatus.L2Submitted
+        ? 'In Manager Calibration'
+        : isSubmitted
+          ? 'Submitted to manager'
+          : 'In progress';
+  const ratedCount = (items: { rating: number }[]) =>
+    `${items.filter((item) => item.rating > 0).length} of ${items.length}`;
+
   return (
     <PageShell data-testid="self-review-page">
       <PageHeader
-        title="Self-Review"
-        subtitle={`${currentUser?.fullName ?? 'Aarav Mehta'} · ${activeCycle?.fiscalYear ?? 'FY 2026-27'} · Approved Goals locked as baseline targets`}
+        title="Self-Appraisal"
+        subtitle={`${activeCycle?.fiscalYear ?? ''} · rate yourself from 1 to 5.`}
         actions={
-          <Badge tone={isSubmitted ? BadgeTone.Emerald : BadgeTone.Blue}>
-            {reviewQuery.data?.status === AppraisalReviewStatus.Calibrated
-              ? 'Calibrated & Released'
-              : reviewQuery.data?.status === AppraisalReviewStatus.L1Submitted ||
-                  reviewQuery.data?.status === AppraisalReviewStatus.L2Submitted
-                ? 'In Manager Calibration'
-                : isSubmitted
-                  ? 'Submitted to manager'
-                  : 'Draft'}
-          </Badge>
+          <>
+            {!readOnly && (
+              <Button
+                variant="secondary"
+                disabled={saveMutation.isPending || incomplete}
+                onClick={handleSaveSelfReviewDraft}
+              >
+                <Save className="pp-icon" />
+                <span>{saveMutation.isPending ? 'Saving…' : 'Save Draft'}</span>
+              </Button>
+            )}
+            {(isSubmitted || !cycleClosed) && (
+              <Button
+                disabled={isSubmitted || !allRated || submitMutation.isPending}
+                onClick={handleOpenSubmitSelfModal}
+              >
+                {isSubmitted ? <CheckCircle2 className="pp-icon" /> : <Send className="pp-icon" />}
+                <span>{submitLabel}</span>
+              </Button>
+            )}
+          </>
         }
       />
 
-      {reviewQuery.data?.status === AppraisalReviewStatus.Calibrated && currentUser && (
-        <MyReward cycleId={cycleId} employeeId={currentUser.id} />
+      {reviewQuery.data?.returnReason && reviewQuery.data.status === AppraisalReviewStatus.SelfDraft && (
+        <AlertBanner tone="warning" className="pp-self-note">
+          <strong>Sent back by {reviewQuery.data.returnedByName}:</strong> {reviewQuery.data.returnReason}
+        </AlertBanner>
       )}
+
+      {reviewQuery.data?.selfSkippedReason && (
+        <AlertBanner tone="info" className="pp-self-note">
+          Your manager started the review without your self-appraisal: {reviewQuery.data.selfSkippedReason}
+        </AlertBanner>
+      )}
+
+      <MyOutcome cycleId={cycleId} employeeId={currentUser?.id} review={reviewQuery.data} />
 
       {reviewQuery.data?.status === AppraisalReviewStatus.Calibrated && (
         <AlertBanner tone="info" className="pp-self-note">
@@ -413,46 +438,23 @@ export function SelfReviewPage() {
         </AlertBanner>
       )}
 
-      {/* Top Weighted Score Summary Card */}
-      <Card>
-        <CardContent>
-          <Flex direction="col-sm-row" gap="4" className="pp-self-summary">
-            <Flex className="gap-1.5" direction="col">
-              <Flex className="text-eyebrow">Calculated Self-Score Preview (70% Goal · 30% Comp)</Flex>
-              <Flex direction="row" align="center" wrap="wrap" gap="3">
-                <span className="pp-self-score">{weightedScore} / 5.00</span>
-                <Badge tone={BadgeTone.Slate}>
-                  {kras.length}/{kras.length} Goals · {comps.length}/{comps.length} Competencies
-                </Badge>
-              </Flex>
-            </Flex>
+      <StatRow
+        stats={[
+          { label: 'Goals rated', value: ratedCount(kras) },
+          { label: 'Competencies rated', value: ratedCount(comps) },
+          {
+            label: 'Status',
+            value: statusText,
+            subtext: (
+              <>
+                Score preview <Stars value={Number(weightedScore)} label="score preview" showValue />
+              </>
+            ),
+          },
+        ]}
+      />
 
-            {!readOnly && (
-              <Button
-                variant="secondary"
-                disabled={saveMutation.isPending || !allRated || kras.some((kra) => !kra.summary.trim())}
-                onClick={handleSaveSelfReviewDraft}
-                className="pp-full-on-mobile"
-              >
-                <Save className="pp-icon" />
-                <span>{saveMutation.isPending ? 'Saving…' : 'Save Draft'}</span>
-              </Button>
-            )}
-            {(isSubmitted || !cycleClosed) && (
-              <Button
-                disabled={isSubmitted || !allRated || submitMutation.isPending}
-                onClick={handleOpenSubmitSelfModal}
-                className="pp-full-on-mobile"
-              >
-                {isSubmitted ? <CheckCircle2 className="pp-icon" /> : <Send className="pp-icon" />}
-                <span>{isSubmitted ? 'Self-Review Submitted' : 'Submit Self-Review'}</span>
-              </Button>
-            )}
-          </Flex>
-        </CardContent>
-      </Card>
-
-      {!readOnly && (!allRated || kras.some((kra) => !kra.summary.trim())) && (
+      {!readOnly && incomplete && (
         <p className="pp-hint-xs">
           Rate every Goal and competency, and add an achievement summary for every Goal, to save or submit.
         </p>
@@ -460,49 +462,25 @@ export function SelfReviewPage() {
 
       {saveError && <Toast tone="error">{saveError}</Toast>}
 
-      <Grid cols="1" gap="6" className="lg:grid-cols-12">
-        {/* KRA Self-Rating Cards */}
-        <Flex className="pp-self-main" direction="col">
-          {kras.map((kra) => (
-            <KraSelfRatingCard
-              key={kra.id}
-              kra={kra}
-              isSubmitted={readOnly}
-              onUpdateKra={handleUpdateKraDraft}
-            />
-          ))}
-        </Flex>
+      {kras.map((kra) => (
+        <KraSelfRatingCard key={kra.id} kra={kra} isSubmitted={readOnly} onUpdateKra={handleUpdateKraDraft} />
+      ))}
 
-        {/* Competency Summary Card */}
-        <Flex className="lg:col-span-4">
-          <Card className="pp-self-side">
-            <CardHeader>
-              <Flex direction="row" align="center" justify="between" wrap="wrap" gap="2">
-                <CardTitle>Competency Summary</CardTitle>
-                <Badge tone={BadgeTone.Cobalt}>{compAvg} / 5.00 avg</Badge>
-              </Flex>
-              <CardDescription>
-                {comps.length} of {comps.length} Core Competencies Assessed
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="gap-4">
-              {comps.map((comp) => (
-                <CompetencySelfCard
-                  key={comp.id}
-                  comp={comp}
-                  isSubmitted={readOnly}
-                  onUpdateComp={handleUpdateCompDraft}
-                />
-              ))}
-            </CardContent>
-          </Card>
-        </Flex>
-      </Grid>
+      <Section title="Competencies">
+        {comps.map((comp) => (
+          <CompetencySelfCard
+            key={comp.id}
+            comp={comp}
+            isSubmitted={readOnly}
+            onUpdateComp={handleUpdateCompDraft}
+          />
+        ))}
+      </Section>
 
       <Modal
         open={confirmOpen}
         onClose={handleCloseSubmitSelfModal}
-        title="Submit Self-Review for Manager Evaluation?"
+        title="Submit self-appraisal for Manager Evaluation?"
         description="Once submitted, your manager will review your ratings and comments before routing to a senior manager for sign-off."
       >
         <Flex direction="row" justify="end" gap="2" className="pt-2">

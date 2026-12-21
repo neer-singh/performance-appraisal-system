@@ -18,7 +18,6 @@ public sealed class Phase3Service(
     IConfiguration configuration,
     IPublishEndpoint? publishEndpoint = null)
 {
-    private readonly decimal _incrementCap = configuration.GetValue("Compensation:MaxIncrementPercent", 11m);
 
     public async Task<ServiceResult<Guid>> CreateCalibrationSessionAsync(
         Guid cycleId, Guid actorId, IReadOnlyCollection<string> permissions, CreateCalibrationSessionRequest request,
@@ -68,14 +67,17 @@ public sealed class Phase3Service(
         return Ok(sessions);
     }
 
+    private static readonly string[] OverallRatings =
+        ["Unsatisfactory", "Needs Improvement", "Meets Expectations", "Exceeds Expectations", "Outstanding"];
+
     public async Task<ServiceResult<CalibrationAdjustmentDto>> AdjustCalibrationAsync(
         Guid cycleId, Guid sessionId, Guid employeeId, Guid actorId, IReadOnlyCollection<string> permissions,
         string correlationId, CalibrationAdjustmentRequest request, CancellationToken ct)
     {
-        if (request.Performance is < 1 or > 3 || request.Potential is < 1 or > 3 ||
+        if (request.Rating is < 1 or > 5 ||
             string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 1000)
         {
-            return Bad<CalibrationAdjustmentDto>("Performance and potential must each be 1-3; reason is required.");
+            return Bad<CalibrationAdjustmentDto>("Choose a calibrated rating from 1 to 5 and give a reason.");
         }
 
         if (actorId == employeeId)
@@ -110,11 +112,18 @@ public sealed class Phase3Service(
             SessionId = sessionId,
             CycleId = cycleId,
             EmployeeId = employeeId,
-            Performance = request.Performance,
-            Potential = request.Potential,
+            Rating = request.Rating,
             Reason = request.Reason.Trim(),
             AdjustedById = actorId
         };
+        // The calibrated rating is the final one, so it replaces the manager's overall rating.
+        AppraisalReview? review = await db.AppraisalReviews.FirstOrDefaultAsync(x => x.CycleId == cycleId && x.EmployeeId == employeeId, ct);
+        if (review?.Status == AppraisalReviewStatus.Calibrated)
+        {
+            return new ServiceResult<CalibrationAdjustmentDto>(false, StatusCodes.Status409Conflict,
+                Error: "This review is already finalized, so its rating can no longer change.");
+        }
+        review?.OverallRating = OverallRatings[request.Rating - 1];
         db.CalibrationAdjustments.Add(adjustment);
         db.CalibrationAuditEntries.Add(new CalibrationAuditEntry
         {
@@ -124,8 +133,8 @@ public sealed class Phase3Service(
             EmployeeId = employeeId,
             ActorId = actorId,
             Action = "CalibrationOverride",
-            BeforeJson = JsonSerializer.Serialize(previous is null ? null : new { previous.Performance, previous.Potential }),
-            AfterJson = JsonSerializer.Serialize(new { adjustment.Performance, adjustment.Potential }),
+            BeforeJson = JsonSerializer.Serialize(previous is null ? null : new { previous.Rating }),
+            AfterJson = JsonSerializer.Serialize(new { adjustment.Rating }),
             Reason = adjustment.Reason
         });
         db.AuditLogs.Add(new AuditLog
@@ -140,11 +149,11 @@ public sealed class Phase3Service(
             EmployeeId = employeeId,
             Reason = adjustment.Reason,
             CorrelationId = correlationId,
-            BeforeJson = JsonSerializer.Serialize(previous is null ? null : new { previous.Performance, previous.Potential }),
-            AfterJson = JsonSerializer.Serialize(new { adjustment.Performance, adjustment.Potential })
+            BeforeJson = JsonSerializer.Serialize(previous is null ? null : new { previous.Rating }),
+            AfterJson = JsonSerializer.Serialize(new { adjustment.Rating })
         });
         await db.SaveChangesAsync(ct);
-        return Ok(new CalibrationAdjustmentDto(employeeId, adjustment.Performance, adjustment.Potential,
+        return Ok(new CalibrationAdjustmentDto(employeeId, adjustment.Rating,
             adjustment.Reason, adjustment.CreatedAtUtc));
     }
 
@@ -197,11 +206,12 @@ public sealed class Phase3Service(
             return auth;
         }
 
-        if (request.IncrementPercent < 0 || request.IncrementPercent > _incrementCap ||
+        if (request.IncrementPercent < 0 || request.IncrementPercent > 999.99m ||
             decimal.Round(request.IncrementPercent, 2) != request.IncrementPercent ||
-            string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 1000)
+            string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 1000 ||
+            (request.NewJobTitle?.Trim().Length ?? 0) > 200)
         {
-            return Bad<CompensationRecommendationDto>($"Increment must be between 0 and {_incrementCap}% with at most two decimal places, and reason is required.");
+            return Bad<CompensationRecommendationDto>("Increment must be 0 or more (up to two decimal places), and a reason is required.");
         }
 
         CanManageDto relationship = await org.CanManageAsync(actorId, employeeId, cycleId, ct);
@@ -223,22 +233,34 @@ public sealed class Phase3Service(
             return Conflict<CompensationRecommendationDto>("A calibrated appraisal is required before compensation recommendations.");
         }
 
-        if (await db.CompensationRecommendations.AnyAsync(x => x.CycleId == cycleId && x.EmployeeId == employeeId, ct))
+        // A rejected recommendation can be made again; any other one blocks a second.
+        CompensationRecommendation? item = await db.CompensationRecommendations
+            .FirstOrDefaultAsync(x => x.CycleId == cycleId && x.EmployeeId == employeeId, ct);
+        if (item is not null && item.Status != CompensationStatus.Rejected)
         {
             return Conflict<CompensationRecommendationDto>("A recommendation already exists for this employee and cycle.");
         }
 
-        var item = new CompensationRecommendation
+        if (item is null)
         {
-            Id = Guid.NewGuid(),
-            CycleId = cycleId,
-            EmployeeId = employeeId,
-            RecommendedById = actorId,
-            IncrementPercent = request.IncrementPercent,
-            PromotionRecommended = request.PromotionRecommended,
-            Reason = request.Reason.Trim()
-        };
-        db.CompensationRecommendations.Add(item);
+            item = new CompensationRecommendation { Id = Guid.NewGuid(), CycleId = cycleId, EmployeeId = employeeId };
+            db.CompensationRecommendations.Add(item);
+        }
+        else
+        {
+            item.Status = CompensationStatus.PendingManager;
+            item.ManagerApproverId = item.AdminApproverId = null;
+            item.UpdatedAtUtc = DateTime.UtcNow;
+            item.Version++;
+        }
+
+        item.RecommendedById = actorId;
+        item.IncrementPercent = request.IncrementPercent;
+        item.PromotionRecommended = request.PromotionRecommended;
+        item.NewJobTitle = request.PromotionRecommended && !string.IsNullOrWhiteSpace(request.NewJobTitle)
+            ? request.NewJobTitle.Trim()
+            : null;
+        item.Reason = request.Reason.Trim();
         // Publish before saving: with the bus outbox the event commits atomically with this change.
         OrgUserDto? employee = await org.GetUserAsync(employeeId, ct);
         if (employee?.L2ManagerId is Guid l2Id)
@@ -490,10 +512,10 @@ public sealed class Phase3Service(
         });
 
     private static CalibrationAdjustmentDto ToDto(CalibrationAdjustment x) =>
-        new(x.EmployeeId, x.Performance, x.Potential, x.Reason, x.CreatedAtUtc);
+        new(x.EmployeeId, x.Rating, x.Reason, x.CreatedAtUtc);
     private static CompensationRecommendationDto ToDto(CompensationRecommendation x) =>
         new(x.Id, x.CycleId, x.EmployeeId, x.IncrementPercent, x.PromotionRecommended, x.Reason,
-            x.Status.ToString(), x.RecommendedById, x.ManagerApproverId, x.AdminApproverId, x.CreatedAtUtc);
+            x.Status.ToString(), x.RecommendedById, x.ManagerApproverId, x.AdminApproverId, x.CreatedAtUtc, x.NewJobTitle);
 
     private static ServiceResult<T> Ok<T>(T data) => new(true, StatusCodes.Status200OK, data);
     private static ServiceResult<T> Bad<T>(string message) => new(false, StatusCodes.Status400BadRequest, Error: message);

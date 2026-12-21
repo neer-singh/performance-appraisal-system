@@ -11,6 +11,8 @@ public record SaveIdpRequest(
 
 public record SignIdpRequest(string? Note);
 
+public record ReturnIdpRequest(string? Reason);
+
 public record IdpDto(
     Guid CycleId,
     Guid EmployeeId,
@@ -24,4 +26,6 @@ public record IdpDto(
     string? ManagerNote,
     DateTime? EmployeeSignedAtUtc,
     DateTime? ManagerSignedAtUtc,
-    DateTime? UpdatedAtUtc);
+    DateTime? UpdatedAtUtc,
+    string? ReturnReason = null,
+    string? ReturnedByName = null);

@@ -14,27 +14,33 @@ public record KraInput(
     string Description,
     decimal Weightage = 0m,
     List<KpiInput>? Kpis = null,
-    string Category = "Objective");
+    string Category = "Objective",
+    string? PerformanceMeasure = null,
+    DateOnly? StartDate = null,
+    DateOnly? EndDate = null);
 
-public record UpdateGoalStatusRequest(string Status);
+/// <summary>A manager or Admin may also set the goal's dates here.</summary>
+public record UpdateGoalStatusRequest(string Status, DateOnly? StartDate = null, DateOnly? EndDate = null);
 
 public record RateGoalRequest(int Rating);
 
-public record AddGoalRequest(string Title, string Category, string? Description);
+public record AddGoalRequest(string Title, string Category, string? Description, string? PerformanceMeasure = null,
+    DateOnly? StartDate = null, DateOnly? EndDate = null);
 
 public record GoalEditRequest(string Reason);
 
 public record GoalEditDecisionRequest(bool Approve);
 
-public record EditGoalRequest(string Title, string Category, string? Description);
+public record EditGoalRequest(string Title, string Category, string? Description, string? PerformanceMeasure = null,
+    DateOnly? StartDate = null, DateOnly? EndDate = null);
 
 public record SaveGoalPlanRequest(List<KraInput> Kras);
 
 public record KraCommentInput(Guid KraId, string Comment);
 
-public record ReviewGoalPlanRequest(string Decision, string? Comment, List<KraCommentInput>? KraComments = null);
+public record ReviewGoalPlanRequest(string Decision, string? Comment, List<KraCommentInput>? KraComments = null,
+    DateTime? SeenUpdatedAtUtc = null);
 
-public record UnlockGoalPlanRequest(string Reason);
 
 public record KpiDto(
     Guid Id,
@@ -56,7 +62,12 @@ public record KraDto(
     string Status = "NotStarted",
     int? ManagerRating = null,
     string EditRequestStatus = "None",
-    string? EditRequestReason = null);
+    string? EditRequestReason = null,
+    string PerformanceMeasure = "",
+    DateOnly? StartDate = null,
+    DateOnly? EndDate = null,
+    DateTime? DoneAtUtc = null,
+    DateTime? ClosedAtUtc = null);
 
 public record KraCommentDto(Guid KraId, string KraTitle, string Comment);
 

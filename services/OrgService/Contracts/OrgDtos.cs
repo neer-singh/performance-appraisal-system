@@ -10,10 +10,11 @@ public record CreateCycleRequest(
     DateOnly GoalSettingStart,
     DateOnly GoalSettingEnd,
     int MinKras = 1,
-    int MaxKras = 8,
+    int MaxKras = 50,
     string CycleType = "FinalYear",
     DateOnly? ReviewPeriodStart = null,
-    DateOnly? ReviewPeriodEnd = null);
+    DateOnly? ReviewPeriodEnd = null,
+    decimal IncrementBudgetPercent = 8m);
 
 public class CreateCycleValidator : AbstractValidator<CreateCycleRequest>
 {
@@ -29,7 +30,9 @@ public class CreateCycleValidator : AbstractValidator<CreateCycleRequest>
             .When(x => x.ReviewPeriodStart.HasValue && x.ReviewPeriodEnd.HasValue)
             .WithMessage("Review period end date must be on or after start date.");
         RuleFor(x => x.MinKras).InclusiveBetween(1, 10);
-        RuleFor(x => x.MaxKras).GreaterThanOrEqualTo(x => x.MinKras).LessThanOrEqualTo(15);
+        RuleFor(x => x.IncrementBudgetPercent).InclusiveBetween(0, 100)
+            .WithMessage("Increment budget must be from 0 to 100 percent.");
+        RuleFor(x => x.MaxKras).GreaterThanOrEqualTo(x => x.MinKras).LessThanOrEqualTo(50);
     }
 }
 
@@ -92,65 +95,6 @@ public class UpdateUserValidator : AbstractValidator<UpdateUserRequest>
     }
 }
 
-public record CreateAccessRequest(string RequestedRole, string Reason);
-
-public class CreateAccessRequestValidator : AbstractValidator<CreateAccessRequest>
-{
-    public CreateAccessRequestValidator()
-    {
-        RuleFor(x => x.RequestedRole)
-            .Must(role => role is AppRoles.Admin or AppRoles.Manager or AppRoles.Employee)
-            .WithMessage("Role must be Admin, Manager, or Employee.");
-        RuleFor(x => x.Reason).NotEmpty().MaximumLength(500);
-    }
-}
-
-public record ReviewAccessRequest(
-    string Decision,
-    string? AssignedRole,
-    string? EmployeeCode,
-    string? Designation,
-    Guid? DepartmentId,
-    Guid? L1ManagerId,
-    string? DecisionNote);
-
-public class ReviewAccessRequestValidator : AbstractValidator<ReviewAccessRequest>
-{
-    public ReviewAccessRequestValidator()
-    {
-        RuleFor(x => x.Decision).Must(decision => decision is "Approved" or "Denied")
-            .WithMessage("Decision must be Approved or Denied.");
-        RuleFor(x => x.AssignedRole)
-            .Must(role => role is AppRoles.Admin or AppRoles.Manager or AppRoles.Employee)
-            .When(x => x.Decision == "Approved")
-            .WithMessage("Assigned role must be Admin, Manager, or Employee.");
-        RuleFor(x => x.EmployeeCode).MaximumLength(32);
-        RuleFor(x => x.Designation).MaximumLength(120);
-        RuleFor(x => x.DecisionNote).MaximumLength(500);
-    }
-}
-
-public record AccessRequestDto(
-    Guid Id,
-    string Email,
-    string FullName,
-    string RequestedRole,
-    string Reason,
-    string Status,
-    DateTime SubmittedAtUtc,
-    DateTime? ReviewedAtUtc,
-    Guid? ReviewerId,
-    string? ReviewerName,
-    string? AssignedRole,
-    string? DecisionNote);
-
-public record MyAccessStatusDto(
-    bool HasAccess,
-    string Email,
-    string FullName,
-    string? CurrentRole,
-    List<AccessRequestDto> Requests);
-
 public record DepartmentDto(Guid Id, string Name, string Code);
 
 public record AddDepartmentRequest(string Name);
@@ -207,7 +151,8 @@ public record CycleDto(
     DateTime? ActivatedAtUtc,
     string CycleType = "FinalYear",
     DateOnly? ReviewPeriodStart = null,
-    DateOnly? ReviewPeriodEnd = null);
+    DateOnly? ReviewPeriodEnd = null,
+    decimal IncrementBudgetPercent = 8m);
 
 public record CanManageResponse(bool CanManage, string Relationship);
 
@@ -253,6 +198,12 @@ public record SkillInput(string SkillName, decimal Years, int Rating);
 public record SaveSkillsRequest(List<SkillInput> Skills);
 
 public record SkillDto(Guid Id, string SkillName, decimal Years, int Rating);
+
+public record DeleteOrgRecordRequest(string? Kind, Guid ItemId, string? Reason);
+
+public record DeletedOrgRecordDto(Guid Id, string Kind, string Label, string By, string Reason, DateTime DeletedAtUtc);
+
+public record TeamSkillDto(Guid EmployeeId, string SkillName, decimal Years, int Rating);
 
 public class SaveSkillsValidator : AbstractValidator<SaveSkillsRequest>
 {

@@ -1,14 +1,6 @@
 @layer utilities {
-  .pp-goals-title {
-    @apply text-xl font-semibold tracking-tight text-zinc-900;
-  }
-
-  .pp-goals-subtitle {
-    @apply mt-1 text-sm text-muted-foreground;
-  }
-
   .pp-goals-alert {
-    @apply flex items-start gap-3 p-4;
+    @apply flex items-start gap-4 p-4;
   }
 
   .pp-goals-alert-icon {
@@ -48,11 +40,11 @@
   }
 
   .pp-kra-head {
-    @apply min-w-[240px] flex-1 gap-3;
+    @apply min-w-[240px] flex-1 gap-4;
   }
 
   .pp-kra-index {
-    @apply inline-flex h-6 w-6 items-center justify-center rounded-md bg-zinc-100 text-xs font-semibold text-zinc-600;
+    @apply inline-flex h-6 w-6 items-center justify-center rounded-lg bg-zinc-100 text-xs font-semibold text-zinc-600;
   }
 
   .pp-kra-sub {

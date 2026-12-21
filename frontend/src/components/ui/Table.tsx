@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { cn } from '@/lib/utils';
 import { Flex } from '@/components/ui/Layout';
 
@@ -8,7 +8,20 @@ export function TableContainer({ className, ...props }: React.HTMLAttributes<HTM
 }
 
 export function Table({ className, ...props }: React.TableHTMLAttributes<HTMLTableElement>) {
-  return <table className={cn('pp-table', className)} {...props} />;
+  const ref = useRef<HTMLTableElement>(null);
+  // On phones each row is shown as a card, so every cell needs its column name.
+  useLayoutEffect(() => {
+    const table = ref.current;
+    if (!table) return;
+    const names = Array.from(table.querySelectorAll('thead th'), (th) => th.textContent ?? '');
+    table.querySelectorAll('tbody tr').forEach((row) => {
+      Array.from(row.children).forEach((cell, index) => {
+        const single = (cell as HTMLTableCellElement).colSpan === 1;
+        cell.setAttribute('data-label', single ? (names[index] ?? '') : '');
+      });
+    });
+  });
+  return <table ref={ref} className={cn('pp-table', className)} {...props} />;
 }
 
 export function TableHeader({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {

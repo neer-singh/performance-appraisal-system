@@ -25,10 +25,7 @@ public class Phase3ServiceTests
     {
         var db = new AppraisalDbContext(new DbContextOptionsBuilder<AppraisalDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
-        IConfigurationRoot config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Compensation:MaxIncrementPercent"] = "20"
-        }).Build();
+        IConfigurationRoot config = new ConfigurationBuilder().AddInMemoryCollection([]).Build();
         return (db, new Phase3Service(db, new Phase3Org(), config));
     }
 
@@ -55,7 +52,7 @@ public class Phase3ServiceTests
             new CreateCalibrationSessionRequest("FY Calibration"), default);
         Guid sessionId = created.Data;
         ServiceResult<CalibrationAdjustmentDto> changed = await service.AdjustCalibrationAsync(Cycle, sessionId, Employee, Admin, PermissionCatalog.Defaults(AppRoles.Admin),
-            "corr", new CalibrationAdjustmentRequest(3, 2, "Evidence reviewed"), default);
+            "corr", new CalibrationAdjustmentRequest(3, "Evidence reviewed"), default);
         changed.Success.Should().BeTrue();
         ServiceResult<List<CalibrationAuditDto>> audit = await service.GetCalibrationAuditAsync(Cycle, sessionId, Employee, Admin, PermissionCatalog.Defaults(AppRoles.Admin), default);
         audit.Data.Should().ContainSingle().Which.Action.Should().Be("CalibrationOverride");
@@ -63,16 +60,16 @@ public class Phase3ServiceTests
     }
 
     [Fact]
-    public async Task CompensationEnforcesHierarchyAndIncrementCap()
+    public async Task CompensationEnforcesHierarchyAndIncrementRules()
     {
         (AppraisalDbContext _, Phase3Service? service) = Create();
         ServiceResult<CompensationRecommendationDto> unauthorized = await service.RecommendCompensationAsync(Cycle, Employee, Guid.NewGuid(), PermissionCatalog.Defaults(AppRoles.Manager),
             new CompensationRecommendationRequest(5, false, "Reason"), default);
         unauthorized.StatusCode.Should().Be(403);
 
-        ServiceResult<CompensationRecommendationDto> overCap = await service.RecommendCompensationAsync(Cycle, Employee, Manager, PermissionCatalog.Defaults(AppRoles.Manager),
-            new CompensationRecommendationRequest(20.01m, false, "Reason"), default);
-        overCap.StatusCode.Should().Be(400);
+        ServiceResult<CompensationRecommendationDto> negative = await service.RecommendCompensationAsync(Cycle, Employee, Manager, PermissionCatalog.Defaults(AppRoles.Manager),
+            new CompensationRecommendationRequest(-0.01m, false, "Reason"), default);
+        negative.StatusCode.Should().Be(400);
     }
 
     [Fact]

@@ -146,7 +146,7 @@ export function CycleProgressSection({ cycleId }: { cycleId: string }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="gap-4">
-        <Grid cols="2-lg-4" gap="3">
+        <Grid cols="2-lg-4" gap="4">
           {STEPS.map((step) => {
             const applicable = rows.filter(step.applies);
             const done = applicable.filter(step.done).length;
@@ -187,7 +187,13 @@ export function CycleProgressSection({ cycleId }: { cycleId: string }) {
               ...STEPS.map((s) => ({ value: s.id, label: `Waiting on: ${s.label}` })),
             ]}
           />
-          <Button type="button" variant="secondary" size="sm" onClick={handleDownloadList}>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="pp-print-hide"
+            onClick={handleDownloadList}
+          >
             <Download className="pp-icon-sm" /> Download list
           </Button>
         </Flex>

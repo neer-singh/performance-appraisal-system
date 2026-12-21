@@ -4,12 +4,6 @@ export enum UserRole {
   Employee = 'Employee',
 }
 
-export enum AccessRequestStatus {
-  Pending = 'Pending',
-  Approved = 'Approved',
-  Denied = 'Denied',
-}
-
 export enum GoalStatus {
   NotStarted = 'NotStarted',
   Draft = 'Draft',
@@ -62,11 +56,11 @@ export enum CompensationStatus {
 
 export enum NavTab {
   OkrsGoals = 'okrs-goals',
-  MySkills = 'my-skills',
   TeamAlignment = 'team-alignment',
   PeopleCycles = 'people-cycles',
   SelfReview = 'self-review',
   ReviewForm = 'review-form',
+  TeamReviewForm = 'team-review-form',
   Idp = 'idp',
   ManagerReviews = 'manager-reviews',
   Feedback360 = 'feedback-360',

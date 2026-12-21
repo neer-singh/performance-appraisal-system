@@ -16,11 +16,11 @@
   }
 
   .pp-review-score {
-    @apply font-mono text-xl font-bold;
+    @apply text-base font-bold;
   }
 
   .pp-review-box {
-    @apply rounded-xl bg-zinc-50 p-3;
+    @apply rounded-xl bg-zinc-50 p-4;
   }
 
   .pp-subheading {
@@ -36,6 +36,6 @@
   }
 
   .pp-review-callout {
-    @apply rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-xs text-indigo-900;
+    @apply rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-xs text-indigo-900;
   }
 }

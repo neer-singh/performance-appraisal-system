@@ -26,7 +26,6 @@ flowchart LR
 3. **Asynchronous Side Effects (`shared/Contracts` + RabbitMQ)**:
    - `GoalSubmittedEvent`
    - `GoalReviewedEvent`
-   - `GoalUnlockedEvent`
    - Processed out-of-band by `NotificationService` so email latency never blocks API transactions.
 
 ---
@@ -70,7 +69,7 @@ flowchart LR
 | Approve / Request Changes on Goals | **Deny (403)** | Allow **for direct (L1) & indirect (L2+) subtree** | Allow / Govern |
 | Admin Portal: Manage Users, Roles & Manager Tree | **Deny (403)** | **Deny (403)** | Allow |
 | Create / Activate Cycle | **Deny (403)** | **Deny (403)** | Allow |
-| Unlock `Approved` / `Locked` Goals | **Deny (403)** | **Deny (403)** | Allow (mandatory reason + audit log) |
+| Delete and restore records (not own) | **Deny (403)** | **Deny (403)** | Allow (mandatory reason + audit log) |
 | Goal Analytics Summary | **Deny (403)** | Scoped to reporting subtree | Org-wide |
 
 ### Defense-in-Depth Controls

@@ -57,7 +57,6 @@ builder.Services.AddDbContext<OrgDbContext>((sp, options) =>
 });
 
 builder.Services.AddValidatorsFromAssemblyContaining<CreateCycleValidator>();
-builder.Services.AddScoped<AccessRequestService>();
 builder.Services.AddScoped<AuthSessionService>();
 builder.Services.Configure<DirectorySyncOptions>(builder.Configuration.GetSection(DirectorySyncOptions.SectionName));
 builder.Services.AddHttpClient<IDirectoryProvider, GraphDirectoryProvider>(client => client.Timeout = TimeSpan.FromSeconds(60));
@@ -92,8 +91,13 @@ using (IServiceScope scope = app.Services.CreateScope())
                 CREATE INDEX IF NOT EXISTS "IX_access_requests_Status_SubmittedAtUtc" ON access_requests ("Status", "SubmittedAtUtc");
                 CREATE UNIQUE INDEX IF NOT EXISTS "UX_access_requests_PendingEmail" ON access_requests ("Email") WHERE "Status" = 'Pending';
                 ALTER TABLE appraisal_cycles ADD COLUMN IF NOT EXISTS "DeletedAtUtc" timestamp with time zone NULL;
+                ALTER TABLE employees ADD COLUMN IF NOT EXISTS "DeletedAtUtc" timestamp with time zone NULL;
+                ALTER TABLE employees ADD COLUMN IF NOT EXISTS "DeletedBy" uuid NULL;
+                ALTER TABLE employees ADD COLUMN IF NOT EXISTS "DeleteReason" character varying(500) NULL;
                 ALTER TABLE appraisal_cycles ADD COLUMN IF NOT EXISTS "DeletedBy" uuid NULL;
                 ALTER TABLE appraisal_cycles ADD COLUMN IF NOT EXISTS "DeleteReason" character varying(500) NULL;
+                -- Goals per person: 0 to 50 (cycles created with the old default of 8 move up).
+                UPDATE appraisal_cycles SET "MaxKras" = 50 WHERE "MaxKras" = 8;
                 CREATE TABLE IF NOT EXISTS user_permissions (
                     "EmployeeId" uuid NOT NULL,
                     "Key" character varying(64) NOT NULL,
@@ -150,6 +154,7 @@ using (IServiceScope scope = app.Services.CreateScope())
                 ALTER TABLE appraisal_cycles ADD COLUMN IF NOT EXISTS "CycleType" character varying(16) NOT NULL DEFAULT 'FinalYear';
                 ALTER TABLE appraisal_cycles ADD COLUMN IF NOT EXISTS "ReviewPeriodStart" date NULL;
                 ALTER TABLE appraisal_cycles ADD COLUMN IF NOT EXISTS "ReviewPeriodEnd" date NULL;
+                ALTER TABLE appraisal_cycles ADD COLUMN IF NOT EXISTS "IncrementBudgetPercent" numeric(5,2) NOT NULL DEFAULT 8;
                 CREATE TABLE IF NOT EXISTS lookup_options (
                     "Id" uuid NOT NULL PRIMARY KEY,
                     "Kind" character varying(20) NOT NULL,
@@ -397,6 +402,29 @@ app.MapPut("/api/org/me/skills", async (
     return Results.Ok(saved.Select(ToSkillDto));
 });
 
+// The skills of everyone the caller may see, for the team filter.
+app.MapGet("/api/org/team-skills", async (HttpContext ctx, OrgDbContext db, CancellationToken ct) =>
+{
+    Guid? actorId = GetActorId(ctx);
+    if (actorId is null)
+    {
+        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    bool all = HasPermission(ctx, "people.read.all");
+    if (!all && !HasPermission(ctx, "goals.review"))
+    {
+        return Results.Json(new { error = "Only managers and Admins can filter a team by skill." }, statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    List<TeamSkillDto> skills = await (
+        from s in db.EmployeeSkills
+        join e in db.Employees on s.EmployeeId equals e.Id
+        where e.IsActive && (all || e.L1ManagerId == actorId.Value || e.L2ManagerId == actorId.Value)
+        select new TeamSkillDto(s.EmployeeId, s.SkillName, s.Years, s.Rating)).ToListAsync(ct);
+    return Results.Ok(skills);
+});
+
 app.MapGet("/api/org/skills/{employeeId:guid}", async (Guid employeeId, HttpContext ctx, OrgDbContext db, CancellationToken ct) =>
 {
     Guid? actorId = GetActorId(ctx);
@@ -540,7 +568,7 @@ app.MapGet("/api/org/cycles", async (OrgDbContext db, CancellationToken ct) =>
         .Select(c => new CycleDto(
             c.Id, c.Name, c.FiscalYear, c.Status.ToString(),
             c.GoalSettingStart, c.GoalSettingEnd, c.MinKras, c.MaxKras,
-            c.Snapshots.Count, c.CreatedAtUtc, c.ActivatedAtUtc, c.CycleType, c.ReviewPeriodStart, c.ReviewPeriodEnd))
+            c.Snapshots.Count, c.CreatedAtUtc, c.ActivatedAtUtc, c.CycleType, c.ReviewPeriodStart, c.ReviewPeriodEnd, c.IncrementBudgetPercent))
         .ToListAsync(ct);
     return Results.Ok(cycles);
 });
@@ -584,6 +612,7 @@ app.MapPost("/api/org/cycles", async (
         CycleType = request.CycleType,
         ReviewPeriodStart = request.ReviewPeriodStart,
         ReviewPeriodEnd = request.ReviewPeriodEnd,
+        IncrementBudgetPercent = request.IncrementBudgetPercent,
         GoalSettingStart = request.GoalSettingStart,
         GoalSettingEnd = request.GoalSettingEnd,
         MinKras = request.MinKras,
@@ -597,7 +626,7 @@ app.MapPost("/api/org/cycles", async (
     return Results.Created($"/api/org/cycles/{cycle.Id}", new CycleDto(
         cycle.Id, cycle.Name, cycle.FiscalYear, cycle.Status.ToString(),
         cycle.GoalSettingStart, cycle.GoalSettingEnd, cycle.MinKras, cycle.MaxKras,
-        0, cycle.CreatedAtUtc, cycle.ActivatedAtUtc, cycle.CycleType, cycle.ReviewPeriodStart, cycle.ReviewPeriodEnd));
+        0, cycle.CreatedAtUtc, cycle.ActivatedAtUtc, cycle.CycleType, cycle.ReviewPeriodStart, cycle.ReviewPeriodEnd, cycle.IncrementBudgetPercent));
 });
 
 app.MapPut("/api/org/cycles/{id:guid}", async (
@@ -641,6 +670,7 @@ app.MapPut("/api/org/cycles/{id:guid}", async (
     cycle.CycleType = request.CycleType;
     cycle.ReviewPeriodStart = request.ReviewPeriodStart;
     cycle.ReviewPeriodEnd = request.ReviewPeriodEnd;
+    cycle.IncrementBudgetPercent = request.IncrementBudgetPercent;
     cycle.GoalSettingStart = request.GoalSettingStart;
     cycle.GoalSettingEnd = request.GoalSettingEnd;
     await db.SaveChangesAsync(ct);
@@ -800,7 +830,7 @@ app.MapPost("/api/org/cycles/{id:guid}/activate", async (
     return Results.Ok(new CycleDto(
         cycle.Id, cycle.Name, cycle.FiscalYear, cycle.Status.ToString(),
         cycle.GoalSettingStart, cycle.GoalSettingEnd, cycle.MinKras, cycle.MaxKras,
-        snapshotCount, cycle.CreatedAtUtc, cycle.ActivatedAtUtc, cycle.CycleType, cycle.ReviewPeriodStart, cycle.ReviewPeriodEnd));
+        snapshotCount, cycle.CreatedAtUtc, cycle.ActivatedAtUtc, cycle.CycleType, cycle.ReviewPeriodStart, cycle.ReviewPeriodEnd, cycle.IncrementBudgetPercent));
 });
 
 // ======================== ADMIN PORTAL USER & HIERARCHY ENDPOINTS ========================
@@ -949,6 +979,29 @@ app.MapPost("/api/org/departments", async (
     return Results.Created($"/api/org/departments/{dept.Id}", new DepartmentDto(dept.Id, dept.Name, dept.Code));
 });
 
+app.MapDelete("/api/org/departments/{id:guid}", async (Guid id, HttpContext ctx, OrgDbContext db, CancellationToken ct) =>
+{
+    if (!HasPermission(ctx, "users.manage"))
+    {
+        return Results.Json(new { error = "You do not have permission to do this." }, statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    Department? dept = await db.Departments.FirstOrDefaultAsync(d => d.Id == id, ct);
+    if (dept is null)
+    {
+        return Results.NotFound();
+    }
+
+    if (await db.Employees.AnyAsync(e => e.DepartmentId == id, ct))
+    {
+        return Results.Conflict(new { error = "People are still in this project or team. Move them first." });
+    }
+
+    db.Departments.Remove(dept);
+    await db.SaveChangesAsync(ct);
+    return Results.NoContent();
+});
+
 app.MapPost("/api/org/admin/users/import", async (
     HttpContext ctx, ImportUsersRequest request, OrgDbContext db, CancellationToken ct) =>
 {
@@ -964,7 +1017,7 @@ app.MapPost("/api/org/admin/users/import", async (
 
     var errors = new List<ImportRowError>();
     Dictionary<string, Employee> byCode = await db.Employees.ToDictionaryAsync(e => e.EmployeeCode.ToUpper(), ct);
-    HashSet<string> emails = (await db.Employees.Select(e => e.Email.ToLower()).ToListAsync(ct)).ToHashSet();
+    HashSet<string> emails = [.. (await db.Employees.Select(e => e.Email.ToLower()).ToListAsync(ct))];
     Dictionary<string, Department> depts = await db.Departments.ToDictionaryAsync(d => d.Name.ToLower(), ct);
     List<AppraisalCycle> activeCycles = await db.AppraisalCycles.Where(c => c.Status == CycleStatus.Active).ToListAsync(ct);
     int created = 0;
@@ -1266,94 +1319,119 @@ app.MapGet("/api/org/team", async (Guid? cycleId, HttpContext ctx, OrgDbContext 
     return Results.Ok(matched.Select(e => ToDto(e, empLookup)).OrderBy(e => e.FullName).ToList());
 });
 
-// ======================== SELF-SERVICE ACCESS REQUEST ENDPOINTS ========================
+// ======================== ADMIN DELETE AND RESTORE (people and draft cycles) ========================
 
-app.MapGet("/api/org/access-requests/me", async (
-    HttpContext ctx,
-    AccessRequestService accessRequestService,
-    CancellationToken ct) =>
-{
-    Guid? actorId = GetActorId(ctx);
-    string? email = GetHeaderValue(ctx, InternalHeaders.UserEmail);
-    bool isPending = HasRoleHeader(ctx, AppRoles.Pending);
-
-    if (actorId is null && !(isPending && AccessRequestService.IsValidEmail(AccessRequestService.NormalizeEmail(email))))
-    {
-        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
-    }
-
-    string? name = GetHeaderValue(ctx, InternalHeaders.UserName);
-    MyAccessStatusDto status = await accessRequestService.GetMyStatusAsync(actorId, email, name, ct);
-    return Results.Ok(status);
-});
-
-app.MapPost("/api/org/access-requests", async (
-    HttpContext ctx,
-    CreateAccessRequest request,
-    IValidator<CreateAccessRequest> validator,
-    AccessRequestService accessRequestService,
-    CancellationToken ct) =>
-{
-    Guid? actorId = GetActorId(ctx);
-    string? email = GetHeaderValue(ctx, InternalHeaders.UserEmail);
-    bool isPending = HasRoleHeader(ctx, AppRoles.Pending);
-
-    if (actorId is null && !(isPending && AccessRequestService.IsValidEmail(AccessRequestService.NormalizeEmail(email))))
-    {
-        return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
-    }
-
-    ValidationResult validation = await validator.ValidateAsync(request, ct);
-    if (!validation.IsValid)
-    {
-        return Results.ValidationProblem(validation.ToDictionary());
-    }
-
-    string? name = GetHeaderValue(ctx, InternalHeaders.UserName);
-    (IResult? error, AccessRequestDto? created) = await accessRequestService.SubmitAsync(email, name, request, ct);
-    return error ?? Results.Created("/api/org/access-requests/me", created);
-});
-
-app.MapGet("/api/org/admin/access-requests", async (
-    HttpContext ctx,
-    AccessRequestService accessRequestService,
-    CancellationToken ct) =>
+app.MapGet("/api/org/admin/trash", async (HttpContext ctx, OrgDbContext db, CancellationToken ct) =>
 {
     if (!HasPermission(ctx, "users.manage"))
     {
         return Results.Json(new { error = "You do not have permission to do this." }, statusCode: StatusCodes.Status403Forbidden);
     }
 
-    return Results.Ok(await accessRequestService.ListAllForAdminAsync(ct));
+    List<Employee> people = await db.Employees.Where(e => e.DeletedAtUtc != null && !e.IsActive).ToListAsync(ct);
+    List<AppraisalCycle> cycles = await db.AppraisalCycles.IgnoreQueryFilters().Where(c => c.DeletedAtUtc != null).ToListAsync(ct);
+    Dictionary<Guid, string> names = await db.Employees.ToDictionaryAsync(e => e.Id, e => e.FullName, ct);
+    string By(Guid? id) => id is not null && names.TryGetValue(id.Value, out string? name) ? name : "Admin";
+    return Results.Ok(people
+        .Select(e => new DeletedOrgRecordDto(e.Id, "person", $"Person · {e.FullName}", By(e.DeletedBy), e.DeleteReason ?? "", e.DeletedAtUtc!.Value))
+        .Concat(cycles.Select(c => new DeletedOrgRecordDto(c.Id, "cycle", $"Cycle · {c.Name}", By(c.DeletedBy), c.DeleteReason ?? "", c.DeletedAtUtc!.Value)))
+        .OrderByDescending(x => x.DeletedAtUtc));
 });
 
-app.MapPost("/api/org/admin/access-requests/{id:guid}/review", async (
-    Guid id,
-    HttpContext ctx,
-    ReviewAccessRequest request,
-    IValidator<ReviewAccessRequest> validator,
-    AccessRequestService accessRequestService,
-    CancellationToken ct) =>
+app.MapPost("/api/org/admin/trash", async (
+    DeleteOrgRecordRequest request, HttpContext ctx, OrgDbContext db, CancellationToken ct) =>
 {
-    if (!HasPermission(ctx, "users.manage"))
-    {
-        return Results.Json(new { error = "You do not have permission to do this." }, statusCode: StatusCodes.Status403Forbidden);
-    }
-
     Guid? actorId = GetActorId(ctx);
     if (actorId is null)
     {
         return Results.Json(new { error = "Unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
     }
 
-    ValidationResult validation = await validator.ValidateAsync(request, ct);
-    if (!validation.IsValid)
+    if (!HasPermission(ctx, "users.manage"))
     {
-        return Results.ValidationProblem(validation.ToDictionary());
+        return Results.Json(new { error = "You do not have permission to do this." }, statusCode: StatusCodes.Status403Forbidden);
     }
 
-    (IResult? error, AccessRequestDto? reviewed) = await accessRequestService.ReviewAsync(id, actorId.Value, request, ct);
-    return error ?? Results.Ok(reviewed);
+    string why = request.Reason?.Trim() ?? string.Empty;
+    if (why.Length is < 5 or > 500)
+    {
+        return Results.BadRequest(new { error = "Give a reason of 5 to 500 characters." });
+    }
+
+    if (request.Kind == "person")
+    {
+        if (request.ItemId == actorId.Value)
+        {
+            return Results.Json(new { error = "You cannot delete your own record." }, statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        Employee? person = await db.Employees.FirstOrDefaultAsync(e => e.Id == request.ItemId && e.IsActive, ct);
+        if (person is null)
+        {
+            return Results.NotFound();
+        }
+
+        if (await db.Employees.AnyAsync(e => e.IsActive && (e.L1ManagerId == person.Id || e.L2ManagerId == person.Id), ct))
+        {
+            return Results.Conflict(new { error = "Give the people who report to them a new manager first." });
+        }
+
+        person.IsActive = false;
+        person.DeletedAtUtc = DateTime.UtcNow;
+        person.DeletedBy = actorId;
+        person.DeleteReason = why;
+    }
+    else
+    {
+        return Results.BadRequest(new { error = "Unknown kind of record." });
+    }
+
+    await db.SaveChangesAsync(ct);
+    return Results.NoContent();
+});
+
+app.MapPost("/api/org/admin/trash/{kind}/{id:guid}/restore", async (
+    string kind, Guid id, HttpContext ctx, OrgDbContext db, CancellationToken ct) =>
+{
+    if (!HasPermission(ctx, "users.manage"))
+    {
+        return Results.Json(new { error = "You do not have permission to do this." }, statusCode: StatusCodes.Status403Forbidden);
+    }
+
+    if (kind == "person")
+    {
+        Employee? person = await db.Employees.FirstOrDefaultAsync(e => e.Id == id && e.DeletedAtUtc != null, ct);
+        if (person is null)
+        {
+            return Results.NotFound();
+        }
+
+        person.IsActive = true;
+        person.DeletedAtUtc = null;
+        person.DeletedBy = null;
+        person.DeleteReason = null;
+    }
+    else
+    {
+        AppraisalCycle? cycle = await db.AppraisalCycles.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(c => c.Id == id && c.DeletedAtUtc != null, ct);
+        if (cycle is null)
+        {
+            return Results.NotFound();
+        }
+
+        if (await db.AppraisalCycles.AnyAsync(c => c.Name.ToLower() == cycle.Name.ToLower(), ct))
+        {
+            return Results.Conflict(new { error = "A cycle with this name already exists. Rename it first." });
+        }
+
+        cycle.DeletedAtUtc = null;
+        cycle.DeletedBy = null;
+        cycle.DeleteReason = null;
+    }
+
+    await db.SaveChangesAsync(ct);
+    return Results.NoContent();
 });
 
 // ======================== INTERNAL SERVICE ENDPOINTS ========================
@@ -1509,7 +1587,7 @@ app.MapGet("/internal/cycles/{cycleId:guid}", async (Guid cycleId, OrgDbContext 
     return Results.Ok(new CycleDto(
         c.Id, c.Name, c.FiscalYear, c.Status.ToString(),
         c.GoalSettingStart, c.GoalSettingEnd, c.MinKras, c.MaxKras,
-        c.Snapshots.Count, c.CreatedAtUtc, c.ActivatedAtUtc, c.CycleType, c.ReviewPeriodStart, c.ReviewPeriodEnd));
+        c.Snapshots.Count, c.CreatedAtUtc, c.ActivatedAtUtc, c.CycleType, c.ReviewPeriodStart, c.ReviewPeriodEnd, c.IncrementBudgetPercent));
 });
 
 app.MapGet("/internal/reporting/can-manage/{managerId:guid}/{employeeId:guid}", async (
@@ -1669,7 +1747,7 @@ internal static class DepartmentCodes
 {
     public static async Task<string> NextAsync(OrgDbContext db, string name, CancellationToken ct)
     {
-        string letters = new(name.Where(char.IsLetterOrDigit).Take(4).ToArray());
+        string letters = new([.. name.Where(char.IsLetterOrDigit).Take(4)]);
         string baseCode = (letters.Length == 0 ? "DEP" : letters).ToUpperInvariant();
         string code = baseCode;
         int n = 1;

@@ -77,7 +77,7 @@ export function ImportPeopleModal({ open, onClose }: { open: boolean; onClose: (
       description="Save your Excel sheet as a CSV (comma-separated values) file and choose it here. List each manager above their team."
       maxWidthClass="max-w-2xl"
     >
-      <Flex direction="col" gap="3">
+      <Flex direction="col" gap="4">
         <p className="pp-muted-xs">Columns: {PEOPLE_CSV_HEADERS.join(', ')}.</p>
         <Flex direction="row" gap="2" align="center" wrap="wrap">
           <Button type="button" variant="secondary" size="sm" onClick={handleDownloadTemplate}>

@@ -6,12 +6,14 @@ using AppraisalService.Domain;
 
 using Contracts.Security;
 
+using MassTransit;
+
 using Microsoft.EntityFrameworkCore;
 
 namespace AppraisalService.Services;
 
 /// <summary>The Individual Development Plan: the employee writes and signs it, then the manager signs it off.</summary>
-public sealed class IdpService(AppraisalDbContext db, IOrgClient orgClient)
+public sealed class IdpService(AppraisalDbContext db, IOrgClient orgClient, IPublishEndpoint publishEndpoint)
 {
     private const int MaxLength = 4000;
 
@@ -104,6 +106,8 @@ public sealed class IdpService(AppraisalDbContext db, IOrgClient orgClient)
             }
 
             plan.EmployeeSignedAtUtc = DateTime.UtcNow;
+            plan.ReturnReason = null;
+            plan.ReturnedByName = null;
         }
         else
         {
@@ -124,6 +128,54 @@ public sealed class IdpService(AppraisalDbContext db, IOrgClient orgClient)
 
         plan.UpdatedAtUtc = DateTime.UtcNow;
         AddAudit(actorId, actorRole, employeeSigns ? "IdpSignedByEmployee" : "IdpSignedByManager", plan, cycleId, correlationId);
+        await db.SaveChangesAsync(ct);
+        return Ok(ToDto(plan, cycleId, employeeId));
+    }
+
+    /// <summary>The manager (or an admin) returns a signed plan with a reason; the employee edits and signs again.</summary>
+    public async Task<ServiceResult<IdpDto>> SendBackAsync(
+        Guid cycleId, Guid employeeId, Guid actorId, string actorName, IReadOnlyCollection<string> permissions,
+        string actorRole, string correlationId, ReturnIdpRequest request, CancellationToken ct)
+    {
+        ServiceResult<IdpDto>? denied = await CheckAccessAsync(cycleId, employeeId, actorId, permissions, ct);
+        if (denied is not null)
+        {
+            return denied;
+        }
+
+        if (employeeId == actorId)
+        {
+            return new ServiceResult<IdpDto>(false, StatusCodes.Status403Forbidden, Error: "You cannot send back your own plan.");
+        }
+
+        string reason = request.Reason?.Trim() ?? string.Empty;
+        if (reason.Length is 0 or > 1000)
+        {
+            return Bad("Say what has to change (up to 1000 characters).");
+        }
+
+        IdpPlan? plan = await db.IdpPlans.FirstOrDefaultAsync(x => x.CycleId == cycleId && x.EmployeeId == employeeId, ct);
+        if (plan?.EmployeeSignedAtUtc is null || plan.ManagerSignedAtUtc is not null)
+        {
+            return Conflict("Only a signed plan that is waiting for sign-off can be sent back.");
+        }
+
+        plan.EmployeeSignedAtUtc = null;
+        plan.ReturnReason = reason;
+        plan.ReturnedByName = actorName;
+        plan.UpdatedAtUtc = DateTime.UtcNow;
+        AddAudit(actorId, actorRole, "IdpSentBack", plan, cycleId, correlationId);
+        OrgUserDto? employee = await orgClient.GetUserAsync(employeeId, ct);
+        await NotificationHelper.SendAsync(
+            publishEndpoint,
+            employee?.Email,
+            employee?.FullName,
+            "IdpSentBack",
+            "Your development plan was sent back",
+            "Development plan sent back",
+            $"Please update your development plan and sign it again. Reason: {reason}",
+            Guid.NewGuid(),
+            ct);
         await db.SaveChangesAsync(ct);
         return Ok(ToDto(plan, cycleId, employeeId));
     }
@@ -164,7 +216,7 @@ public sealed class IdpService(AppraisalDbContext db, IOrgClient orgClient)
         ? new IdpDto(cycleId, employeeId, "", "", "", "", "", "", "", null, null, null, null)
         : new IdpDto(p.CycleId, p.EmployeeId, p.ShortTermGoals, p.LongTermGoals, p.Strengths, p.AreasForImprovement,
             p.DevelopmentActivities, p.SupportNeeded, p.ProgressTracking, p.ManagerNote, p.EmployeeSignedAtUtc,
-            p.ManagerSignedAtUtc, p.UpdatedAtUtc);
+            p.ManagerSignedAtUtc, p.UpdatedAtUtc, p.ReturnReason, p.ReturnedByName);
 
     private static ServiceResult<IdpDto> Ok(IdpDto data) => new(true, StatusCodes.Status200OK, data);
 

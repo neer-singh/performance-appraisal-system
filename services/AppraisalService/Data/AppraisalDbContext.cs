@@ -30,11 +30,23 @@ public class AppraisalDbContext(DbContextOptions<AppraisalDbContext> options) : 
     public DbSet<CompensationRecommendation> CompensationRecommendations => Set<CompensationRecommendation>();
     public DbSet<PipPlan> PipPlans => Set<PipPlan>();
     public DbSet<PipMilestone> PipMilestones => Set<PipMilestone>();
+    public DbSet<DeletedRecord> DeletedRecords => Set<DeletedRecord>();
     public DbSet<PipCheckIn> PipCheckIns => Set<PipCheckIn>();
     public DbSet<PipAuditEntry> PipAuditEntries => Set<PipAuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<DeletedRecord>(e =>
+        {
+            e.ToTable("deleted_records");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Kind).HasMaxLength(32);
+            e.Property(x => x.Label).HasMaxLength(400);
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.Property(x => x.DeletedByName).HasMaxLength(200);
+            e.HasIndex(x => x.CycleId);
+        });
         modelBuilder.Entity<IdpPlan>(e =>
         {
             e.ToTable("idp_plans");
@@ -75,6 +87,7 @@ public class AppraisalDbContext(DbContextOptions<AppraisalDbContext> options) : 
             e.Property(x => x.Description).HasMaxLength(2000);
             e.Property(x => x.Weightage).HasPrecision(5, 2);
             e.Property(x => x.Category).HasMaxLength(30).IsRequired();
+            e.Property(x => x.PerformanceMeasure).HasMaxLength(500).IsRequired();
             e.Property(x => x.Status).HasMaxLength(20).IsRequired();
             e.Property(x => x.ManagerRating);
             e.Property(x => x.EditRequestStatus).HasMaxLength(20).IsRequired();
@@ -291,8 +304,7 @@ public class AppraisalDbContext(DbContextOptions<AppraisalDbContext> options) : 
         });
         modelBuilder.Entity<PipMilestone>(e =>
         {
-            e.ToTable("pip_milestones", table =>
-                table.HasCheckConstraint("CK_pip_milestones_DayNumber", "\"DayNumber\" IN (30, 60, 90)"));
+            e.ToTable("pip_milestones");
             e.HasKey(x => x.Id);
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.Objective).HasMaxLength(1000).IsRequired();

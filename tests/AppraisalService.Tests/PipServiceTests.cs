@@ -31,10 +31,16 @@ public class PipServiceTests
     {
         (AppraisalDbContext? db, PipService? service) = Create();
         ServiceResult<PipPlanDto> created = await service.CreateAsync(Cycle, Employee, L1, PermissionCatalog.Defaults(AppRoles.Manager),
-            new CreatePipRequest("Goal", "Criteria", "Day 30", "Day 60", "Day 90"), default);
+            new CreatePipRequest("Goal", "Criteria", PipSteps.Of("Day 30", "Day 60", "Day 90")), default);
         created.Success.Should().BeTrue();
         created.Data!.Status.Should().Be("PendingApprovals");
-        created.Data.Milestones.Select(x => x.DayNumber).Should().Equal(30, 60, 90);
+        created.Data.Milestones.Select(x => x.DayNumber).Should().Equal(1, 2, 3);
+        created.Data.Milestones.Select(x => x.StartDate).Should().NotContainNulls();
+        (await service.CreateAsync(Cycle, Employee, L1, PermissionCatalog.Defaults(AppRoles.Manager),
+            new CreatePipRequest("Goal", "Criteria", []), default)).StatusCode.Should().Be(400);
+        (await service.CreateAsync(Cycle, Employee, L1, PermissionCatalog.Defaults(AppRoles.Manager),
+            new CreatePipRequest("Goal", "Criteria", [new PipStepInput("Late", new DateOnly(2026, 12, 2), new DateOnly(2026, 12, 1))]), default))
+            .StatusCode.Should().Be(400);
 
         // Until an admin approves, the employee cannot see or acknowledge the plan.
         (await service.GetEmployeePlansAsync(Cycle, Employee, Employee, PermissionCatalog.Defaults(AppRoles.Employee), default))
@@ -62,7 +68,7 @@ public class PipServiceTests
     {
         (AppraisalDbContext? db, PipService? service) = Create();
         ServiceResult<PipPlanDto> created = await service.CreateAsync(Cycle, Employee, L1, PermissionCatalog.Defaults(AppRoles.Manager),
-            new CreatePipRequest("Goal", "Criteria", "Day 30", "Day 60", "Day 90"), default);
+            new CreatePipRequest("Goal", "Criteria", PipSteps.Of("Day 30", "Day 60", "Day 90")), default);
         await service.CosignAsync(Cycle, created.Data!.Id, Admin, PermissionCatalog.Defaults(AppRoles.Admin), default);
 
         AppraisalService.Domain.PipPlan stored = db.PipPlans.Single();
@@ -81,7 +87,7 @@ public class PipServiceTests
     {
         (AppraisalDbContext? db, PipService? service) = Create();
         ServiceResult<PipPlanDto> created = await service.CreateAsync(Cycle, Employee, L1, PermissionCatalog.Defaults(AppRoles.Manager),
-            new CreatePipRequest("Goal", "Criteria", "Day 30", "Day 60", "Day 90"), default);
+            new CreatePipRequest("Goal", "Criteria", PipSteps.Of("Day 30", "Day 60", "Day 90")), default);
         await service.CosignAsync(Cycle, created.Data!.Id, Admin, PermissionCatalog.Defaults(AppRoles.Admin), default);
         (await service.AutoAcknowledgeAllOverdueAsync(default)).Should().Be(0);
 
@@ -98,7 +104,7 @@ public class PipServiceTests
     {
         (AppraisalDbContext _, PipService? service) = Create();
         _ = await service.CreateAsync(Cycle, Employee, L1, PermissionCatalog.Defaults(AppRoles.Manager),
-            new CreatePipRequest("Goal", "Criteria", "Day 30", "Day 60", "Day 90"), default);
+            new CreatePipRequest("Goal", "Criteria", PipSteps.Of("Day 30", "Day 60", "Day 90")), default);
         (await service.GetEmployeePlansAsync(Cycle, Employee, Employee, PermissionCatalog.Defaults(AppRoles.Employee), default))
             .Success.Should().BeTrue();
         (await service.GetEmployeePlansAsync(Cycle, Employee, L2, PermissionCatalog.Defaults(AppRoles.Manager), default))
@@ -117,7 +123,7 @@ public class PipServiceTests
     {
         (AppraisalDbContext? db, PipService? service) = Create();
         ServiceResult<PipPlanDto> created = await service.CreateAsync(Cycle, Employee, Admin, PermissionCatalog.Defaults(AppRoles.Admin),
-            new CreatePipRequest("Goal", "Criteria", "Day 30", "Day 60", "Day 90"), default);
+            new CreatePipRequest("Goal", "Criteria", PipSteps.Of("Day 30", "Day 60", "Day 90")), default);
 
         created.Success.Should().BeTrue();
         created.Data!.Status.Should().Be("PendingApprovals");
@@ -138,7 +144,7 @@ public class PipServiceTests
     {
         (AppraisalDbContext _, PipService? service) = Create();
         ServiceResult<PipPlanDto> created = await service.CreateAsync(Cycle, Employee, Admin, PermissionCatalog.Defaults(AppRoles.Admin),
-            new CreatePipRequest("Goal", "Criteria", "Day 30", "Day 60", "Day 90"), default);
+            new CreatePipRequest("Goal", "Criteria", PipSteps.Of("Day 30", "Day 60", "Day 90")), default);
         Guid milestoneId = created.Data!.Milestones[0].Id;
         ServiceResult<PipPlanDto> acknowledged = await service.AcknowledgeAsync(Cycle, created.Data.Id, Employee,
             PermissionCatalog.Defaults(AppRoles.Employee), new PipAcknowledgementRequest("Acknowledged."), default);

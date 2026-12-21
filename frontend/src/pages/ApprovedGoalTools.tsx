@@ -1,15 +1,29 @@
 import React, { useState } from 'react';
 import { Plus } from 'lucide-react';
-import { Card } from '@/components/ui/Card';
+import { Section } from '@/components/ui/Shell';
 import { Button } from '@/components/ui/Button';
 import { Input, Textarea } from '@/components/ui/Form';
-import { Modal, Flex, Select } from '@/components/ui';
-import { GOAL_CATEGORIES } from '@/lib/goalOptions';
+import { Modal, Flex, Grid, Select } from '@/components/ui';
+import { DATE_ORDER_MESSAGE, GOAL_CATEGORIES } from '@/lib/goalOptions';
 import type { KraDto } from '@/types/api';
 
-export type GoalFields = { title: string; category: string; description: string };
+export type GoalFields = {
+  title: string;
+  category: string;
+  description: string;
+  performanceMeasure: string;
+  startDate: string;
+  endDate: string;
+};
 
-const EMPTY_GOAL: GoalFields = { title: '', category: '', description: '' };
+const EMPTY_GOAL: GoalFields = {
+  title: '',
+  category: '',
+  description: '',
+  performanceMeasure: '',
+  startDate: '',
+  endDate: '',
+};
 
 function GoalFieldsForm({
   values,
@@ -28,21 +42,35 @@ function GoalFieldsForm({
     handleChangeValues({ ...values, description: event.target.value });
   };
 
+  const handleChangeGoalMeasure = (event: React.ChangeEvent<HTMLInputElement>) => {
+    handleChangeValues({ ...values, performanceMeasure: event.target.value });
+  };
+
+  const handleChangeStartDate = (event: React.ChangeEvent<HTMLInputElement>) => {
+    handleChangeValues({ ...values, startDate: event.target.value });
+  };
+  const handleChangeEndDate = (event: React.ChangeEvent<HTMLInputElement>) => {
+    handleChangeValues({ ...values, endDate: event.target.value });
+  };
+
   return (
     <Flex direction="col" gap="2">
+      <span className="pp-field-label">Goal title</span>
       <Input
         value={values.title}
         onChange={handleChangeGoalTitle}
         placeholder="Goal title"
         aria-label="New goal title"
       />
+      <span className="pp-field-label">Focus Area</span>
       <Select
         options={[...GOAL_CATEGORIES]}
         value={values.category}
         onValueChange={handleChangeGoalCategory}
-        placeholder="Choose category"
-        aria-label="New goal category"
+        placeholder="Choose focus area"
+        aria-label="New goal focus area"
       />
+      <span className="pp-field-label">Description</span>
       <Textarea
         value={values.description}
         onChange={handleChangeGoalDescription}
@@ -50,11 +78,46 @@ function GoalFieldsForm({
         placeholder="Describe the goal and why it matters..."
         aria-label="New goal description"
       />
+      <span className="pp-field-label">Performance Measure</span>
+      <Input
+        value={values.performanceMeasure}
+        onChange={handleChangeGoalMeasure}
+        maxLength={500}
+        placeholder="Performance measure (e.g., 99.9% uptime)"
+        aria-label="New goal performance measure"
+      />
+      <Grid cols="1-sm-2" gap="4">
+        <Flex direction="col" gap="1">
+          <span className="pp-field-label">Start date</span>
+          <Input
+            type="date"
+            value={values.startDate}
+            onChange={handleChangeStartDate}
+            aria-label="New goal start date"
+          />
+        </Flex>
+        <Flex direction="col" gap="1">
+          <span className="pp-field-label">End date</span>
+          <Input
+            type="date"
+            value={values.endDate}
+            min={values.startDate}
+            onChange={handleChangeEndDate}
+            aria-label="New goal end date"
+          />
+        </Flex>
+      </Grid>
+      {!datesInOrder(values) && <p className="pp-hint-xs">{DATE_ORDER_MESSAGE}</p>}
     </Flex>
   );
 }
 
-const isComplete = (v: GoalFields) => Boolean(v.title.trim() && v.category && v.description.trim());
+const datesInOrder = (v: GoalFields) => !v.startDate || !v.endDate || v.endDate >= v.startDate;
+
+const isComplete = (v: GoalFields) =>
+  Boolean(
+    v.title.trim() && v.category && v.description.trim() && v.startDate && v.endDate && datesInOrder(v),
+  );
 
 /** Lets the employee add a new goal at any time, even after the plan is approved. */
 export function AddGoalCard({
@@ -73,16 +136,18 @@ export function AddGoalCard({
   };
 
   return (
-    <Card direction="col" className="p-5" data-testid="add-goal-card">
-      <h2 className="pp-heading-sm">Add a new goal</h2>
-      <p className="pp-muted-xs">You can add a goal at any time. It starts as Not started.</p>
+    <Section
+      title="Add a goal"
+      description="You can add a goal at any time. It can be edited until your manager approves it."
+      data-testid="add-goal-card"
+    >
       <GoalFieldsForm values={values} handleChangeValues={setValues} />
       <Flex justify="end">
         <Button disabled={!isComplete(values) || isAdding} onClick={handleSubmitNewGoal}>
           <Plus className="pp-icon-sm" /> {isAdding ? 'Adding...' : 'Add goal'}
         </Button>
       </Flex>
-    </Card>
+    </Section>
   );
 }
 
@@ -104,6 +169,9 @@ export function GoalChangeCell({
     title: kra.title,
     category: kra.category ?? '',
     description: kra.description ?? '',
+    performanceMeasure: kra.performanceMeasure ?? '',
+    startDate: kra.startDate ?? '',
+    endDate: kra.endDate ?? '',
   });
 
   const handleOpenChange = () => {
@@ -133,23 +201,27 @@ export function GoalChangeCell({
     return <span className="pp-muted-xs">Waiting for your manager</span>;
   }
 
+  const canEditNow = status === 'Approved' || status === 'New';
+
   return (
     <>
       <Button size="sm" variant="secondary" onClick={handleOpenChange}>
-        {status === 'Approved' ? 'Edit goal' : 'Request change'}
+        {canEditNow ? 'Edit goal' : 'Request edit'}
       </Button>
       <Modal
         open={open}
         onClose={handleCloseChange}
-        title={status === 'Approved' ? 'Edit goal' : 'Request a change'}
+        title={canEditNow ? 'Edit goal' : 'Request a change'}
         description={
-          status === 'Approved'
-            ? 'Your manager approved the change. Update the goal and save.'
+          canEditNow
+            ? status === 'New'
+              ? 'Your manager has not approved this goal yet, so you can still change it.'
+              : 'Your manager approved the change. Update the goal and save.'
             : 'Tell your manager what you want to change and why. You can edit the goal after they approve.'
         }
       >
-        {status === 'Approved' ? (
-          <Flex direction="col" gap="3">
+        {canEditNow ? (
+          <Flex direction="col" gap="4">
             <GoalFieldsForm values={values} handleChangeValues={setValues} />
             <Flex direction="row" justify="end" gap="2">
               <Button variant="secondary" onClick={handleCloseChange}>
@@ -161,7 +233,7 @@ export function GoalChangeCell({
             </Flex>
           </Flex>
         ) : (
-          <Flex direction="col" gap="3">
+          <Flex direction="col" gap="4">
             <Textarea
               value={reason}
               onChange={handleChangeReason}

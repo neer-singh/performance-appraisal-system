@@ -114,12 +114,19 @@ public sealed class GoalAppService(
             if (!GoalStateMachine.CanEmployeeEdit(plan.Status))
             {
                 return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status409Conflict,
-                    Error: $"Goals in '{plan.Status}' state cannot be edited. Ask your manager for changes or an Admin to unlock.");
+                    Error: $"Goals in '{plan.Status}' state cannot be edited. Ask your manager for changes.");
+            }
+
+            // A plan waiting for approval must stay complete enough to approve.
+            if (plan.Status == GoalPlanStatus.Submitted && request.Kras.Count < cycle.MinKras)
+            {
+                return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status400BadRequest,
+                    Error: $"Submitted goals need at least {cycle.MinKras} goal(s).");
             }
 
             // Saving replaces the KRAs. In a draft the employee's own ratings against them are hard
             // deleted with them; anything a manager has rated is never removed.
-            List<Guid> kraIds = plan.Kras.Select(k => k.Id).ToList();
+            List<Guid> kraIds = [.. plan.Kras.Select(k => k.Id)];
             List<GoalSelfRating> selfRatings = await db.GoalSelfRatings.Where(r => kraIds.Contains(r.KraId)).ToListAsync(ct);
             if ((selfRatings.Count > 0 && plan.Status != GoalPlanStatus.Draft) ||
                 await db.ManagerKraRatings.AnyAsync(r => kraIds.Contains(r.KraId), ct))
@@ -152,7 +159,10 @@ public sealed class GoalAppService(
                 Description = kraIn.Description?.Trim() ?? string.Empty,
                 Weightage = kraOrder == request.Kras.Count ? 100m - equalShare * (request.Kras.Count - 1) : equalShare,
                 Category = kraIn.Category,
+                PerformanceMeasure = kraIn.PerformanceMeasure?.Trim() ?? string.Empty,
                 Status = "NotStarted",
+                StartDate = kraIn.StartDate,
+                EndDate = kraIn.EndDate,
                 SortOrder = kraOrder++
             };
 
@@ -298,7 +308,12 @@ public sealed class GoalAppService(
         if (GoalOptions.StatusRank(request.Status) < 0)
         {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status400BadRequest,
-                Error: "Status must be NotStarted, InProgress or Completed.");
+                Error: "Status must be NotStarted, InProgress, Completed or Closed.");
+        }
+
+        if (!GoalOptions.DatesInOrder(request.StartDate, request.EndDate))
+        {
+            return GoalError(StatusCodes.Status400BadRequest, GoalOptions.DateOrder);
         }
 
         Kra? kra = await db.Kras.Include(k => k.GoalPlan).FirstOrDefaultAsync(k => k.Id == kraId && k.GoalPlan!.CycleId == cycleId, ct);
@@ -318,7 +333,12 @@ public sealed class GoalAppService(
         bool isAdmin = Perm.Has(permissions, "people.read.all");
         if (isOwner)
         {
-            if (kra.Status == "Completed")
+            if (request.Status == "Closed")
+            {
+                return GoalError(StatusCodes.Status403Forbidden, "Only your manager or an admin can close a goal.");
+            }
+
+            if (GoalOptions.IsDone(kra.Status))
             {
                 return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status409Conflict,
                     Error: "A completed goal can be changed only by your manager or an admin.");
@@ -344,9 +364,24 @@ public sealed class GoalAppService(
 
         string before = kra.Status;
         kra.Status = request.Status;
-        if (kra.Status != "Completed")
+        if (!GoalOptions.IsDone(kra.Status))
         {
             kra.ManagerRating = null;
+        }
+
+        kra.DoneAtUtc = GoalOptions.IsDone(kra.Status) ? kra.DoneAtUtc ?? DateTime.UtcNow : null;
+        kra.ClosedAtUtc = kra.Status == "Closed" ? kra.ClosedAtUtc ?? DateTime.UtcNow : null;
+        if (!isOwner)
+        {
+            DateOnly? start = request.StartDate ?? kra.StartDate;
+            DateOnly? end = request.EndDate ?? kra.EndDate;
+            if (!GoalOptions.DatesInOrder(start, end))
+            {
+                return GoalError(StatusCodes.Status400BadRequest, GoalOptions.DateOrder);
+            }
+
+            kra.StartDate = start;
+            kra.EndDate = end;
         }
 
         plan.UpdatedAtUtc = DateTime.UtcNow;
@@ -361,7 +396,7 @@ public sealed class GoalAppService(
             CycleId = cycleId,
             EmployeeId = plan.EmployeeId,
             BeforeJson = JsonSerializer.Serialize(new { Status = before }),
-            AfterJson = JsonSerializer.Serialize(new { Status = kra.Status, kra.Title }),
+            AfterJson = JsonSerializer.Serialize(new { kra.Status, kra.Title }),
             CorrelationId = correlationId
         });
         await db.SaveChangesAsync(ct);
@@ -408,9 +443,15 @@ public sealed class GoalAppService(
     {
         string title = request.Title?.Trim() ?? string.Empty;
         string description = request.Description?.Trim() ?? string.Empty;
-        if (title.Length is 0 or > 200 || description.Length > 2000 || !GoalOptions.Categories.Contains(request.Category))
+        string measure = request.PerformanceMeasure?.Trim() ?? string.Empty;
+        if (title.Length is 0 or > 200 || description.Length > 2000 || measure.Length > 500 || !GoalOptions.Categories.Contains(request.Category))
         {
-            return GoalError(StatusCodes.Status400BadRequest, "A goal needs a title (up to 200 letters), a category and a short description.");
+            return GoalError(StatusCodes.Status400BadRequest, "A goal needs a title (up to 200 letters), a focus area and a short description.");
+        }
+
+        if (!GoalOptions.DatesInOrder(request.StartDate, request.EndDate))
+        {
+            return GoalError(StatusCodes.Status400BadRequest, GoalOptions.DateOrder);
         }
 
         GoalPlan? plan = await LoadGoalPlanAsync(cycleId, employeeId, ct);
@@ -427,7 +468,12 @@ public sealed class GoalAppService(
             Description = description,
             Weightage = 0m,
             Category = request.Category,
+            PerformanceMeasure = measure,
+            StartDate = request.StartDate,
+            EndDate = request.EndDate,
             Status = "NotStarted",
+            // Not approved yet: the employee can keep editing it until the manager approves it.
+            EditRequestStatus = "New",
             SortOrder = plan.Kras.Count == 0 ? 1 : plan.Kras.Max(k => k.SortOrder) + 1
         };
         db.Kras.Add(kra);
@@ -502,12 +548,17 @@ public sealed class GoalAppService(
             return GoalError(StatusCodes.Status403Forbidden, "Only the employee's manager or an admin can decide this request.");
         }
 
-        if (kra.EditRequestStatus != "Requested")
+        if (kra.EditRequestStatus is not ("Requested" or "New"))
         {
             return GoalError(StatusCodes.Status409Conflict, "There is no change request waiting on this goal.");
         }
 
-        kra.EditRequestStatus = request.Approve ? "Approved" : "None";
+        bool isNewGoal = kra.EditRequestStatus == "New";
+        if (isNewGoal && !request.Approve)
+        {
+            return GoalError(StatusCodes.Status400BadRequest, "A new goal can only be approved.");
+        }
+        kra.EditRequestStatus = request.Approve && !isNewGoal ? "Approved" : "None";
         AddGoalAudit(actorId, actorRole, request.Approve ? "GoalEditApproved" : "GoalEditRejected", kra, cycleId, employeeId, correlationId, new { kra.Title });
         OrgUserDto? owner = await orgClient.GetUserAsync(employeeId, ct);
         await NotificationHelper.SendAsync(
@@ -517,8 +568,10 @@ public sealed class GoalAppService(
             request.Approve ? "GoalChangeApproved" : "GoalChangeRejected",
             request.Approve ? "Your goal change was approved" : "Your goal change was not approved",
             request.Approve ? "Goal change approved" : "Goal change not approved",
-            request.Approve
-                ? $"You can now edit the goal \"{kra.Title}\" in My Goals."
+            isNewGoal
+                ? $"Your new goal \"{kra.Title}\" was approved."
+                : request.Approve
+                ? $"You can now edit the goal \"{kra.Title}\" in Goal Setting."
                 : $"Your request to change the goal \"{kra.Title}\" was not approved.",
             Guid.NewGuid(),
             ct);
@@ -535,9 +588,15 @@ public sealed class GoalAppService(
     {
         string title = request.Title?.Trim() ?? string.Empty;
         string description = request.Description?.Trim() ?? string.Empty;
-        if (title.Length is 0 or > 200 || description.Length > 2000 || !GoalOptions.Categories.Contains(request.Category))
+        string measure = request.PerformanceMeasure?.Trim() ?? string.Empty;
+        if (title.Length is 0 or > 200 || description.Length > 2000 || measure.Length > 500 || !GoalOptions.Categories.Contains(request.Category))
         {
-            return GoalError(StatusCodes.Status400BadRequest, "A goal needs a title (up to 200 letters), a category and a short description.");
+            return GoalError(StatusCodes.Status400BadRequest, "A goal needs a title (up to 200 letters), a focus area and a short description.");
+        }
+
+        if (!GoalOptions.DatesInOrder(request.StartDate, request.EndDate))
+        {
+            return GoalError(StatusCodes.Status400BadRequest, GoalOptions.DateOrder);
         }
 
         Kra? kra = await db.Kras.Include(k => k.GoalPlan).FirstOrDefaultAsync(k => k.Id == kraId && k.GoalPlan!.CycleId == cycleId, ct);
@@ -553,7 +612,7 @@ public sealed class GoalAppService(
             return GoalError(StatusCodes.Status403Forbidden, "Only the goal's owner or an admin can change this goal.");
         }
 
-        if (!isAdmin && kra.EditRequestStatus != "Approved")
+        if (!isAdmin && kra.EditRequestStatus is not ("Approved" or "New"))
         {
             return GoalError(StatusCodes.Status409Conflict, "Ask your manager to approve a change first.");
         }
@@ -562,7 +621,13 @@ public sealed class GoalAppService(
         kra.Title = title;
         kra.Description = description;
         kra.Category = request.Category;
-        kra.EditRequestStatus = "None";
+        kra.PerformanceMeasure = measure;
+        kra.StartDate = request.StartDate;
+        kra.EndDate = request.EndDate;
+        if (kra.EditRequestStatus != "New")
+        {
+            kra.EditRequestStatus = "None";
+        }
         kra.EditRequestReason = null;
         kra.GoalPlan.UpdatedAtUtc = DateTime.UtcNow;
         AddGoalAudit(actorId, actorRole, "GoalEdited", kra, cycleId, employeeId, correlationId, new { Before = before, kra.Title, kra.Category });
@@ -614,7 +679,7 @@ public sealed class GoalAppService(
             }
         }
 
-        if (kra.Status != "Completed")
+        if (!GoalOptions.IsDone(kra.Status))
         {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status409Conflict,
                 Error: "A goal can be rated only after it is completed.");
@@ -689,8 +754,15 @@ public sealed class GoalAppService(
                 Error: $"Goal plan must be in 'Submitted' status to review (currently '{plan.Status}').");
         }
 
-        List<KraCommentInput> kraComments = (request.KraComments ?? [])
-            .Where(c => !string.IsNullOrWhiteSpace(c.Comment)).ToList();
+        // The employee can still edit a submitted plan, so never decide on a version the manager has not seen.
+        // Compared to the millisecond: the database keeps fewer digits than .NET.
+        if (request.SeenUpdatedAtUtc is DateTime seen && (plan.UpdatedAtUtc - seen.ToUniversalTime()).Duration() > TimeSpan.FromMilliseconds(1))
+        {
+            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status409Conflict,
+                Error: "The employee changed these goals. Reload the page and check them again.");
+        }
+
+        List<KraCommentInput> kraComments = [.. (request.KraComments ?? []).Where(c => !string.IsNullOrWhiteSpace(c.Comment))];
         if (kraComments.Any(c => plan.Kras.All(k => k.Id != c.KraId)))
         {
             return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status400BadRequest,
@@ -825,93 +897,6 @@ public sealed class GoalAppService(
         return new ServiceResult<GoalPlanDto>(true, StatusCodes.Status200OK, ToDto(plan));
     }
 
-    public async Task<ServiceResult<GoalPlanDto>> UnlockAsync(
-        Guid cycleId,
-        Guid targetEmployeeId,
-        Guid hrActorId,
-        string hrActorName,
-        IReadOnlyCollection<string> permissions,
-        string correlationId,
-        UnlockGoalPlanRequest request,
-        CancellationToken ct = default)
-    {
-        if (!Perm.Has(permissions, "cycles.manage"))
-        {
-            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden, Error: "You do not have permission to unlock goals.");
-        }
-
-        if (targetEmployeeId == hrActorId)
-        {
-            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status403Forbidden, Error: "You cannot unlock your own goals.");
-        }
-
-        GoalPlan? plan = await LoadGoalPlanAsync(cycleId, targetEmployeeId, ct);
-        if (plan is null)
-        {
-            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status404NotFound, Error: "Goal plan not found.");
-        }
-
-        if (!GoalStateMachine.CanHrUnlock(plan.Status))
-        {
-            return new ServiceResult<GoalPlanDto>(false, StatusCodes.Status409Conflict,
-                Error: $"Only Approved or Locked goal plans can be unlocked (currently '{plan.Status}').");
-        }
-
-        GoalPlanStatus prevStatus = plan.Status;
-        plan.Status = GoalPlanStatus.ChangesRequested;
-        plan.LockedAtUtc = null;
-        plan.UpdatedAtUtc = DateTime.UtcNow;
-
-        db.KraReviews.Add(new KraReview
-        {
-            Id = Guid.NewGuid(),
-            GoalPlanId = plan.Id,
-            ReviewerId = hrActorId,
-            ReviewerName = string.IsNullOrWhiteSpace(hrActorName) ? "System Admin" : hrActorName,
-            ReviewerRole = AppRoles.Admin,
-            Decision = "Unlocked",
-            Comment = request.Reason.Trim()
-        });
-
-        db.AuditLogs.Add(new AuditLog
-        {
-            Id = Guid.NewGuid(),
-            ActorId = hrActorId,
-            ActorRole = AppRoles.Admin,
-            Action = "GoalsUnlockedByAdmin",
-            EntityType = nameof(GoalPlan),
-            EntityId = plan.Id,
-            CycleId = cycleId,
-            EmployeeId = targetEmployeeId,
-            BeforeJson = JsonSerializer.Serialize(new { Status = prevStatus.ToString() }),
-            AfterJson = JsonSerializer.Serialize(new { Status = plan.Status.ToString() }),
-            Reason = request.Reason.Trim(),
-            CorrelationId = correlationId
-        });
-
-        // Publish before saving: with the bus outbox the event commits atomically with this change.
-        OrgCycleDto? cycle = await orgClient.GetCycleAsync(cycleId, ct);
-        OrgUserDto? emp = await orgClient.GetUserAsync(targetEmployeeId, ct);
-        await SafePublishAsync(new GoalUnlockedEvent
-        {
-            CorrelationId = Guid.TryParse(correlationId, out Guid cid) ? cid : Guid.NewGuid(),
-            CycleId = cycleId,
-            CycleName = cycle?.Name ?? "",
-            GoalPlanId = plan.Id,
-            EmployeeId = targetEmployeeId,
-            EmployeeName = emp?.FullName ?? "Employee",
-            EmployeeEmail = emp?.Email ?? "",
-            UnlockedByHrId = hrActorId,
-            UnlockedByHrName = string.IsNullOrWhiteSpace(hrActorName) ? "Admin" : hrActorName,
-            Reason = request.Reason.Trim()
-        }, ct);
-
-        await db.SaveChangesAsync(ct);
-
-        GoalPlan? refreshed = await LoadGoalPlanAsync(cycleId, targetEmployeeId, ct);
-        return new ServiceResult<GoalPlanDto>(true, StatusCodes.Status200OK, ToDto(refreshed!));
-    }
-
     public async Task<ServiceResult<List<TeamGoalRowDto>>> GetTeamGoalsAsync(
         Guid cycleId,
         Guid actorId,
@@ -1017,7 +1002,7 @@ public sealed class GoalAppService(
                 k.Id, k.Title, k.Description, k.Weightage, k.SortOrder,
                 [.. k.Kpis.OrderBy(kpi => kpi.SortOrder).Select(kpi => new KpiDto(
                     kpi.Id, kpi.MetricName, kpi.TargetValue, kpi.Unit, kpi.MeasurementMethod, kpi.SortOrder, kpi.Direction))],
-                k.Category, k.Status, k.ManagerRating, k.EditRequestStatus, k.EditRequestReason
+                k.Category, k.Status, k.ManagerRating, k.EditRequestStatus, k.EditRequestReason, k.PerformanceMeasure, k.StartDate, k.EndDate, k.DoneAtUtc, k.ClosedAtUtc
             ))],
             [.. plan.Reviews.OrderByDescending(r => r.CreatedAtUtc).Select(r => new KraReviewDto(
                 r.Id, r.ReviewerId, r.ReviewerName, r.ReviewerRole, r.Decision, r.Comment, r.CreatedAtUtc,

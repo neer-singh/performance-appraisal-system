@@ -4,7 +4,7 @@
   }
 
   .pp-self-code {
-    @apply font-mono text-[11px] font-semibold text-primary;
+    @apply text-xs font-semibold text-primary;
   }
 
   .pp-self-scale-label {
@@ -20,11 +20,11 @@
   }
 
   .pp-full-stack {
-    @apply flex flex-col gap-1.5 w-full;
+    @apply flex flex-col gap-2 w-full;
   }
 
   .pp-self-anchor {
-    @apply rounded-xl border border-border bg-muted/50 p-3;
+    @apply rounded-xl border border-border bg-muted/50 p-4;
   }
 
   .pp-label-strong {
@@ -44,7 +44,7 @@
   }
 
   .pp-self-score {
-    @apply whitespace-nowrap font-mono text-3xl font-bold text-foreground tabular-nums;
+    @apply whitespace-nowrap text-2xl font-bold text-foreground tabular-nums;
   }
 
   .pp-full-on-mobile {
@@ -57,17 +57,5 @@
 
   .pp-self-side {
     @apply lg:sticky lg:top-4;
-  }
-
-  .pp-skill-row {
-    @apply rounded-lg border border-zinc-200 bg-white p-2.5;
-  }
-
-  .pp-skill-name {
-    @apply min-w-48 flex-1;
-  }
-
-  .pp-skill-years {
-    @apply w-36;
   }
 }

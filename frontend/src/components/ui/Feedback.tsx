@@ -1,3 +1,5 @@
+import { useContext } from 'react';
+import { SectionTabsContext } from '@/components/ui/sectionTabsContext';
 import React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
@@ -44,17 +46,21 @@ export function PageHeader({
   subtitle?: string;
   actions?: React.ReactNode;
 }) {
+  const sectionTabs = useContext(SectionTabsContext);
   return (
-    <Flex align="start" justify="between" wrap="wrap" gap="3">
-      <Flex direction="col">
-        <h1 className="pp-page-title">{title}</h1>
-        {subtitle && <p className="pp-page-subtitle">{subtitle}</p>}
-      </Flex>
-      {actions && (
-        <Flex align="center" wrap="wrap" gap="2">
-          {actions}
+    <>
+      <Flex align="start" justify="between" wrap="wrap" gap="4">
+        <Flex direction="col">
+          <h1 className="pp-page-title">{title}</h1>
+          {subtitle && <p className="pp-page-subtitle">{subtitle}</p>}
         </Flex>
-      )}
-    </Flex>
+        {actions && (
+          <Flex align="center" wrap="wrap" gap="2">
+            {actions}
+          </Flex>
+        )}
+      </Flex>
+      {sectionTabs}
+    </>
   );
 }

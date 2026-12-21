@@ -5,7 +5,6 @@ import type {
   CycleProgressRow,
   IdpDto,
   IdpFields,
-  AccessRequestDto,
   AppraisalCycle,
   AppraisalReviewDto,
   AuditEventDto,
@@ -21,7 +20,6 @@ import type {
   GoalPlanDto,
   GoalsAnalyticsSummary,
   L2PrivateNoteDto,
-  MyAccessStatusDto,
   NotificationInboxResponse,
   PeopleAnalyticsSummary,
   PipCheckInDto,
@@ -30,6 +28,10 @@ import type {
   SaveSelfAppraisalRequest,
   SubmitManagerReviewRequest,
   SkillDto,
+  TeamSkillDto,
+  TeamReviewStatusDto,
+  TrashItemDto,
+  DeletedRecordDto,
   TeamGoalRowDto,
   UserRole,
 } from '@/types/api';
@@ -139,6 +141,17 @@ export const api = {
   getMySkills: () => get<SkillDto[]>('/api/org/me/skills'),
   saveMySkills: (skills: { skillName: string; years: number; rating: number }[]) =>
     put<SkillDto[]>('/api/org/me/skills', { skills }),
+  getTrashItems: (cycleId: string, kind: string) =>
+    get<TrashItemDto[]>(`/api/appraisals/cycles/${cycleId}/trash/items?kind=${kind}`),
+  getDeletedRecords: (cycleId: string) => get<DeletedRecordDto[]>(`/api/appraisals/cycles/${cycleId}/trash`),
+  deleteRecord: (cycleId: string, payload: { kind: string; itemId: string; reason: string }) =>
+    post<DeletedRecordDto>(`/api/appraisals/cycles/${cycleId}/trash`, payload),
+  restoreRecord: (recordId: string) => post<DeletedRecordDto>(`/api/appraisals/trash/${recordId}/restore`),
+  getDeletedOrgRecords: () => get<(DeletedRecordDto & { kind: string })[]>('/api/org/admin/trash'),
+  deleteOrgRecord: (payload: { kind: string; itemId: string; reason: string }) =>
+    post<void>('/api/org/admin/trash', payload),
+  restoreOrgRecord: (kind: string, id: string) => post<void>(`/api/org/admin/trash/${kind}/${id}/restore`),
+  getTeamSkills: () => get<TeamSkillDto[]>('/api/org/team-skills'),
   getEmployeeSkills: (employeeId: string) => get<SkillDto[]>(`/api/org/skills/${employeeId}`),
   getDepartments: () => get<DepartmentDto[]>('/api/org/departments'),
   getCycles: () => get<AppraisalCycle[]>('/api/org/cycles'),
@@ -152,27 +165,12 @@ export const api = {
     cycleType: 'MidYear' | 'FinalYear';
     reviewPeriodStart: string;
     reviewPeriodEnd: string;
+    incrementBudgetPercent?: number;
   }) => post<AppraisalCycle>('/api/org/cycles', payload),
   activateCycle: (cycleId: string) => post<AppraisalCycle>(`/api/org/cycles/${cycleId}/activate`),
 
   // Admin Portal user & reporting tree endpoints
   getAdminUsers: () => get<EmployeeProfile[]>('/api/org/admin/users'),
-  getMyAccessStatus: () => get<MyAccessStatusDto>('/api/org/access-requests/me'),
-  submitAccessRequest: (payload: { requestedRole: UserRole; reason: string }) =>
-    post<AccessRequestDto>('/api/org/access-requests', payload),
-  getAdminAccessRequests: () => get<AccessRequestDto[]>('/api/org/admin/access-requests'),
-  reviewAccessRequest: (
-    requestId: string,
-    payload: {
-      decision: 'Approved' | 'Denied';
-      assignedRole?: UserRole | null;
-      employeeCode?: string | null;
-      designation?: string | null;
-      departmentId?: string | null;
-      l1ManagerId?: string | null;
-      decisionNote?: string | null;
-    },
-  ) => post<AccessRequestDto>(`/api/org/admin/access-requests/${requestId}/review`, payload),
   createUser: (payload: {
     employeeCode: string;
     fullName: string;
@@ -186,6 +184,7 @@ export const api = {
     keyResponsibilities?: string;
   }) => post<EmployeeProfile>('/api/org/admin/users', payload),
   addDepartment: (name: string) => post<DepartmentDto>('/api/org/departments', { name }),
+  deleteDepartment: (id: string) => del<void>(`/api/org/departments/${id}`),
   importPeople: (rows: ImportRow[]) =>
     post<{ created: number; errors: { row: number; message: string }[] }>('/api/org/admin/users/import', {
       rows,
@@ -206,12 +205,34 @@ export const api = {
   ) => put<EmployeeProfile>(`/api/org/admin/users/${userId}`, payload),
 
   getMyGoals: (cycleId: string) => get<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/me`),
-  saveMyGoals: (cycleId: string, kras: { title: string; description: string; category: string }[]) =>
-    put<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/me`, { kras }),
-  updateGoalStatus: (cycleId: string, kraId: string, status: string) =>
-    put<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/${kraId}/status`, { status }),
-  addMyGoal: (cycleId: string, body: { title: string; category: string; description: string }) =>
-    post<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/me/add`, body),
+  saveMyGoals: (
+    cycleId: string,
+    kras: {
+      title: string;
+      description: string;
+      category: string;
+      performanceMeasure?: string;
+      startDate?: string | null;
+      endDate?: string | null;
+    }[],
+  ) => put<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/me`, { kras }),
+  updateGoalStatus: (
+    cycleId: string,
+    kraId: string,
+    status: string,
+    dates?: { startDate: string | null; endDate: string | null },
+  ) => put<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/${kraId}/status`, { status, ...dates }),
+  addMyGoal: (
+    cycleId: string,
+    body: {
+      title: string;
+      category: string;
+      description: string;
+      performanceMeasure?: string;
+      startDate?: string | null;
+      endDate?: string | null;
+    },
+  ) => post<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/me/add`, body),
   requestGoalChange: (cycleId: string, kraId: string, reason: string) =>
     post<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/${kraId}/edit-request`, { reason }),
   decideGoalChange: (cycleId: string, kraId: string, approve: boolean) =>
@@ -219,7 +240,14 @@ export const api = {
   editGoal: (
     cycleId: string,
     kraId: string,
-    body: { title: string; category: string; description: string },
+    body: {
+      title: string;
+      category: string;
+      description: string;
+      performanceMeasure?: string;
+      startDate?: string | null;
+      endDate?: string | null;
+    },
   ) => put<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/${kraId}`, body),
   rateGoal: (cycleId: string, kraId: string, rating: number) =>
     put<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/${kraId}/rating`, { rating }),
@@ -235,13 +263,13 @@ export const api = {
     empId: string,
     decision: 'Approved' | 'ChangesRequested',
     kraComments: { kraId: string; comment: string }[] = [],
+    seenUpdatedAtUtc?: string | null,
   ) =>
     post<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/employee/${empId}/review`, {
       decision,
       kraComments,
+      seenUpdatedAtUtc,
     }),
-  unlockEmployeeGoals: (cycleId: string, empId: string, reason: string) =>
-    post<GoalPlanDto>(`/api/appraisals/cycles/${cycleId}/goals/employee/${empId}/unlock`, { reason }),
 
   getCompetencyFrameworks: (departmentId?: string, role?: UserRole, includeInactive?: boolean) => {
     const params = new URLSearchParams();
@@ -261,6 +289,7 @@ export const api = {
       cycleType: 'MidYear' | 'FinalYear';
       reviewPeriodStart: string;
       reviewPeriodEnd: string;
+      incrementBudgetPercent?: number;
     },
   ) => put<void>(`/api/org/cycles/${id}`, payload),
   closeCycle: (id: string) => post<void>(`/api/org/cycles/${id}/close`),
@@ -298,9 +327,17 @@ export const api = {
     get<IdpDto>(`/api/appraisals/cycles/${cycleId}/idp/employee/${employeeId}`),
   signIdp: (cycleId: string, employeeId: string, note?: string) =>
     post<IdpDto>(`/api/appraisals/cycles/${cycleId}/idp/employee/${employeeId}/sign`, { note: note ?? null }),
+  sendBackIdp: (cycleId: string, employeeId: string, reason: string) =>
+    post<IdpDto>(`/api/appraisals/cycles/${cycleId}/idp/employee/${employeeId}/send-back`, { reason }),
   getPerson: (employeeId: string) => get<EmployeeProfile>(`/api/org/people/${employeeId}`),
   signReview: (cycleId: string, employeeId: string) =>
     post<AppraisalReviewDto>(`/api/appraisals/cycles/${cycleId}/reviews/employee/${employeeId}/sign`),
+  getTeamReviewStatuses: (cycleId: string) =>
+    get<TeamReviewStatusDto[]>(`/api/appraisals/cycles/${cycleId}/reviews/team`),
+  skipSelfAppraisal: (cycleId: string, employeeId: string, reason: string) =>
+    post<unknown>(`/api/appraisals/cycles/${cycleId}/reviews/employee/${employeeId}/skip-self`, { reason }),
+  sendBackReview: (cycleId: string, employeeId: string, reason: string) =>
+    post<unknown>(`/api/appraisals/cycles/${cycleId}/reviews/employee/${employeeId}/send-back`, { reason }),
   getMyAppraisalReview: (cycleId: string) =>
     get<AppraisalReviewDto>(`/api/appraisals/cycles/${cycleId}/reviews/me`),
   getEmployeeAppraisalReview: (cycleId: string, employeeId: string) =>
@@ -343,7 +380,7 @@ export const api = {
     cycleId: string,
     sessionId: string,
     employeeId: string,
-    payload: { performance: number; potential: number; reason: string },
+    payload: { rating: number; reason: string },
   ) =>
     put<CalibrationAdjustmentDto>(
       `/api/appraisals/cycles/${cycleId}/calibration/sessions/${sessionId}/employees/${employeeId}`,
@@ -363,7 +400,12 @@ export const api = {
   recommendCompensation: (
     cycleId: string,
     employeeId: string,
-    payload: { incrementPercent: number; promotionRecommended: boolean; reason: string },
+    payload: {
+      incrementPercent: number;
+      promotionRecommended: boolean;
+      newJobTitle?: string | null;
+      reason: string;
+    },
   ) =>
     post<CompensationRecommendationDto>(
       `/api/appraisals/cycles/${cycleId}/compensation/employee/${employeeId}`,
@@ -394,9 +436,7 @@ export const api = {
     payload: {
       goal: string;
       successCriteria: string;
-      day30Objective: string;
-      day60Objective: string;
-      day90Objective: string;
+      steps: { objective: string; startDate: string; endDate: string }[];
     },
   ) => post<PipPlanDto>(`/api/appraisals/cycles/${cycleId}/pip/employee/${employeeId}`, payload),
   acknowledgePip: (cycleId: string, planId: string, acknowledgement: string) =>

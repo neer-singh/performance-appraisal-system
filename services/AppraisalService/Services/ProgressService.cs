@@ -22,13 +22,13 @@ public sealed class ProgressService(AppraisalDbContext db, IOrgClient orgClient)
         }
 
         List<OrgUserDto> people = await orgClient.GetReportingTreeAsync(actorId, cycleId, includeAllForAdmin: isAdmin, ct);
-        HashSet<Guid> ids = people.Select(p => p.Id).ToHashSet();
+        HashSet<Guid> ids = [.. people.Select(p => p.Id)];
 
-        Dictionary<Guid, GoalPlan> plans = (await db.GoalPlans.AsNoTracking().Where(x => x.CycleId == cycleId).ToListAsync(ct))
+        var plans = (await db.GoalPlans.AsNoTracking().Where(x => x.CycleId == cycleId).ToListAsync(ct))
             .Where(x => ids.Contains(x.EmployeeId)).GroupBy(x => x.EmployeeId).ToDictionary(g => g.Key, g => g.First());
-        Dictionary<Guid, AppraisalReview> reviews = (await db.AppraisalReviews.AsNoTracking().Where(x => x.CycleId == cycleId).ToListAsync(ct))
+        var reviews = (await db.AppraisalReviews.AsNoTracking().Where(x => x.CycleId == cycleId).ToListAsync(ct))
             .Where(x => ids.Contains(x.EmployeeId)).GroupBy(x => x.EmployeeId).ToDictionary(g => g.Key, g => g.First());
-        Dictionary<Guid, IdpPlan> idps = (await db.IdpPlans.AsNoTracking().Where(x => x.CycleId == cycleId).ToListAsync(ct))
+        var idps = (await db.IdpPlans.AsNoTracking().Where(x => x.CycleId == cycleId).ToListAsync(ct))
             .Where(x => ids.Contains(x.EmployeeId)).GroupBy(x => x.EmployeeId).ToDictionary(g => g.Key, g => g.First());
 
         List<CycleProgressRowDto> rows = [.. people

@@ -19,33 +19,37 @@ export function CardDescription({ className, ...props }: React.HTMLAttributes<HT
 }
 
 export function CardContent({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <Flex direction="col" className={cn('p-5', className)} {...props} />;
+  return <Flex direction="col" className={cn('p-6', className)} {...props} />;
+}
+
+/** Stat cards side by side: two per row on phones, one row on wide screens. */
+export function StatRow({
+  stats,
+}: {
+  stats: { label: string; value: React.ReactNode; subtext?: React.ReactNode }[];
+}) {
+  return (
+    <Flex direction="row" wrap="wrap" gap="4" className="pp-stat-row">
+      {stats.map((stat) => (
+        <BentoStatCard key={stat.label} {...stat} />
+      ))}
+    </Flex>
+  );
 }
 
 export function BentoStatCard({
   label,
   value,
   subtext,
-  accent = 'default',
 }: {
   label: string;
-  value: string | number;
-  subtext?: string;
-  accent?: 'default' | 'crimson' | 'emerald' | 'cobalt';
+  value: React.ReactNode;
+  subtext?: React.ReactNode;
 }) {
-  const accentText =
-    accent === 'crimson'
-      ? 'text-primary'
-      : accent === 'emerald'
-        ? 'text-emerald-600'
-        : accent === 'cobalt'
-          ? 'text-secondary'
-          : 'text-foreground';
-
   return (
     <Card className="pp-card-body">
       <Flex className="pp-stat-label">{label}</Flex>
-      <Flex className={cn('pp-stat-value', accentText)}>{value}</Flex>
+      <Flex className="pp-stat-value">{value}</Flex>
       {subtext && <Flex className="pp-stat-hint">{subtext}</Flex>}
     </Card>
   );

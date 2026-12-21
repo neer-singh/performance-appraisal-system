@@ -1,0 +1,43 @@
+/* Printed page (Export Report): content only, without the sidebar, header and toasts. */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+  .pp-mobile-bar,
+  .pp-toast,
+  .pp-app-main .pp-tabs,
+  .pp-sidebar,
+  .pp-app-header,
+  .pp-print-hide {
+    display: none !important;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  .pp-app-root,
+  .pp-app-root * {
+    overflow: visible !important;
+  }
+  .pp-app-root {
+    zoom: 0.75;
+    height: auto !important;
+    background: none;
+  }
+  .pp-card {
+    break-inside: avoid;
+  }
+  .pp-table {
+    font-size: 10px;
+  }
+  .pp-table th,
+  .pp-table td {
+    white-space: normal !important;
+    padding: 4px !important;
+  }
+  * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

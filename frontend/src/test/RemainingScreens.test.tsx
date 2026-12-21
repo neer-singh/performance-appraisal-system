@@ -43,8 +43,6 @@ describe('preview and analytics screens', () => {
       activeCycle: { id: 'cycle-1', fiscalYear: 'FY 2026-27' } as never,
       isLoading: false,
       authError: false,
-      pendingAccess: null,
-      refreshAccessStatus: jest.fn(),
       selectCycleId: jest.fn(),
     });
   });
@@ -57,8 +55,6 @@ describe('preview and analytics screens', () => {
       activeCycle: { id: 'cycle-1', fiscalYear: 'FY 2026-27' } as never,
       isLoading: false,
       authError: false,
-      pendingAccess: null,
-      refreshAccessStatus: jest.fn(),
       selectCycleId: jest.fn(),
     });
     jest.spyOn(api, 'getTeamGoals').mockResolvedValue([] as never);
@@ -81,8 +77,6 @@ describe('preview and analytics screens', () => {
       activeCycle: { id: 'cycle-1', fiscalYear: 'FY 2026-27' } as never,
       isLoading: false,
       authError: false,
-      pendingAccess: null,
-      refreshAccessStatus: jest.fn(),
       selectCycleId: jest.fn(),
     });
     jest.spyOn(api, 'getTeamGoals').mockResolvedValue([] as never);
@@ -102,8 +96,6 @@ describe('preview and analytics screens', () => {
       activeCycle: { id: 'cycle-1', fiscalYear: 'FY 2026-27' } as never,
       isLoading: false,
       authError: false,
-      pendingAccess: null,
-      refreshAccessStatus: jest.fn(),
       selectCycleId: jest.fn(),
     });
     jest.spyOn(api, 'getTeamGoals').mockResolvedValue([] as never);
@@ -113,7 +105,7 @@ describe('preview and analytics screens', () => {
 
     expect(await screen.findByTestId('compensation-page')).toBeInTheDocument();
     expect(screen.getByText('0.0%')).toBeInTheDocument();
-    expect(screen.getByText('Merit & Promotion Recommendations')).toBeInTheDocument();
+    expect(screen.getByText('Recommendations')).toBeInTheDocument();
   });
 
   it('shows live access and missing-cycle safeguards for role-restricted workflows', async () => {
@@ -124,8 +116,6 @@ describe('preview and analytics screens', () => {
       activeCycle: null,
       isLoading: false,
       authError: false,
-      pendingAccess: null,
-      refreshAccessStatus: jest.fn(),
       selectCycleId: jest.fn(),
     };
 
@@ -148,7 +138,7 @@ describe('preview and analytics screens', () => {
     httpClient.defaults.adapter = adapter;
     const selfReview = renderScreen(<SelfReviewPage />);
     expect(
-      await screen.findByText(/Self-review opens after your goal plan is approved/i),
+      await screen.findByText(/Self-appraisal opens after your goal plan is approved/i),
     ).toBeInTheDocument();
     selfReview.unmount();
   });

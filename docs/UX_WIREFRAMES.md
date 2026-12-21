@@ -10,7 +10,7 @@ flowchart TD
     SA --> L1["Feature 3: L1 Manager Review<br/>+ Feature 5: Competencies (Phase 2)"]
     F360 --> L1
     L1 --> L2["Feature 3: L2 Skip-Level Review<br/>(Auto-skip if no L2) (Phase 2)"]
-    L2 --> CAL["Feature 6: Rating & Calibration<br/>9-Box & Bell Curve (Phase 3)"]
+    L2 --> CAL["Feature 6: Rating & Calibration<br/>Calibrated Rating & Bell Curve (Phase 3)"]
     CAL -->|Low Rating / Risk| PIP["Feature 8: PIP Workflow<br/>30/60/90 Days (Phase 4)"]
     CAL -->|Approved| INC["Feature 7: Increment % & Promotion<br/>L1->L2->HR->Director (Phase 3)"]
     G --> ANA["Feature 9: HR Dashboard & Analytics<br/>(Phase 1 Funnel + Phase 4 SciPy)"]
@@ -90,6 +90,6 @@ Drill-down Review Drawer / Page:
 - **Feature 3 (L1/L2 Reviews):** Three-column comparison matrix (`Employee Self` | `L1 Rating & Notes` | `L2 Review & Private Note toggle`).
 - **Feature 4 (360° Feedback):** Manager/Admin: type-to-search "About whom" and "Ask these people", note, results list. Everyone: "Feedback asked of you" with rating and comment. The employee sees no results.
 - **Feature 5 (Competencies):** Expandable behavioral anchor tooltips per 1–5 pill (`1: Developing`, `3: Consistently Meets`, `5: Role Model`).
-- **Feature 6 (Calibration):** Interactive 9-Box grid + ECharts Bell Curve overlay (`Actual vs Target %`) + inline rating override modal with mandatory justification.
+- **Feature 6 (Calibration):** One calibrated rating (1 to 5) + ECharts Bell Curve overlay (`Actual vs Target %`) + inline rating override modal with mandatory justification.
 - **Feature 7 (Increment & Promotion):** Merit guideline badge (`Suggested: 8%–12%`) + Increment % numeric input + Promotion toggle + Budget pool progress bar (`Used 10.2% / 11.0%`). **Zero raw CTC fields displayed.**
 - **Feature 8 (PIP):** Stepper (`Draft -> HR Review -> Employee Sign-off -> Check-ins -> Outcome`) with bi-weekly milestone tracker.

@@ -22,7 +22,7 @@ public class AppraisalInputValidationTests
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         var service = new AppraisalReviewService(db, new FakeOrgClient(), new ConfigurationBuilder().Build());
         var request = new SaveSelfAppraisalRequest([
-            new GoalSelfRatingInput(Guid.NewGuid(), new string('x', 4001), null, 3)
+            new GoalSelfRatingInput(Guid.NewGuid(), new string('x', 4001), 3)
         ]);
 
         ServiceResult<AppraisalReviewDto> result = await service.SaveSelfDraftAsync(

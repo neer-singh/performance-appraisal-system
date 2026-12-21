@@ -45,6 +45,10 @@ public class Employee
     /// <summary>The employee's own list of key responsibilities, one per line (as on the review form).</summary>
     public string KeyResponsibilities { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
+    /// <summary>Set when an Admin deletes the person; cleared when restored.</summary>
+    public DateTime? DeletedAtUtc { get; set; }
+    public Guid? DeletedBy { get; set; }
+    public string? DeleteReason { get; set; }
     public DateTime JoinedAtUtc { get; set; } = DateTime.UtcNow;
 
     /// <summary>Permanent Microsoft Entra object ID; set by directory sync or first Entra sign-in.</summary>
@@ -104,10 +108,12 @@ public class AppraisalCycle
     /// <summary>The period being reviewed, such as Sep 2025 to Mar 2026.</summary>
     public DateOnly? ReviewPeriodStart { get; set; }
     public DateOnly? ReviewPeriodEnd { get; set; }
+    /// <summary>Increment budget of this cycle: average percent per person.</summary>
+    public decimal IncrementBudgetPercent { get; set; } = 8m;
     public DateOnly GoalSettingStart { get; set; }
     public DateOnly GoalSettingEnd { get; set; }
     public int MinKras { get; set; } = 1;
-    public int MaxKras { get; set; } = 8;
+    public int MaxKras { get; set; } = 50;
     public Guid CreatedBy { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime? ActivatedAtUtc { get; set; }

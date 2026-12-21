@@ -25,7 +25,10 @@ const basePlan: GoalPlanDto = {
       sortOrder: 1,
       kpis: [],
       category: 'Objective',
+      performanceMeasure: '',
       status: 'NotStarted',
+      startDate: '2026-04-01',
+      endDate: '2026-09-30',
     },
   ],
   reviews: [],
@@ -58,9 +61,12 @@ describe('MyGoalsEditor', () => {
 
     await user.click(screen.getByRole('button', { name: /Add Goal/i }));
     await user.type(screen.getByLabelText('Goal 2 title'), 'Mentor two juniors');
-    await user.click(screen.getByLabelText('Goal 2 category'));
+    await user.click(screen.getByLabelText('Goal 2 focus area'));
     await user.click(await screen.findByRole('option', { name: 'Personal development' }));
     await user.type(screen.getByLabelText('Goal 2 description'), 'Weekly mentoring sessions');
+    await user.type(screen.getByLabelText('Goal 2 performance measure'), 'Two sessions a month');
+    await user.type(screen.getByLabelText('Goal 2 start date'), '2026-05-01');
+    await user.type(screen.getByLabelText('Goal 2 end date'), '2026-12-31');
     await user.click(screen.getByRole('button', { name: 'Save Draft' }));
 
     await waitFor(() => {
@@ -68,11 +74,21 @@ describe('MyGoalsEditor', () => {
       expect(screen.getByText('Draft saved successfully.')).toBeInTheDocument();
     });
     expect(onSaveDraft.mock.calls[0][0]).toEqual([
-      { title: 'API Reliability', description: 'Maintain SLA', category: 'Objective' },
+      {
+        title: 'API Reliability',
+        description: 'Maintain SLA',
+        category: 'Objective',
+        performanceMeasure: '',
+        startDate: '2026-04-01',
+        endDate: '2026-09-30',
+      },
       {
         title: 'Mentor two juniors',
         description: 'Weekly mentoring sessions',
         category: 'PersonalDevelopment',
+        performanceMeasure: 'Two sessions a month',
+        startDate: '2026-05-01',
+        endDate: '2026-12-31',
       },
     ]);
 
@@ -121,9 +137,9 @@ describe('MyGoalsEditor', () => {
     renderEditor(approved, { handleChangeStatus });
 
     expect(screen.getByTestId('goal-results')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Start working' }));
+    await user.click(screen.getByRole('button', { name: 'Move to In progress' }));
     expect(handleChangeStatus).toHaveBeenCalledWith('a', 'InProgress');
-    await user.click(screen.getByRole('button', { name: 'Mark completed' }));
+    await user.click(screen.getByRole('button', { name: 'Move to Completed' }));
     expect(handleChangeStatus).toHaveBeenCalledWith('b', 'Completed');
     expect(screen.getAllByText('Done')).toHaveLength(1);
   });

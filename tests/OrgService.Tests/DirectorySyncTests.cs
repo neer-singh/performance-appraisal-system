@@ -64,6 +64,33 @@ public class DirectorySyncTests
         new(db, provider, Options.Create(Settings), NullLogger<DirectorySyncService>.Instance);
 
     [Fact]
+    public async Task ASecondSyncKeepsKnownValues_DisablesLeavers_AndBringsThemBack()
+    {
+        await using OrgDbContext db = NewDb();
+        Task<DirectorySyncReport> Apply(List<DirectoryUser> users) => Service(db, new FakeDirectory(users))
+            .RunAsync(DirectorySyncModes.Apply, true, Guid.NewGuid(), CancellationToken.None);
+        await Apply(Company());
+
+        // Blank values keep what is already known; a department with no letters still gets a code.
+        List<DirectoryUser> blanks = Company();
+        blanks[1] = User(DirectorId, " ", "dev@andortech.com", CeoId, null, null);
+        blanks[2] = User(EngineerId, "Ira Engineer", "ira@andortech.com", DirectorId, "!!!", "Engineer", "E-003", enabled: false);
+        (await Apply(blanks)).Status.Should().Be(DirectorySyncStatuses.Applied);
+        Employee director = await db.Employees.SingleAsync(e => e.Email == "dev@andortech.com");
+        director.FullName.Should().Be("Dev Director");
+        director.Designation.Should().Be("Director");
+        (await db.Employees.SingleAsync(e => e.Email == "ira@andortech.com")).IsActive.Should().BeFalse();
+
+        List<DirectoryUser> back = Company();
+        back[2] = User(EngineerId, "Ira Engineer", "ira@andortech.com", CeoId, "!!!", "Lead", "E-009");
+        (await Apply(back)).Status.Should().Be(DirectorySyncStatuses.Applied);
+        (await db.Employees.SingleAsync(e => e.Email == "ira@andortech.com")).IsActive.Should().BeTrue();
+
+        (await Apply([.. back.Take(2)])).Status.Should().Be(DirectorySyncStatuses.Applied);
+        (await db.Employees.SingleAsync(e => e.Email == "ira@andortech.com")).IsActive.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task DryRunReportsChangesButWritesOnlyTheRunRecord()
     {
         await using OrgDbContext db = NewDb();

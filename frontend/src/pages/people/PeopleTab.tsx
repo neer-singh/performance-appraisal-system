@@ -1,3 +1,6 @@
+import { useAuth } from '@/context/AuthContext';
+import { AdminOpenCard } from '@/pages/people/AdminOpenCard';
+import { ProjectListCard } from '@/pages/people/ProjectListCard';
 import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronUp, FileUp, Pencil, UserPlus } from 'lucide-react';
@@ -13,6 +16,7 @@ import {
   Grid,
   Input,
   LoadingSkeleton,
+  Section,
   Table,
   TableBody,
   TableCell,
@@ -56,6 +60,7 @@ function PersonRow({
   return (
     <>
       <TableRow>
+        <TableCell>{person.employeeCode}</TableCell>
         <TableCell>
           <Button
             type="button"
@@ -67,16 +72,12 @@ function PersonRow({
             className="pp-people-name"
           >
             {expanded ? <ChevronUp className="pp-icon-sm" /> : <ChevronDown className="pp-icon-sm" />}
-            <Flex direction="col" align="start">
-              <span className="pp-name">{person.fullName}</span>
-              <span className="pp-muted-xs">{person.employeeCode}</span>
-            </Flex>
+            <span className="pp-name">{person.fullName}</span>
           </Button>
         </TableCell>
         <TableCell>{person.designation}</TableCell>
         <TableCell>{person.departmentName}</TableCell>
         <TableCell>{person.l1ManagerName ?? 'Top level'}</TableCell>
-        <TableCell>{formatShortDate(person.joinedAtUtc)}</TableCell>
         <TableCell>
           <span className={`pp-role-pill ${ROLE_BADGE_CLASSES[person.role]}`}>{person.role}</span>
           {person.isActive === false && <span className="pp-admin-tag">Inactive</span>}
@@ -91,9 +92,7 @@ function PersonRow({
         <TableRow>
           <TableCell colSpan={7} className="pp-people-detail">
             <Grid cols="1-sm-3" gap="4">
-              <InfoItem label="Name and ID">
-                {person.fullName} · {person.employeeCode}
-              </InfoItem>
+              <InfoItem label="Date of joining">{formatShortDate(person.joinedAtUtc)}</InfoItem>
               <InfoItem label="Job title">{person.designation}</InfoItem>
               <InfoItem label="Project or team">{person.departmentName}</InfoItem>
               <InfoItem label="Manager">{person.l1ManagerName ?? 'Top level'}</InfoItem>
@@ -127,6 +126,7 @@ export function PeopleTab() {
   const [editing, setEditing] = useState<EmployeeProfile | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const { currentUser } = useAuth();
 
   const users = useMemo(() => usersQuery.data ?? [], [usersQuery.data]);
   const managers = useMemo(
@@ -153,15 +153,18 @@ export function PeopleTab() {
     [users],
   );
 
+  const [newFormKey, setNewFormKey] = useState(0);
   const handleFilterInput = (event: React.ChangeEvent<HTMLInputElement>) => {
     setFilter(event.target.value);
     setLimit(PAGE_SIZE);
   };
   const handleToggleRow = (id: string) => setExpandedId((current) => (current === id ? null : id));
   const handleAddPerson = () => {
-    setEditing(null);
-    setFormOpen(true);
+    const field = document.getElementById('new-person-code');
+    field?.scrollIntoView?.({ block: 'center' });
+    field?.focus();
   };
+  const handleResetNewPerson = () => setNewFormKey((key) => key + 1);
   const handleEditPerson = (person: EmployeeProfile) => {
     setEditing(person);
     setFormOpen(true);
@@ -177,75 +180,87 @@ export function PeopleTab() {
 
   return (
     <Flex direction="col" gap="4">
-      <Flex direction="row" align="center" justify="between" wrap="wrap" gap="3">
+      <Section
+        title="People"
+        actions={
+          <>
+            <Button type="button" variant="secondary" onClick={handleOpenImport}>
+              <FileUp className="pp-icon-sm" /> Import CSV
+            </Button>
+            <Button type="button" onClick={handleAddPerson}>
+              <UserPlus className="pp-icon-sm" /> Add person
+            </Button>
+          </>
+        }
+      >
         <Flex direction="col" gap="1">
+          <span className="pp-field-label">Search people</span>
           <Input
             aria-label="Search people"
             placeholder="Search by name, ID, email, job title or project"
             value={filter}
             onChange={handleFilterInput}
-            className="pp-people-search"
           />
           <span className="pp-muted-xs">
             {users.length} people · {counts.admins} admins · {counts.managers} managers · {counts.employees}{' '}
             employees
           </span>
         </Flex>
-        <Flex direction="row" gap="2">
-          <Button type="button" variant="secondary" onClick={handleOpenImport}>
-            <FileUp className="pp-icon-sm" /> Import from sheet
-          </Button>
-          <Button type="button" onClick={handleAddPerson}>
-            <UserPlus className="pp-icon-sm" /> Add person
-          </Button>
-        </Flex>
-      </Flex>
 
-      <TableContainer>
-        <Table aria-label="People">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name and ID</TableHead>
-              <TableHead>Job title</TableHead>
-              <TableHead>Project or team</TableHead>
-              <TableHead>Manager</TableHead>
-              <TableHead>Date of joining</TableHead>
-              <TableHead>User type</TableHead>
-              <TableHead>Action</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {shown.slice(0, limit).map((person) => (
-              <PersonRow
-                key={person.id}
-                person={person}
-                expanded={expandedId === person.id}
-                handleToggle={handleToggleRow}
-                handleEdit={handleEditPerson}
-              />
-            ))}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      {shown.length === 0 && <p className="pp-hint-sm">No one matches this search.</p>}
-      {shown.length > limit && (
-        <Flex justify="center">
-          <Button type="button" variant="secondary" onClick={handleShowMore}>
-            Show more ({shown.length - limit} left)
-          </Button>
-        </Flex>
-      )}
+        <TableContainer>
+          <Table aria-label="People">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Employee ID</TableHead>
+                <TableHead>Name</TableHead>
+                <TableHead>Job title</TableHead>
+                <TableHead>Project or team</TableHead>
+                <TableHead>Manager</TableHead>
+                <TableHead>User type</TableHead>
+                <TableHead>Action</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.slice(0, limit).map((person) => (
+                <PersonRow
+                  key={person.id}
+                  person={person}
+                  expanded={expandedId === person.id}
+                  handleToggle={handleToggleRow}
+                  handleEdit={handleEditPerson}
+                />
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+        {shown.length === 0 && <p className="pp-hint-sm">No one matches this search.</p>}
+        {shown.length > limit && (
+          <Flex justify="center">
+            <Button type="button" variant="secondary" onClick={handleShowMore}>
+              Show more ({shown.length - limit} left)
+            </Button>
+          </Flex>
+        )}
 
-      {formOpen && (
-        <PersonModal
-          key={editing?.id ?? 'new'}
-          person={editing}
-          open
-          managers={managers}
-          handleClosePerson={handleCloseForm}
-        />
-      )}
-      <ImportPeopleModal open={importOpen} onClose={handleCloseImport} />
+        {formOpen && (
+          <PersonModal
+            key={editing?.id ?? 'new'}
+            person={editing}
+            managers={managers}
+            handleClosePerson={handleCloseForm}
+          />
+        )}
+        <ImportPeopleModal open={importOpen} onClose={handleCloseImport} />
+      </Section>
+      <PersonModal
+        key={`new-${newFormKey}`}
+        person={null}
+        inline
+        managers={managers}
+        handleClosePerson={handleResetNewPerson}
+      />
+      <ProjectListCard />
+      <AdminOpenCard people={users.filter((u) => u.isActive !== false && u.id !== currentUser?.id)} />
     </Flex>
   );
 }

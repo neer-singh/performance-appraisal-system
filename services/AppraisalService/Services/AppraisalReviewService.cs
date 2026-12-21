@@ -139,7 +139,7 @@ public sealed class AppraisalReviewService(
             return NotFound<CompetencyFrameworkDto>("Framework not found.");
         }
 
-        List<Guid> itemIds = current.Items.Select(x => x.Id).ToList();
+        List<Guid> itemIds = [.. current.Items.Select(x => x.Id)];
         // A list that finished reviews already use can be replaced by a new one (the old one stays on those
         // reviews), but it cannot simply be deleted.
         if (replacement is null && await db.CompetencyRatings.AnyAsync(x => itemIds.Contains(x.CompetencyItemId), ct))
@@ -199,7 +199,8 @@ public sealed class AppraisalReviewService(
         // them only once calibration has finished and the review form is final. Senior manager private notes
         // are never shown to the employee.
         bool redactForEmployee = employeeId == actorId && review.CalibratedAtUtc is null;
-        return Ok(ToDto(review, redactForEmployee));
+        AppraisalReviewDto view = ToDto(review, redactForEmployee);
+        return Ok(employeeId == actorId ? ForOwner(view, review) : view);
     }
 
     public async Task<ServiceResult<AppraisalReviewDto>> SaveSelfDraftAsync(
@@ -213,10 +214,10 @@ public sealed class AppraisalReviewService(
 
         if (request.Ratings is null || request.Ratings.Any(x =>
                 x is null || string.IsNullOrWhiteSpace(x.AchievementSummary) ||
-                x.AchievementSummary.Length > 4000 || (x.EvidenceLinks?.Length ?? 0) > 4000))
+                x.AchievementSummary.Length > 4000))
         {
             return Bad<AppraisalReviewDto>(
-                "Each goal needs an achievement summary of at most 4000 characters; evidence links cannot exceed 4000 characters.");
+                "Each goal needs an achievement summary of at most 4000 characters.");
         }
 
         if (request.CompetencyRatings?.Any(x => x is null || (x.Comment?.Length ?? 0) > 2000) == true)
@@ -288,7 +289,7 @@ public sealed class AppraisalReviewService(
             return Bad<AppraisalReviewDto>("Provide exactly one 1-5 self-rating for each approved goal.");
         }
 
-        Dictionary<Guid, HashSet<Guid>> kpiIdsByKra = (await db.Kpis.Where(k => k.Kra!.GoalPlanId == plan.Id)
+        var kpiIdsByKra = (await db.Kpis.Where(k => k.Kra!.GoalPlanId == plan.Id)
             .Select(k => new { k.KraId, k.Id }).ToListAsync(ct))
             .GroupBy(k => k.KraId).ToDictionary(g => g.Key, g => g.Select(k => k.Id).ToHashSet());
         if (request.Ratings.Any(r => r.KpiActuals?.Any(a =>
@@ -307,7 +308,6 @@ public sealed class AppraisalReviewService(
                 review.GoalSelfRatings.Add(rating);
             }
             rating.AchievementSummary = input.AchievementSummary.Trim();
-            rating.EvidenceLinks = input.EvidenceLinks?.Trim();
             rating.Score = input.Score;
             rating.UpdatedAtUtc = DateTime.UtcNow;
             foreach (KpiActualInput actualInput in input.KpiActuals ?? [])
@@ -392,6 +392,7 @@ public sealed class AppraisalReviewService(
         }
 
         review.Status = AppraisalReviewStatus.SelfSubmitted;
+        review.ReturnReason = review.ReturnedByName = null;
         review.SelfSubmittedAtUtc = review.UpdatedAtUtc = DateTime.UtcNow;
         AddAudit(actorId, actorRole, "SelfAppraisalSubmitted", review.Id, cycleId, employeeId,
             AppraisalReviewStatus.SelfDraft.ToString(), review.Status.ToString(), correlationId);
@@ -440,7 +441,7 @@ public sealed class AppraisalReviewService(
         }
 
         if ((!string.IsNullOrWhiteSpace(request.OverallRating) && !ReviewOptions.OverallRatings.Contains(request.OverallRating.Trim())) ||
-            (request.OverallComments?.Length ?? 0) > 2000 || (request.DevelopmentPlan?.Length ?? 0) > 2000)
+            (request.OverallComments?.Length ?? 0) > 2000 || (request.GoalComments?.Length ?? 0) > 2000 || (request.DevelopmentPlan?.Length ?? 0) > 2000)
         {
             return Bad<AppraisalReviewDto>(
                 "Overall rating must be one of Outstanding, Exceeds Expectations, Meets Expectations, Needs Improvement or Unsatisfactory; comments and development plan can have at most 2000 characters.");
@@ -559,6 +560,7 @@ public sealed class AppraisalReviewService(
         }
 
         AppraisalReviewStatus previousStatus = review.Status;
+        review.ReturnReason = review.ReturnedByName = null;
         if (level == ReviewLevel.L1)
         {
             review.Status = cycleEmployee.L2ManagerId is null ? AppraisalReviewStatus.L2Submitted : AppraisalReviewStatus.L1Submitted;
@@ -612,7 +614,7 @@ public sealed class AppraisalReviewService(
                 "L2ReviewSubmitted",
                 $"[Appraisal] {employee!.FullName} is ready for calibration",
                 "Senior Manager Review Completed",
-                $"The manager and senior manager evaluations for {employee.FullName} are complete and ready for Calibration & Talent Grid finalization.",
+                $"The manager and senior manager evaluations for {employee.FullName} are complete and ready for Calibration.",
                 mgrCorr,
                 ct);
         }
@@ -761,6 +763,10 @@ public sealed class AppraisalReviewService(
             CorrelationId = correlationId
         });
 
+    /// <summary>A send-back reason between managers is not for the employee; only one addressed to them is.</summary>
+    private static AppraisalReviewDto ForOwner(AppraisalReviewDto view, AppraisalReview review) =>
+        review.Status == AppraisalReviewStatus.SelfDraft ? view : view with { ReturnReason = null, ReturnedByName = null };
+
     private AppraisalReviewDto ToDto(AppraisalReview x, bool redactManagerFeedback = false) => new(
         x.Id, x.CycleId, x.EmployeeId, x.GoalPlanId, x.Status.ToString(), x.SelfSubmittedAtUtc,
         x.L1SubmittedAtUtc, x.L2SubmittedAtUtc, x.CalibratedAtUtc,
@@ -773,7 +779,7 @@ public sealed class AppraisalReviewService(
         redactManagerFeedback ? null : x.L2GrowthAreas,
         _kraWeight, _competencyWeight,
         [.. x.GoalSelfRatings.Select(r => new GoalSelfRatingDto(
-            r.KraId, r.AchievementSummary, r.EvidenceLinks, r.Score,
+            r.KraId, r.AchievementSummary, r.Score,
             [.. r.KpiActuals.Select(a => new KpiActualDto(a.KpiId, a.ActualValue))]))],
         redactManagerFeedback
             ? []
@@ -785,7 +791,11 @@ public sealed class AppraisalReviewService(
         redactManagerFeedback ? null : x.OverallComments,
         redactManagerFeedback ? null : x.DevelopmentPlan,
         x.EmployeeSignedAtUtc,
-        x.ManagerSignedAtUtc);
+        x.ManagerSignedAtUtc,
+        x.ReturnReason,
+        x.ReturnedByName,
+        x.SelfSkippedReason,
+        redactManagerFeedback ? null : x.GoalComments);
 
     /// <summary>The closing part of the review form: overall rating, comments and development plan. Only set when given.</summary>
     private static void ApplyOverallSection(AppraisalReview review, SubmitManagerReviewRequest request)
@@ -798,6 +808,11 @@ public sealed class AppraisalReviewService(
         if (request.OverallComments is not null)
         {
             review.OverallComments = request.OverallComments.Trim();
+        }
+
+        if (request.GoalComments is not null)
+        {
+            review.GoalComments = request.GoalComments.Trim();
         }
 
         if (request.DevelopmentPlan is not null)
@@ -853,7 +868,8 @@ public sealed class AppraisalReviewService(
         AddAudit(actorId, actorRole, employeeSigns ? "ReviewSignedByEmployee" : "ReviewSignedByManager", review.Id, cycleId, employeeId,
             review.Status.ToString(), JsonSerializer.Serialize(new { Signer = employeeSigns ? "Employee" : "Manager" }), correlationId);
         await db.SaveChangesAsync(ct);
-        return Ok(ToDto(review, employeeSigns && review.CalibratedAtUtc is null));
+        AppraisalReviewDto signed = ToDto(review, employeeSigns && review.CalibratedAtUtc is null);
+        return Ok(employeeSigns ? ForOwner(signed, review) : signed);
     }
 
     private static CompetencyFrameworkDto ToDto(CompetencyFramework x) =>

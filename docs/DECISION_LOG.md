@@ -140,3 +140,22 @@ Every decision below is documented with its rationale, trade-offs, and **reversi
 
 ### ADR-022: Development Plan (IDP) and Cycle Progress Board
 - **Decision:** The Development Plan has career goals, skills assessment, activities, support needed and progress. The employee writes and signs it, then the manager signs it off. Admins and managers get a "Who is waiting on what" board (People Analytics) with seven steps per person and a CSV download. Improvement plans: a manager-created plan needs Admin approval before the employee sees it; the employee acknowledges, and a background sweep acknowledges plans left unanswered for 48 hours.
+
+## 20 Dec 2026 — Changes from the product owner
+
+- A goal plan stays editable until the manager approves it. A goal added after approval stays editable until the manager approves that goal. Approved goals need an approved edit request.
+- Calibration uses one calibrated rating from 1 to 5 with a reason. It replaces performance, potential and the 9-box grid. A finalized review cannot be re-rated.
+- There is no upper limit on the recommended increment. This replaces the earlier 11% cap.
+- A manager can fill their review on the Review Form page as well as on Manager Reviews.
+
+## 20 Dec 2026: design decisions on items without a written requirement (built in the app the same day)
+
+- Keep: send back for reviews, manager review without self-review (with reason), self-ratings visible to the manager, recommend again after a rejected increment, 360 feedback on Manager Reviews and Calibration, waiting list with download, calibration history.
+- Goals: start and end date; record the date the employee marks done and the date the manager closes. No late-goal permission. 0 to 50 goals per person.
+- Improvement plans: steps with their own start and end dates instead of 30/60/90; Admin approval stays.
+- Remove: evidence links, goal plan unlock, access requests. Add a notifications list.
+- Skills are not a separate page: they move into the Development Plan, section 2 (Skills assessment).
+- Tabs are the nine requirement topics plus one Admin tab (Admin sees 10). Team goals sit inside Goal Setting, the review form inside Self-Appraisal and Manager Reviews, the development plan inside Competency Assessment.
+
+- 20 Dec 2026: Admin sets the increment budget (average % per person) on each review cycle; the HR Dashboard shows how much of it is used (replaces the fixed 8% in code).
+- 20 Dec 2026: the manager can send the development plan back to the employee with a reason; the employee edits and signs again.

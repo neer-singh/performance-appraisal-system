@@ -12,11 +12,11 @@
   }
 
   .pp-login-aside-eyebrow {
-    @apply font-mono text-[11px] font-semibold tracking-[0.2em] text-zinc-400 uppercase;
+    @apply text-xs font-semibold tracking-[0.2em] text-zinc-400 uppercase;
   }
 
   .pp-login-aside-title {
-    @apply font-display text-3xl font-semibold leading-tight tracking-tight;
+    @apply font-display text-2xl font-semibold leading-tight tracking-tight;
   }
 
   .pp-login-aside-text {
@@ -36,7 +36,7 @@
   }
 
   .pp-login-eyebrow {
-    @apply font-mono text-[11px] font-semibold tracking-[0.2em] text-muted-foreground uppercase;
+    @apply text-xs font-semibold tracking-[0.2em] text-muted-foreground uppercase;
   }
 
   .pp-login-title {
@@ -68,7 +68,7 @@
   }
 
   .pp-access-note {
-    @apply rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs text-zinc-700;
+    @apply rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-xs text-zinc-700;
   }
 
   .pp-nav-item-active {
@@ -88,27 +88,7 @@
   }
 
   .pp-nav-heading {
-    @apply px-3 text-[11px] font-semibold tracking-[0.12em] text-zinc-400 uppercase;
-  }
-
-  .pp-sidebar-footer {
-    @apply border-t border-zinc-800 px-4 py-4;
-  }
-
-  .pp-sidebar-user {
-    @apply flex items-start gap-2.5;
-  }
-
-  .pp-avatar {
-    @apply flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary font-mono text-xs font-bold text-white;
-  }
-
-  .pp-sidebar-user-name {
-    @apply text-xs font-semibold text-white whitespace-normal leading-snug;
-  }
-
-  .pp-sidebar-user-role {
-    @apply text-[11px] text-zinc-400 whitespace-normal leading-snug;
+    @apply px-3 text-xs font-semibold tracking-[0.12em] text-zinc-400 uppercase;
   }
 
   .pp-app-root {
@@ -140,27 +120,19 @@
   }
 
   .pp-mobile-bar {
-    @apply h-14 shrink-0 bg-sidebar px-3 text-white lg:hidden;
-  }
-
-  .pp-mobile-role {
-    @apply shrink-0 whitespace-nowrap rounded-full border border-zinc-700 bg-zinc-800 px-2.5 py-1 font-mono text-[11px] font-semibold text-white;
+    @apply h-14 shrink-0 border-b border-border bg-white px-2 text-foreground lg:hidden;
   }
 
   .pp-app-header {
-    @apply z-30 flex shrink-0 min-h-14 flex-nowrap lg:min-h-16 lg:flex-wrap items-center justify-between gap-2 border-b border-border bg-white px-3 py-2 lg:gap-2.5 lg:py-2.5 sm:px-6;
+    @apply z-30 flex shrink-0 border-b-0 lg:border-b flex-wrap lg:min-h-16 items-center justify-between gap-2 border-b border-border bg-muted px-3 py-2 lg:bg-white lg:gap-2 lg:py-2 sm:px-6;
   }
 
   .pp-header-start {
-    @apply min-w-0 flex-1 lg:flex-wrap;
+    @apply min-w-0 flex-1 flex-wrap;
   }
 
   .pp-header-title {
     @apply hidden font-display text-sm font-semibold text-foreground lg:inline;
-  }
-
-  .pp-header-slash {
-    @apply hidden text-zinc-300 lg:inline;
   }
 
   .pp-cycle-picker {
@@ -176,11 +148,11 @@
   }
 
   .pp-chip-role {
-    @apply hidden items-center whitespace-nowrap rounded-full border border-red-200 bg-red-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-primary-strong lg:inline-flex;
+    @apply items-center whitespace-nowrap rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-primary-strong inline-flex;
   }
 
   .pp-chip-pending {
-    @apply items-center whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-amber-800 inline-flex;
+    @apply items-center whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 inline-flex;
   }
 
   .pp-header-user {
@@ -213,7 +185,7 @@
   }
 
   .pp-notice-time {
-    @apply text-[11px] text-zinc-400;
+    @apply text-xs text-zinc-400;
   }
 
   .pp-notice-body {
@@ -225,11 +197,11 @@
   }
 
   .pp-bell-count {
-    @apply inline-flex min-w-[18px] items-center justify-center rounded-full bg-primary px-1.5 py-0.5 font-mono text-[11px] font-bold text-white;
+    @apply inline-flex min-w-[18px] items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-xs font-bold text-white;
   }
 
   .pp-toast {
-    @apply fixed right-4 bottom-4 z-50 flex max-w-sm items-start gap-3 rounded-2xl border border-zinc-800 bg-sidebar p-4 text-white shadow-2xl;
+    @apply fixed right-4 bottom-4 z-50 flex max-w-sm items-start gap-4 rounded-2xl border border-zinc-800 bg-sidebar p-4 text-white shadow-2xl;
   }
 
   .pp-toast-icon {
@@ -249,7 +221,7 @@
   }
 
   .pp-nav-item {
-    @apply relative flex min-h-[38px] w-full items-center justify-start gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium leading-normal transition-colors;
+    @apply relative flex min-h-[38px] w-full items-center justify-start gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium leading-normal whitespace-normal transition-colors;
   }
 
   .pp-notice {
@@ -272,7 +244,7 @@
     @apply border-b border-zinc-100 px-4 py-3;
   }
   .pp-notice-list {
-    @apply gap-2 overflow-y-auto p-3;
+    @apply gap-2 overflow-y-auto p-4;
   }
 }
 
@@ -303,8 +275,5 @@
   }
   .pp-nav-divider {
     @apply mx-3 border-t border-zinc-800;
-  }
-  .pp-sidebar-footer-compact {
-    @apply px-0 flex items-center justify-center;
   }
 }

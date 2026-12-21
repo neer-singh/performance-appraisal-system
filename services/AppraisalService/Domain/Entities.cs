@@ -35,7 +35,9 @@ public class Kra
     public decimal Weightage { get; set; }
     /// <summary>Objective, Behaviour, Innovative or PersonalDevelopment.</summary>
     public string Category { get; set; } = "Objective";
-    /// <summary>NotStarted, InProgress or Completed; moves forward only for the employee.</summary>
+    /// <summary>How success is measured (the goal's KPI, Key Performance Indicator); optional.</summary>
+    public string PerformanceMeasure { get; set; } = string.Empty;
+    /// <summary>NotStarted, InProgress, Completed or Closed; moves forward only for the employee, Closed is the manager's.</summary>
     public string Status { get; set; } = "NotStarted";
     /// <summary>Manager rating 1 to 5, given only after the goal is Completed.</summary>
     public int? ManagerRating { get; set; }
@@ -43,6 +45,12 @@ public class Kra
     public string EditRequestStatus { get; set; } = "None";
     public string? EditRequestReason { get; set; }
     public int SortOrder { get; set; }
+    public DateOnly? StartDate { get; set; }
+    public DateOnly? EndDate { get; set; }
+    /// <summary>When the goal was marked Completed.</summary>
+    public DateTime? DoneAtUtc { get; set; }
+    /// <summary>When the manager or an Admin marked the goal Closed.</summary>
+    public DateTime? ClosedAtUtc { get; set; }
 
     public ICollection<Kpi> Kpis { get; set; } = [];
 }
@@ -123,6 +131,9 @@ public class IdpPlan
     public DateTime? EmployeeSignedAtUtc { get; set; }
     public DateTime? ManagerSignedAtUtc { get; set; }
     public Guid? ManagerSignedById { get; set; }
+    /// <summary>Why the manager sent the plan back; cleared when the employee signs again.</summary>
+    public string? ReturnReason { get; set; }
+    public string? ReturnedByName { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 }
@@ -164,6 +175,13 @@ public class AppraisalReview
     public string? L1GrowthAreas { get; set; }
     public string? L2Strengths { get; set; }
     public string? L2GrowthAreas { get; set; }
+    /// <summary>Why the review was sent back; cleared when it is submitted again.</summary>
+    public string? ReturnReason { get; set; }
+    public string? ReturnedByName { get; set; }
+    /// <summary>The manager's comments on the goals as a whole (section 1 of the review form).</summary>
+    public string? GoalComments { get; set; }
+    /// <summary>Set when the manager started the review without a self-appraisal.</summary>
+    public string? SelfSkippedReason { get; set; }
     /// <summary>Outstanding, Exceeds Expectations, Meets Expectations, Needs Improvement or Unsatisfactory.</summary>
     public string? OverallRating { get; set; }
     public string? OverallComments { get; set; }
@@ -289,8 +307,7 @@ public class CalibrationAdjustment
     public Guid SessionId { get; set; }
     public Guid CycleId { get; set; }
     public Guid EmployeeId { get; set; }
-    public int Performance { get; set; }
-    public int Potential { get; set; }
+    public int Rating { get; set; }
     public string Reason { get; set; } = string.Empty;
     public Guid AdjustedById { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
@@ -319,6 +336,7 @@ public class CompensationRecommendation
     public Guid RecommendedById { get; set; }
     public decimal IncrementPercent { get; set; }
     public bool PromotionRecommended { get; set; }
+    public string? NewJobTitle { get; set; }
     public string Reason { get; set; } = string.Empty;
     public CompensationStatus Status { get; set; } = CompensationStatus.PendingManager;
     public Guid? ManagerApproverId { get; set; }
@@ -356,7 +374,10 @@ public class PipMilestone
     public Guid Id { get; set; }
     public Guid PipPlanId { get; set; }
     public PipPlan? PipPlan { get; set; }
+    /// <summary>Step order (1, 2, 3 …). Plans made earlier use 30, 60 and 90 days after the start.</summary>
     public int DayNumber { get; set; }
+    /// <summary>Empty for plans made before steps had their own dates.</summary>
+    public DateOnly? StartDate { get; set; }
     public DateTime DueAtUtc { get; set; }
     public string Objective { get; set; } = string.Empty;
     public PipMilestoneStatus Status { get; set; } = PipMilestoneStatus.Pending;

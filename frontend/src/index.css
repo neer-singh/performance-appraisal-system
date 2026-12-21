@@ -12,6 +12,7 @@
 @import './styles/manager-reviews.css';
 @import './styles/my-goals.css';
 @import './styles/review-form.css';
+@import './styles/print.css';
 @import './styles/self-review.css';
 @import './styles/shell.css';
 @import './styles/team-goals.css';
@@ -115,7 +116,7 @@
 /* Reusable typography utilities (theme-aware). Prefer these over repeating long class strings. */
 @layer components {
   .text-eyebrow {
-    @apply text-[11px] font-semibold uppercase tracking-wider text-subtle-foreground;
+    @apply text-xs font-semibold uppercase tracking-wider text-subtle-foreground;
   }
 
   .text-caption {
@@ -144,8 +145,12 @@ textarea:focus-visible {
 
 /* A name or title with no spaces must wrap, not push the row off screen. */
 @layer utilities {
-  .pp-app-main :is(.pp-name, .pp-meta, .pp-muted-xs, .pp-strong, .pp-calibration-row > *, td) {
+  .pp-app-main :is(.pp-name, .pp-meta, .pp-muted-xs, .pp-strong, .pp-calibration-row > *) {
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+  /* A table cell breaks a long word without squeezing its column; a wide table scrolls. */
+  .pp-app-main td {
+    overflow-wrap: break-word;
   }
 }

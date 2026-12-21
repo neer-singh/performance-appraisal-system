@@ -8,7 +8,7 @@
 - **API Gateway (`gateway/ApiGateway/`)**: `.NET 10` YARP reverse proxy, Cloudflare Access JWT validation with active-employee identity mapping, strictly development-only persona switching, header sanitization, rate limiting, CORS.
 - **OrgService (`services/OrgService/`)**: `.NET 10` + PostgreSQL 16 (`org_db`) — Departments, Employees, Appraisal Cycles, frozen `CycleEmployeeSnapshots`, and internal reporting-tree verification (`/internal/reporting/*`).
 - **AppraisalService (`services/AppraisalService/`)**: `.NET 10` + PostgreSQL 16 (`appraisal_db`) + FluentValidation + MassTransit/RabbitMQ — KRAs, KPIs, `100.00%` weightage guard, `Draft -> Submitted -> ChangesRequested -> Approved -> Locked` state machine, HR unlock with mandatory audit reason, append-only `audit_logs`.
-- **NotificationService (`services/NotificationService/`)**: `.NET 10` Worker consuming `GoalSubmittedEvent`, `GoalReviewedEvent`, `GoalUnlockedEvent` from RabbitMQ and sending HTML emails via MailKit to Mailpit (dev) / SMTP (prod).
+- **NotificationService (`services/NotificationService/`)**: `.NET 10` Worker consuming `GoalSubmittedEvent`, `GoalReviewedEvent` from RabbitMQ and sending HTML emails via MailKit to Mailpit (dev) / SMTP (prod).
 - **AnalyticsService (`services/AnalyticsService/`)**: `Python 3.14` + FastAPI + Polars + SciPy + `psycopg` — Internal-only `/internal/analytics/goals-summary` gated behind `ApiGateway` + role scoping.
 
 ## What the product covers
@@ -43,7 +43,7 @@ Note for local sign-in: start the gateway with the demo overlay so username and 
    - **Mailpit Email UI:** `http://localhost:8025`
    - **RabbitMQ Management:** `http://localhost:15672` (`guest` / `guest`)
 
-Edit `.env` to change runtime settings such as appraisal scoring weights and the compensation increment cap. Recreate containers to apply changes without rebuilding images: `docker compose -f infra/docker-compose.yml up -d`. The example values and `HardcodedSwitcher` authentication mode are for local development only; disable demo seeding and replace all development credentials and the internal gateway secret before deploying elsewhere.
+Edit `.env` to change runtime settings such as appraisal scoring weights. Recreate containers to apply changes without rebuilding images: `docker compose -f infra/docker-compose.yml up -d`. The example values and `HardcodedSwitcher` authentication mode are for local development only; disable demo seeding and replace all development credentials and the internal gateway secret before deploying elsewhere.
 
 ## Protected Public Demo Deployment
 

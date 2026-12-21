@@ -2,7 +2,7 @@ namespace AppraisalService.Contracts;
 
 public record KpiActualInput(Guid KpiId, string ActualValue);
 public record KpiActualDto(Guid KpiId, string ActualValue);
-public record GoalSelfRatingInput(Guid KraId, string AchievementSummary, string? EvidenceLinks, int Score, List<KpiActualInput>? KpiActuals = null);
+public record GoalSelfRatingInput(Guid KraId, string AchievementSummary, int Score, List<KpiActualInput>? KpiActuals = null);
 public record SaveSelfAppraisalRequest(List<GoalSelfRatingInput> Ratings, List<CompetencyRatingInput>? CompetencyRatings = null);
 public record ManagerKraRatingInput(Guid KraId, int Score, string? Comment);
 public record CompetencyRatingInput(Guid CompetencyItemId, int Score, string? Comment);
@@ -14,7 +14,8 @@ public record SubmitManagerReviewRequest(
     string? PrivateNote,
     string? OverallRating = null,
     string? OverallComments = null,
-    string? DevelopmentPlan = null);
+    string? DevelopmentPlan = null,
+    string? GoalComments = null);
 public record CompetencyItemInput(string Name, string Description, string BehavioralAnchors, int SortOrder);
 public record SaveCompetencyFrameworkRequest(
     string Name,
@@ -22,7 +23,7 @@ public record SaveCompetencyFrameworkRequest(
     Guid? DepartmentId,
     bool IsActive,
     List<CompetencyItemInput> Items);
-public record GoalSelfRatingDto(Guid KraId, string AchievementSummary, string? EvidenceLinks, int Score, List<KpiActualDto>? KpiActuals = null);
+public record GoalSelfRatingDto(Guid KraId, string AchievementSummary, int Score, List<KpiActualDto>? KpiActuals = null);
 public record ManagerKraRatingDto(Guid KraId, Guid ReviewerId, string Level, int Score, string? Comment);
 public record CompetencyRatingDto(Guid CompetencyItemId, Guid ReviewerId, string Level, int Score, string? Comment);
 public record CompetencyItemDto(Guid Id, string Name, string Description, string BehavioralAnchors, int SortOrder);
@@ -53,7 +54,11 @@ public record AppraisalReviewDto(
     string? OverallComments = null,
     string? DevelopmentPlan = null,
     DateTime? EmployeeSignedAtUtc = null,
-    DateTime? ManagerSignedAtUtc = null);
+    DateTime? ManagerSignedAtUtc = null,
+    string? ReturnReason = null,
+    string? ReturnedByName = null,
+    string? SelfSkippedReason = null,
+    string? GoalComments = null);
 
 public static class ReviewOptions
 {

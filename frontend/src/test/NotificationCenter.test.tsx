@@ -119,7 +119,7 @@ describe('NotificationCenter', () => {
 
     await user.click(screen.getByRole('button', { name: /Review submitted/i }));
     await waitFor(() => expect(mockApi.markNotificationRead).toHaveBeenCalledWith('notice-1'));
-    await user.click(screen.getByRole('button', { name: 'Mark all read' }));
+    await user.click(screen.getByRole('button', { name: 'Mark all as read' }));
     await waitFor(() => expect(mockApi.markAllNotificationsRead).toHaveBeenCalledTimes(1));
 
     const close = signalr.__connection.onclose.mock.calls[0][0] as () => void;
@@ -163,5 +163,29 @@ describe('NotificationCenter', () => {
     await user.click(await screen.findByRole('button', { name: 'Notifications (0 unread)' }));
     await user.click(await screen.findByRole('button', { name: /Review submitted/i }));
     expect(mockApi.markNotificationRead).not.toHaveBeenCalled();
+    // An unknown kind stays where it is; a known kind opens its page.
+    expect(window.location.hash).toBe('');
+  });
+
+  it('opens the page a notification is about', async () => {
+    window.location.hash = '';
+    const user = userEvent.setup();
+    mockApi.getMyNotifications.mockResolvedValue({
+      items: [
+        {
+          ...notification,
+          eventType: 'FeedbackRequested',
+          isRead: true,
+        },
+      ],
+      unreadCount: 0,
+    });
+    mockUseAuth.mockReturnValue({ selectedUserId: 'employee-1' } as never);
+
+    renderWithQueries();
+    await user.click(await screen.findByRole('button', { name: 'Notifications (0 unread)' }));
+    await user.click(await screen.findByRole('button', { name: /Review submitted/i }));
+    expect(window.location.hash).toBe('#feedback-360');
+    window.location.hash = '';
   });
 });

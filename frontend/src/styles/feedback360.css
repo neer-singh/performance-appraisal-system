@@ -1,22 +1,6 @@
 @layer utilities {
   .pp-feedback-item {
-    @apply rounded-xl border border-border p-3;
-  }
-
-  .pp-feedback-card {
-    @apply rounded-xl border border-border p-3 text-sm;
-  }
-
-  .pp-feedback-quote {
-    @apply rounded-xl border border-border bg-muted p-3 text-sm;
-  }
-
-  .pp-feedback-summary {
-    @apply rounded-lg border border-zinc-200 bg-zinc-50/70 p-4;
-  }
-
-  .pp-feedback-figure {
-    @apply text-2xl font-semibold tabular-nums text-zinc-900;
+    @apply rounded-xl border border-border p-4;
   }
 
   .pp-feedback-bar-row {
@@ -24,7 +8,7 @@
   }
 
   .pp-feedback-bar-label {
-    @apply w-10 shrink-0;
+    @apply w-44 shrink-0 text-sm;
   }
 
   .pp-feedback-bar-track {

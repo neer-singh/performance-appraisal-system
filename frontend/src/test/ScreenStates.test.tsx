@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
 import { Flex } from '@/components/ui/Layout';
-import { AccessRequestView } from '@/components/layout/AccessRequestView';
 import { AnalyticsPage } from '@/pages/AnalyticsPage';
 import { Feedback360Page } from '@/pages/Feedback360Page';
 import { TeamGoalsPage } from '@/pages/TeamGoalsPage';
@@ -21,8 +20,6 @@ jest.mock('@/context/AuthContext', () => ({ useAuth: jest.fn() }));
 jest.mock('@/components/charts/EChartBox', () => ({
   EChartBox: () => <Flex data-testid="chart" />,
 }));
-
-const handleRefresh = jest.fn();
 
 function renderAs(role: UserRole, ui: React.ReactElement) {
   jest.mocked(useAuth).mockReturnValue({
@@ -107,6 +104,7 @@ describe('screen states', () => {
     const user = userEvent.setup();
     renderAs(UserRole.Admin, <Feedback360Page />);
 
+    await user.click(await screen.findByRole('button', { name: 'Give feedback on Asha' }));
     await user.type(await screen.findByLabelText('Feedback comment for Asha'), 'Helpful');
     await user.click(screen.getByRole('radio', { name: '3 out of 5 for Asha' }));
     await user.click(screen.getByRole('button', { name: 'Submit Feedback' }));
@@ -114,10 +112,12 @@ describe('screen states', () => {
 
     await user.type(screen.getByLabelText('About whom'), 'Rak');
     await user.click(await screen.findByRole('button', { name: /Rakesh\s*Engineer/ }));
-    expect((await screen.findAllByText('4 / 5')).length).toBeGreaterThan(0);
-    expect(screen.getByText('Waiting')).toBeInTheDocument();
+    expect((await screen.findAllByRole('img', { name: '4 out of 5 for feedback' })).length).toBeGreaterThan(
+      0,
+    );
+    expect(screen.getByText('Pending')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Remove Rakesh' }));
-    expect(screen.queryByText('Waiting')).not.toBeInTheDocument();
+    expect(screen.queryByText('Pending')).not.toBeInTheDocument();
   });
 
   it('reports failed task loading and failed searches', async () => {
@@ -168,7 +168,8 @@ describe('screen states', () => {
     const user = userEvent.setup();
     renderAs(UserRole.Manager, <TeamGoalsPage />);
 
-    await user.click((await screen.findAllByRole('button', { name: 'Review' }))[0]);
+    // The first plan waiting for approval opens by itself.
+    await screen.findByRole('button', { name: 'Hide' });
     await user.click(await screen.findByRole('button', { name: /Approve All/ }));
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(await screen.findByText(/approve failed/i)).toBeInTheDocument();
@@ -178,9 +179,13 @@ describe('screen states', () => {
     await user.click(screen.getByRole('button', { name: /Request Changes/ }));
 
     await waitFor(() =>
-      expect(review).toHaveBeenLastCalledWith('c1', 'e1', GoalStatus.ChangesRequested, [
-        { kraId: 'k', comment: 'Tighten targets' },
-      ]),
+      expect(review).toHaveBeenLastCalledWith(
+        'c1',
+        'e1',
+        GoalStatus.ChangesRequested,
+        [{ kraId: 'k', comment: 'Tighten targets' }],
+        undefined,
+      ),
     );
   });
 
@@ -217,38 +222,6 @@ describe('screen states', () => {
     await waitFor(() => expect(document.body.textContent).toMatch(/unable|failed|could not/i));
   });
 
-  it('shows denied history and the reason an access request was refused', async () => {
-    jest.spyOn(api, 'submitAccessRequest').mockRejectedValue(new Error('request refused'));
-    const user = userEvent.setup();
-    renderAs(
-      UserRole.Employee,
-      <AccessRequestView
-        status={
-          {
-            fullName: 'Rohan',
-            email: 'rohan@example.test',
-            requests: [
-              {
-                id: 'q',
-                requestedRole: UserRole.Employee,
-                reason: 'Joined',
-                status: 'Denied',
-                decisionNote: 'Wrong team',
-                submittedAtUtc: '2026-12-01T00:00:00Z',
-              },
-            ],
-          } as never
-        }
-        onRefreshStatus={handleRefresh}
-      />,
-    );
-
-    expect(screen.getByText(/Wrong team/)).toBeInTheDocument();
-    await user.type(screen.getByTestId('access-request-reason-input'), 'Joined the platform team');
-    await user.click(screen.getByRole('button', { name: 'Submit Access Request' }));
-    expect(await screen.findByText(/request refused/)).toBeInTheDocument();
-  });
-
   it('shows why a feedback request was refused', async () => {
     jest.spyOn(api, 'getMyFeedbackTasks').mockResolvedValue([]);
     jest.spyOn(api, 'getFeedbackResults').mockRejectedValue(new Error('results refused'));
@@ -273,7 +246,7 @@ describe('screen states', () => {
     expect(await screen.findByText(/already asked/)).toBeInTheDocument();
   });
 
-  it('approves a submitted plan and shows a pending access request', async () => {
+  it('approves a submitted plan', async () => {
     jest.spyOn(api, 'getTeamGoals').mockResolvedValue([
       row,
       {
@@ -300,32 +273,10 @@ describe('screen states', () => {
     const user = userEvent.setup();
     renderAs(UserRole.Admin, <TeamGoalsPage />);
 
-    await user.click((await screen.findAllByRole('button', { name: 'Review' }))[0]);
+    // The first plan waiting for approval opens by itself.
+    await screen.findByRole('button', { name: 'Hide' });
     await user.click(await screen.findByRole('button', { name: /Approve All/ }));
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
-    await waitFor(() => expect(review).toHaveBeenCalledWith('c1', 'e1', GoalStatus.Approved, []));
-
-    renderAs(
-      UserRole.Employee,
-      <AccessRequestView
-        status={
-          {
-            fullName: 'Rohan',
-            email: 'rohan@example.test',
-            requests: [
-              {
-                id: 'q',
-                requestedRole: UserRole.Employee,
-                reason: 'Joined',
-                status: 'Pending',
-                submittedAtUtc: '2026-12-01T00:00:00Z',
-              },
-            ],
-          } as never
-        }
-        onRefreshStatus={handleRefresh}
-      />,
-    );
-    expect(screen.getByText('Request Pending Administrator Review')).toBeInTheDocument();
+    await waitFor(() => expect(review).toHaveBeenCalledWith('c1', 'e1', GoalStatus.Approved, [], undefined));
   });
 });

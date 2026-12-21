@@ -81,7 +81,7 @@ interface FormFieldProps {
 /** Label + control + hint/error with the standard vertical rhythm. */
 export function FormField({ label, htmlFor, error, hint, className, children, ...rest }: FormFieldProps) {
   return (
-    <Flex direction="col" gap="1.5" className={cn('min-w-0', className)} data-testid={rest['data-testid']}>
+    <Flex direction="col" gap="2" className={cn('min-w-0', className)} data-testid={rest['data-testid']}>
       <Label htmlFor={htmlFor}>{label}</Label>
       {children}
       {hint && !error && <p className="pp-field-hint">{hint}</p>}

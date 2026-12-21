@@ -10,8 +10,8 @@ import {
 } from '@/components/ui/Table';
 import { Toast } from '@/components/ui/Toast';
 import { CycleStatus } from '@/types/enums';
-import { Card } from '@/components/ui/Card';
-import { PageShell } from '@/components/ui/Shell';
+import { Card, StatRow } from '@/components/ui/Card';
+import { PageShell, Section } from '@/components/ui/Shell';
 import { Input, Textarea } from '@/components/ui/Form';
 import { useEffect, useState } from 'react';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
@@ -23,7 +23,7 @@ import { api } from '@/lib/api';
 import { setUnsaved } from '@/lib/unsaved';
 import { useAuth } from '@/context/AuthContext';
 import { isGoalEditable } from '@/lib/appraisalUtils';
-import { formatDateTime, getErrorMessage } from '@/lib/utils';
+import { formatDateTime, formatShortDate, getErrorMessage } from '@/lib/utils';
 import { BadgeTone, GoalStatus } from '@/types/enums';
 import {
   AlertBanner,
@@ -34,7 +34,9 @@ import {
   StatusPill,
   FormSelect,
   Badge,
+  Grid,
 } from '@/components/ui';
+import { PageHeader } from '@/components/ui/Feedback';
 import type { GoalPlanDto } from '@/types/api';
 import { ConfirmButton } from '@/components/ui/ConfirmButton';
 import { Button } from '@/components/ui/Button';
@@ -44,6 +46,8 @@ import {
   GOAL_CATEGORIES,
   goalCategoryLabel,
   goalProgressLabel,
+  isGoalDone,
+  DATE_ORDER_MESSAGE,
   nextGoalProgress,
   type GoalProgress,
 } from '@/lib/goalOptions';
@@ -51,13 +55,21 @@ import {
 const kraSchema = z.object({
   title: z.string().trim().min(1, 'Goal title is required').max(200),
   category: z.enum(['Objective', 'Behaviour', 'Innovative', 'PersonalDevelopment'], {
-    message: 'Choose a category',
+    message: 'Choose a focus area',
   }),
+  performanceMeasure: z.string().trim().max(500),
   description: z.string().trim().min(1, 'Description is required').max(2000),
+  startDate: z.string().min(1, 'Start date is required'),
+  endDate: z.string().min(1, 'End date is required'),
+});
+
+const datedKraSchema = kraSchema.refine((kra) => !kra.endDate || kra.endDate >= kra.startDate, {
+  message: DATE_ORDER_MESSAGE,
+  path: ['endDate'],
 });
 
 const goalPlanFormSchema = z.object({
-  kras: z.array(kraSchema),
+  kras: z.array(datedKraSchema),
 });
 
 type GoalPlanFormValues = z.infer<typeof goalPlanFormSchema>;
@@ -137,7 +149,7 @@ function GoalProgressButton({
 
   return (
     <Button size="sm" variant="secondary" disabled={disabled} onClick={handleMoveForward}>
-      {next === 'Completed' ? 'Mark completed' : 'Start working'}
+      Move to {next === 'Completed' ? 'Completed' : 'In progress'}
     </Button>
   );
 }
@@ -158,22 +170,21 @@ function ResultsSection({
   };
 
   return (
-    <Card direction="col" className="p-5" data-testid="goal-results">
-      <h2 className="pp-heading-sm">Results</h2>
-      <p className="pp-muted-xs">
-        Goals your manager approved. Move each one forward as you work on it. A completed goal can only be
-        changed by your manager or an admin.
-      </p>
+    <Section title="Results" data-testid="goal-results">
       <TableContainer>
         <Table aria-label="Approved goals and their progress">
           <TableHeader>
             <TableRow>
               <TableHead>Goal</TableHead>
-              <TableHead>Category</TableHead>
+              <TableHead>Focus Area</TableHead>
+              <TableHead>Performance Measure</TableHead>
+              <TableHead>Start</TableHead>
+              <TableHead>End</TableHead>
               <TableHead>Progress</TableHead>
-              <TableHead>Update</TableHead>
+              <TableHead>Done on</TableHead>
+              <TableHead>Closed on</TableHead>
               <TableHead>Manager rating</TableHead>
-              {changeTools && <TableHead>Change</TableHead>}
+              <TableHead>Change</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -182,16 +193,19 @@ function ResultsSection({
               return (
                 <TableRow key={kra.id}>
                   <TableCell>
-                    <Flex direction="col">
+                    <Flex direction="col" gap="0">
                       <span className="pp-strong">{kra.title}</span>
                       <span className="pp-muted-xs">{kra.description}</span>
                     </Flex>
                   </TableCell>
                   <TableCell>{goalCategoryLabel(kra.category)}</TableCell>
+                  <TableCell>{kra.performanceMeasure || '—'}</TableCell>
+                  <TableCell>{formatShortDate(kra.startDate)}</TableCell>
+                  <TableCell>{formatShortDate(kra.endDate)}</TableCell>
                   <TableCell>
                     <Badge
                       tone={
-                        kra.status === 'Completed'
+                        isGoalDone(kra.status)
                           ? BadgeTone.Emerald
                           : kra.status === 'InProgress'
                             ? BadgeTone.Blue
@@ -201,49 +215,54 @@ function ResultsSection({
                       {goalProgressLabel(kra.status)}
                     </Badge>
                   </TableCell>
-                  <TableCell>
-                    {next && kra.id ? (
-                      <GoalProgressButton
-                        kraId={kra.id}
-                        next={next}
-                        disabled={isChanging || !handleChangeStatus}
-                        onMove={handleMove}
-                      />
-                    ) : (
-                      <span className="pp-muted-xs">Done</span>
-                    )}
-                  </TableCell>
+                  <TableCell>{formatShortDate(kra.doneAtUtc)}</TableCell>
+                  <TableCell>{formatShortDate(kra.closedAtUtc)}</TableCell>
                   <TableCell>
                     {kra.managerRating ? (
                       <StarRating value={kra.managerRating} label={kra.title} />
                     ) : (
                       <span className="pp-muted-xs">
-                        {kra.status === 'Completed' ? 'Waiting for your manager' : 'After completion'}
+                        {isGoalDone(kra.status) ? 'Waiting for your manager' : 'After completion'}
                       </span>
                     )}
                   </TableCell>
-                  {changeTools && (
-                    <TableCell>
-                      <GoalChangeCell
-                        kra={kra}
-                        isBusy={changeTools.isBusy}
-                        handleRequestChange={changeTools.handleRequestChange}
-                        handleEditGoal={changeTools.handleEditGoal}
-                      />
-                    </TableCell>
-                  )}
+                  <TableCell>
+                    <Flex direction="row" wrap="wrap" gap="2">
+                      {!next && <span className="pp-muted-xs">Done</span>}
+                      {next && kra.id && (
+                        <GoalProgressButton
+                          kraId={kra.id}
+                          next={next}
+                          disabled={isChanging || !handleChangeStatus}
+                          onMove={handleMove}
+                        />
+                      )}
+                      {changeTools && (
+                        <GoalChangeCell
+                          kra={kra}
+                          isBusy={changeTools.isBusy}
+                          handleRequestChange={changeTools.handleRequestChange}
+                          handleEditGoal={changeTools.handleEditGoal}
+                        />
+                      )}
+                    </Flex>
+                  </TableCell>
                 </TableRow>
               );
             })}
           </TableBody>
         </Table>
       </TableContainer>
-    </Card>
+      <p className="pp-muted-xs">
+        Progress only moves forward: Not started → In progress → Completed (you) → Closed (your manager).
+      </p>
+    </Section>
   );
 }
 
 export function MyGoalsEditor({
   cycleName,
+  approverName,
   initialPlan,
   handleSaveDraft,
   handleSubmitPlan,
@@ -264,6 +283,7 @@ export function MyGoalsEditor({
   cycleClosed?: boolean;
   mayEdit?: boolean;
   cycleName: string;
+  approverName?: string | null;
   initialPlan: GoalPlanDto;
   handleSaveDraft: (kras: GoalPlanFormValues['kras']) => Promise<void>;
   handleSubmitPlan: (kras: GoalPlanFormValues['kras']) => Promise<void>;
@@ -279,12 +299,16 @@ export function MyGoalsEditor({
 
   const canEdit = mayEdit && !cycleClosed && isGoalEditable(initialPlan.status);
   const readOnly = !canEdit;
+  const isSubmitted = initialPlan.status === GoalStatus.Submitted;
   const isApproved = initialPlan.status === GoalStatus.Approved || initialPlan.status === GoalStatus.Locked;
 
   const toFormValues = (plan: GoalPlanDto): GoalPlanFormValues => ({
     kras: plan.kras.map((k) => ({
       title: k.title,
       description: k.description ?? '',
+      performanceMeasure: k.performanceMeasure ?? '',
+      startDate: k.startDate ?? '',
+      endDate: k.endDate ?? '',
       category: (GOAL_CATEGORIES.find((c) => c.value === k.category)?.value ??
         'Objective') as GoalPlanFormValues['kras'][number]['category'],
     })),
@@ -333,8 +357,10 @@ export function MyGoalsEditor({
   const handleSaveGoalDraft = async (data: GoalPlanFormValues) => {
     setSavedNotice(null);
     setRemovalPending(false);
-    await handleSaveDraft(data.kras);
-    setSavedNotice('Draft saved successfully.');
+    await handleSaveDraft(data.kras).then(
+      () => setSavedNotice('Draft saved successfully.'),
+      () => undefined, // saveMutation shows the error
+    );
   };
 
   // A confirmed delete is saved at once, so it does not come back on refresh. It skips the form
@@ -344,15 +370,17 @@ export function MyGoalsEditor({
     // Nothing was ever saved, so there is nothing to delete on the server.
     if (data.kras.length === 0 && initialPlan.kras.length === 0) return;
     // The server rejects unfinished rows, so leave saving to the Save draft button.
-    const unfinished = data.kras.some((kra) => !kra.title.trim() || !kra.description.trim());
+    const unfinished = data.kras.some(
+      (kra) => !kra.title.trim() || !kra.description.trim() || !kra.startDate || !kra.endDate,
+    );
     setRemovalPending(unfinished);
     if (unfinished) return;
-    void handleSaveGoalDraft(data).catch(() => undefined); // saveMutation shows the error
+    void handleSaveGoalDraft(data);
   };
 
   const handleConfirmGoalSubmit = async (data: GoalPlanFormValues) => {
     setConfirmOpen(false);
-    await handleSubmitPlan(data.kras);
+    await handleSubmitPlan(data.kras).catch(() => undefined); // submitMutation shows the error
   };
 
   const handleOpenSubmitConfirmModal = () => {
@@ -364,13 +392,22 @@ export function MyGoalsEditor({
   };
 
   const handleAppendKraCard = () => {
-    appendKra({ title: '', description: '', category: 'Objective' });
+    appendKra({
+      title: '',
+      description: '',
+      category: 'Objective',
+      performanceMeasure: '',
+      startDate: '',
+      endDate: '',
+    });
   };
 
   const handleRemoveKraAt = (kraIndex: number) => {
     removeKra(kraIndex);
     handleRemovalPersist();
   };
+
+  const countByStatus = (status: string) => initialPlan.kras.filter((kra) => kra.status === status).length;
 
   // Feedback belongs to a Goal: matched by title, or by position while the saved plan is unchanged.
   const feedbackForKra = (index: number, title: string) =>
@@ -384,29 +421,28 @@ export function MyGoalsEditor({
         .map((comment) => ({ review, comment })),
     );
 
-  const latestChangeRequest = initialPlan.reviews.find(
-    (r) => r.decision === GoalStatus.ChangesRequested || r.decision === 'Unlocked',
-  );
+  const latestChangeRequest = initialPlan.reviews.find((r) => r.decision === GoalStatus.ChangesRequested);
 
   return (
     <PageShell data-testid="my-goals-page">
-      <Flex direction="row" align="center" justify="between" wrap="wrap" gap="3">
-        <Flex direction="col">
-          <h1 className="pp-goals-title">My Goals</h1>
-          <p className="pp-goals-subtitle">{cycleName} &bull; Write what you want to achieve this cycle.</p>
-        </Flex>
-        <StatusPill status={initialPlan.status} />
-      </Flex>
+      <PageHeader
+        title="Goal Setting"
+        subtitle={`${cycleName} • ${
+          isApproved
+            ? approverName
+              ? `Approved by ${approverName}`
+              : 'Approved goals and progress.'
+            : 'Write what you want to achieve this cycle.'
+        }`}
+        actions={<StatusPill status={initialPlan.status} />}
+      />
 
       {initialPlan.status === GoalStatus.ChangesRequested && latestChangeRequest && (
         <AlertBanner tone="warning" className="pp-goals-alert">
           <AlertCircle className="pp-goals-alert-icon" />
           <Flex direction="col">
             <Flex direction="row" className="font-semibold">
-              {latestChangeRequest.decision === 'Unlocked'
-                ? 'Unlocked by Admin'
-                : 'Changes Requested by Manager'}{' '}
-              ({latestChangeRequest.reviewerName})
+              Changes Requested by Manager ({latestChangeRequest.reviewerName})
             </Flex>
             <p className="pp-goals-alert-text">
               {latestChangeRequest.decision === 'Unlocked'
@@ -423,6 +459,29 @@ export function MyGoalsEditor({
       {savedNotice && <Toast tone="success">{savedNotice}</Toast>}
       {actionError && <Toast tone="error">{actionError}</Toast>}
 
+      <StatRow
+        stats={[
+          { label: 'Goals', value: kraFields.length },
+          {
+            label: 'Approved',
+            // A goal added after approval does not count until the manager approves it.
+            value: isApproved ? initialPlan.kras.filter((kra) => kra.editRequestStatus !== 'New').length : 0,
+          },
+          { label: 'In progress', value: countByStatus('InProgress') },
+          {
+            label: 'Completed',
+            value: `${countByStatus('Completed') + countByStatus('Closed')} of ${initialPlan.kras.length}`,
+          },
+        ]}
+      />
+
+      {isApproved && (
+        <AlertBanner tone="warning">
+          Goals are locked after your manager approves them. To change an approved goal, send an edit request
+          with a reason.
+        </AlertBanner>
+      )}
+
       {canEdit && (
         <Flex direction="row" wrap="wrap" gap="2" className="pp-goals-actions">
           <Button type="button" onClick={handleAppendKraCard} variant="secondary">
@@ -434,28 +493,31 @@ export function MyGoalsEditor({
             disabled={isSaving || isSubmitting}
             variant="secondary"
           >
-            <Save className="pp-icon-sm" /> {isSaving ? 'Saving...' : 'Save Draft'}
+            <Save className="pp-icon-sm" />{' '}
+            {isSaving ? 'Saving...' : isSubmitted ? 'Save changes' : 'Save Draft'}
           </Button>
-          <Button
-            type="button"
-            onClick={handleSubmit(handleOpenSubmitConfirmModal)}
-            disabled={watchedKras.length === 0 || isSaving || isSubmitting}
-            className="pp-goals-submit"
-          >
-            <Send className="pp-icon-sm" />
-            {isSubmitting ? 'Submitting...' : 'Submit for Approval'}
-          </Button>
+          {!isSubmitted && (
+            <Button
+              type="button"
+              onClick={handleSubmit(handleOpenSubmitConfirmModal)}
+              disabled={watchedKras.length === 0 || isSaving || isSubmitting}
+              className="pp-goals-submit"
+            >
+              <Send className="pp-icon-sm" />
+              {isSubmitting ? 'Submitting...' : 'Submit for Approval'}
+            </Button>
+          )}
         </Flex>
       )}
 
-      {kraFields.length === 0 ? (
+      {isApproved ? null : kraFields.length === 0 ? (
         <Flex direction="col" align="center" justify="center" className="pp-goals-empty">
           <Flex align="center" justify="center" className="pp-goals-empty-icon">
             <Target className="pp-icon-xl" />
           </Flex>
           <h3 className="pp-goals-empty-title">Start setting your goals</h3>
           <p className="pp-goals-empty-text">
-            Add a goal with a title, a category and a short description. Your manager will approve it.
+            Add a goal with a title, a focus area and a short description. Your manager will approve it.
           </p>
           {canEdit && (
             <Button type="button" onClick={handleAppendKraCard} size="lg" className="mt-5">
@@ -468,7 +530,7 @@ export function MyGoalsEditor({
           {kraFields.map((kraField, idx) => {
             const kraErr = errors.kras?.[idx];
             return (
-              <Card direction="col" key={kraField.id} className="p-5">
+              <Card direction="col" key={kraField.id} className="p-4">
                 <Flex direction="row" align="start" justify="between" wrap="wrap" gap="4">
                   <Flex className="pp-kra-head" direction="col">
                     <Flex direction="row" align="center" gap="2">
@@ -492,8 +554,8 @@ export function MyGoalsEditor({
                       name={`kras.${idx}.category`}
                       options={[...GOAL_CATEGORIES]}
                       disabled={readOnly}
-                      placeholder="Choose category"
-                      aria-label={`Goal ${idx + 1} category`}
+                      placeholder="Choose focus area"
+                      aria-label={`Goal ${idx + 1} focus area`}
                       aria-invalid={Boolean(kraErr?.category)}
                     />
                     <FieldError message={kraErr?.category?.message} />
@@ -506,6 +568,37 @@ export function MyGoalsEditor({
                       aria-invalid={Boolean(kraErr?.description)}
                     />
                     <FieldError message={kraErr?.description?.message} />
+                    <Input
+                      {...register(`kras.${idx}.performanceMeasure`)}
+                      disabled={readOnly}
+                      maxLength={500}
+                      placeholder="Performance measure (e.g., 99.9% uptime)"
+                      aria-label={`Goal ${idx + 1} performance measure`}
+                    />
+                    <Grid cols="1-sm-2" gap="4">
+                      <Flex direction="col" gap="1">
+                        <span className="pp-field-label">Start date</span>
+                        <Input
+                          type="date"
+                          {...register(`kras.${idx}.startDate`)}
+                          disabled={readOnly}
+                          aria-label={`Goal ${idx + 1} start date`}
+                          aria-invalid={Boolean(kraErr?.startDate)}
+                        />
+                        <FieldError message={kraErr?.startDate?.message} />
+                      </Flex>
+                      <Flex direction="col" gap="1">
+                        <span className="pp-field-label">End date</span>
+                        <Input
+                          type="date"
+                          {...register(`kras.${idx}.endDate`)}
+                          disabled={readOnly}
+                          aria-label={`Goal ${idx + 1} end date`}
+                          aria-invalid={Boolean(kraErr?.endDate)}
+                        />
+                        <FieldError message={kraErr?.endDate?.message} />
+                      </Flex>
+                    </Grid>
                   </Flex>
 
                   {!readOnly && <RemoveKraButton index={idx} onRemove={handleRemoveKraAt} />}
@@ -526,6 +619,12 @@ export function MyGoalsEditor({
           changeTools={mayEdit && !cycleClosed ? changeTools : undefined}
         />
       )}
+
+      {isApproved &&
+        kraFields.map((kraField, idx) => {
+          const comments = feedbackForKra(idx, watchedKras[idx]?.title ?? '');
+          return comments.length ? <KraFeedback key={kraField.id} comments={comments} /> : null;
+        })}
 
       {isApproved && mayEdit && !cycleClosed && handleAddGoal && (
         <AddGoalCard handleAddGoal={handleAddGoal} isAdding={isAddingGoal} />
@@ -709,6 +808,7 @@ export function MyGoalsPage() {
         handleEditGoal: handleEditApprovedGoal,
       }}
       cycleName={activeCycle.name}
+      approverName={currentUser?.l1ManagerName}
       initialPlan={resolvedPlan!}
       handleSaveDraft={handleSaveGoalPlanDraft}
       handleSubmitPlan={handleSubmitGoalPlan}

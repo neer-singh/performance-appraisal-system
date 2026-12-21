@@ -171,36 +171,6 @@ public sealed class NotificationServiceTests
     }
 
     [Fact]
-    public async Task GoalUnlockedConsumer_SendsReasonInNotificationAndEncodedEmail()
-    {
-        var fixture = new StoreFixture();
-        var emailSender = new Mock<IEmailSender>();
-        var consumer = new GoalUnlockedConsumer(emailSender.Object, fixture.Store);
-        var message = new GoalUnlockedEvent
-        {
-            CorrelationId = Guid.NewGuid(),
-            EmployeeName = "Avery",
-            EmployeeEmail = "avery@example.com",
-            UnlockedByHrName = "Morgan",
-            CycleName = "FY 2026",
-            Reason = "<urgent>",
-        };
-
-        await consumer.Consume(Context(message));
-
-        fixture.Store.GetForUser(message.EmployeeEmail).Should().ContainSingle()
-            .Which.Body.Should().Contain(message.Reason);
-        emailSender.Verify(
-            x => x.SendHtmlAsync(
-                message.EmployeeEmail,
-                message.EmployeeName,
-                It.Is<string>(subject => subject.Contains("unlocked")),
-                It.Is<string>(html => html.Contains("&lt;urgent&gt;")),
-                It.IsAny<CancellationToken>()),
-            Times.Once);
-    }
-
-    [Fact]
     public async Task AppraisalNotificationConsumer_EncodesContentAndFallsBackToEmailAsName()
     {
         var fixture = new StoreFixture();

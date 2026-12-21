@@ -110,7 +110,7 @@ public class AppraisalPhase2To4IntegrationTests(AppraisalApiFactory factory) : I
 
         HttpRequestMessage saveSelf = WithActor(HttpMethod.Put, $"/api/appraisals/cycles/{cycleId}/reviews/me/self", empId, AppRoles.Employee);
         saveSelf.Content = JsonContent.Create(new SaveSelfAppraisalRequest(
-            [new GoalSelfRatingInput(kraId, "Delivered SLO", "PR-1", 4, [.. myGoals.Kras[0].Kpis.Select(k => new KpiActualInput(k.Id, "99.95"))])],
+            [new GoalSelfRatingInput(kraId, "Delivered SLO", 4, [.. myGoals.Kras[0].Kpis.Select(k => new KpiActualInput(k.Id, "99.95"))])],
             [.. compItemIds.Select(id => new CompetencyRatingInput(id, 4, "Consistent"))]));
         HttpResponseMessage saveSelfResp = await client.SendAsync(saveSelf);
         saveSelfResp.StatusCode.Should().Be(HttpStatusCode.OK, await saveSelfResp.Content.ReadAsStringAsync());
@@ -152,8 +152,9 @@ public class AppraisalPhase2To4IntegrationTests(AppraisalApiFactory factory) : I
         (await client.SendAsync(WithActor(HttpMethod.Get, $"/api/appraisals/cycles/{cycleId}/calibration/sessions", hrId, AppRoles.Admin)))
             .StatusCode.Should().Be(HttpStatusCode.OK);
         HttpRequestMessage adjReq = WithActor(HttpMethod.Put, $"/api/appraisals/cycles/{cycleId}/calibration/sessions/{sessionId}/employees/{empId}", hrId, AppRoles.Admin);
-        adjReq.Content = JsonContent.Create(new CalibrationAdjustmentRequest(3, 2, "Confirmed"));
-        (await client.SendAsync(adjReq)).StatusCode.Should().Be(HttpStatusCode.OK);
+        adjReq.Content = JsonContent.Create(new CalibrationAdjustmentRequest(3, "Confirmed"));
+        // The review was finalized above, so its rating can no longer change
+        (await client.SendAsync(adjReq)).StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await client.SendAsync(WithActor(HttpMethod.Get, $"/api/appraisals/cycles/{cycleId}/calibration/sessions/{sessionId}", hrId, AppRoles.Admin)))
             .StatusCode.Should().Be(HttpStatusCode.OK);
         (await client.SendAsync(WithActor(HttpMethod.Get, $"/api/appraisals/cycles/{cycleId}/calibration/sessions/{sessionId}/employees/{empId}/audit", hrId, AppRoles.Admin)))
@@ -170,7 +171,7 @@ public class AppraisalPhase2To4IntegrationTests(AppraisalApiFactory factory) : I
 
         // PIP endpoints
         HttpRequestMessage createPip = WithActor(HttpMethod.Post, $"/api/appraisals/cycles/{cycleId}/pip/employee/{empId}", l1Id, AppRoles.Manager);
-        createPip.Content = JsonContent.Create(new CreatePipRequest("Goal", "Criteria", "D30", "D60", "D90"));
+        createPip.Content = JsonContent.Create(new CreatePipRequest("Goal", "Criteria", PipSteps.Of("D30", "D60", "D90")));
         HttpResponseMessage pipResp = await client.SendAsync(createPip);
         pipResp.StatusCode.Should().Be(HttpStatusCode.OK);
         PipPlanDto? pip = await pipResp.Content.ReadFromJsonAsync<PipPlanDto>();
@@ -194,12 +195,10 @@ public class AppraisalPhase2To4IntegrationTests(AppraisalApiFactory factory) : I
             req.Content = body is null ? null : JsonContent.Create(body, body.GetType());
             (await client.SendAsync(req)).StatusCode.Should().Be(HttpStatusCode.Forbidden, path);
         }
-
-        await RefusesOnOwnRecord(HttpMethod.Post, $"goals/employee/{empId}/unlock", new UnlockGoalPlanRequest("Own goals"));
-        await RefusesOnOwnRecord(HttpMethod.Put, $"calibration/sessions/{sessionId}/employees/{empId}", new CalibrationAdjustmentRequest(3, 3, "Own"));
+        await RefusesOnOwnRecord(HttpMethod.Put, $"calibration/sessions/{sessionId}/employees/{empId}", new CalibrationAdjustmentRequest(3, "Own"));
         await RefusesOnOwnRecord(HttpMethod.Post, $"compensation/employee/{empId}", new CompensationRecommendationRequest(5m, false, "Own"));
         await RefusesOnOwnRecord(HttpMethod.Post, $"compensation/{recommendationId}/admin-approval", new CompensationDecisionRequest("Approve", "Own"));
-        await RefusesOnOwnRecord(HttpMethod.Post, $"pip/employee/{empId}", new CreatePipRequest("Goal", "Criteria", "D30", "D60", "D90"));
+        await RefusesOnOwnRecord(HttpMethod.Post, $"pip/employee/{empId}", new CreatePipRequest("Goal", "Criteria", PipSteps.Of("D30", "D60", "D90")));
         await RefusesOnOwnRecord(HttpMethod.Get, $"feedback/employee/{empId}/requests");
     }
 }

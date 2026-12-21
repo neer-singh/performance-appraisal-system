@@ -81,7 +81,7 @@ export function Drawer({ open, onClose, title, subtitle, children }: DrawerProps
 
   return (
     <Sheet open={open} onClose={handleCloseDrawer} title={title}>
-      <Flex direction="row" align="start" justify="between" gap="3" className="pp-panel-head">
+      <Flex direction="row" align="start" justify="between" gap="4" className="pp-panel-head">
         <Flex direction="col" gap="1">
           <SheetTitle className="pp-card-title">{title}</SheetTitle>
           {subtitle && <p className="pp-hint-xs">{subtitle}</p>}

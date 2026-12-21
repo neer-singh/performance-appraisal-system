@@ -1,19 +1,54 @@
-import { Star } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Flex } from '@/components/ui/Layout';
+import { PERFORMANCE_BANDS } from '@/lib/appraisalUtils';
 
-const STAR_VALUES = [1, 2, 3, 4, 5];
+const SCALE = PERFORMANCE_BANDS.map(({ label }) => label);
+const FIVE_STARS = '★★★★★';
+
+/** Read-only rating: five stars filled up to the value (a decimal fills part of a star). */
+export function Stars({
+  value,
+  label,
+  names = SCALE,
+  showValue = false,
+}: {
+  value: number | null | undefined;
+  label: string;
+  names?: string[];
+  showValue?: boolean;
+}) {
+  if (!value) return <span aria-label={`Not rated: ${label}`}>—</span>;
+  const shown = Number(value.toFixed(2));
+  return (
+    <span
+      role="img"
+      aria-label={`${shown} out of 5 for ${label}`}
+      title={`${shown} · ${names[Math.round(value) - 1] ?? ''}`}
+      className="pp-stars-row"
+    >
+      <span className="pp-stars">
+        {FIVE_STARS}
+        <span className="pp-stars-fill" style={{ width: `${Math.min(value, 5) * 20}%` }}>
+          {FIVE_STARS}
+        </span>
+      </span>
+      {showValue && <span className="pp-stars-value">{shown}</span>}
+    </span>
+  );
+}
 
 function StarButton({
   value,
-  filled,
+  current,
   label,
+  title,
   disabled,
   handlePickStar,
 }: {
   value: number;
-  filled: boolean;
+  current: number;
   label: string;
+  title: string;
   disabled: boolean;
   handlePickStar: (value: number) => void;
 }) {
@@ -26,55 +61,57 @@ function StarButton({
       type="button"
       variant="ghost"
       role="radio"
-      aria-checked={filled}
+      aria-checked={value === current}
       aria-label={`${value} out of 5 for ${label}`}
+      title={title}
       disabled={disabled}
       onClick={handleClickStar}
-      className="pp-star-btn"
+      className={value <= current ? 'pp-star-btn pp-star-on' : 'pp-star-btn'}
     >
-      <Star className={filled ? 'pp-star pp-star-filled' : 'pp-star'} />
+      ★
     </Button>
   );
 }
 
-/** Five clickable stars. Pass `handlePickStar` to let the user rate; leave it out for a read-only display. */
+/** The 1 to 5 scale as stars. Pass `handlePickStar` to let the user rate; leave it out to only show. */
 export function StarRating({
   value,
   label,
   disabled = false,
+  compact = false,
+  names = SCALE,
+  emptyText = 'Not rated',
   handlePickStar,
 }: {
+  compact?: boolean;
   value: number | null | undefined;
   label: string;
   disabled?: boolean;
+  names?: string[];
+  emptyText?: string;
   handlePickStar?: (value: number) => void;
 }) {
+  if (!handlePickStar) return <Stars value={value} label={label} names={names} />;
   const current = value ?? 0;
 
-  if (!handlePickStar) {
-    return (
-      <Flex direction="row" align="center" gap="1" role="img" aria-label={`${current} out of 5 stars`}>
-        {STAR_VALUES.map((n) => (
-          <Star key={n} className={n <= current ? 'pp-star pp-star-filled' : 'pp-star'} />
-        ))}
-        <span className="pp-star-text">{current} / 5</span>
-      </Flex>
-    );
-  }
-
   return (
-    <Flex direction="row" align="center" gap="0" role="radiogroup" aria-label={`Rating for ${label}`}>
-      {STAR_VALUES.map((n) => (
-        <StarButton
-          key={n}
-          value={n}
-          filled={n <= current}
-          label={label}
-          disabled={disabled}
-          handlePickStar={handlePickStar}
-        />
-      ))}
-      <span className="pp-star-text">{current ? `${current} / 5` : 'Not rated'}</span>
+    <Flex direction="row" align="center" wrap="wrap" gap="2">
+      <Flex direction="row" wrap="nowrap" gap="0" role="radiogroup" aria-label={`Rating for ${label}`}>
+        {names.map((name, index) => (
+          <StarButton
+            key={name}
+            value={index + 1}
+            current={current}
+            label={label}
+            title={`${index + 1} · ${name}`}
+            disabled={disabled}
+            handlePickStar={handlePickStar}
+          />
+        ))}
+      </Flex>
+      {!compact && (
+        <span className="pp-muted-xs">{current ? `${current} · ${names[current - 1]}` : emptyText}</span>
+      )}
     </Flex>
   );
 }

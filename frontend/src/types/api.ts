@@ -1,5 +1,4 @@
 import {
-  AccessRequestStatus,
   AppraisalReviewStatus,
   CycleStatus,
   GoalStatus,
@@ -10,7 +9,6 @@ import {
 } from '@/types/enums';
 
 export {
-  AccessRequestStatus,
   AppraisalReviewStatus,
   CycleStatus,
   GoalStatus,
@@ -19,29 +17,6 @@ export {
   ReviewLevel,
   UserRole,
 };
-
-export interface AccessRequestDto {
-  id: string;
-  email: string;
-  fullName: string;
-  requestedRole: UserRole;
-  reason: string;
-  status: AccessRequestStatus;
-  submittedAtUtc: string;
-  reviewedAtUtc?: string | null;
-  reviewerId?: string | null;
-  reviewerName?: string | null;
-  assignedRole?: UserRole | null;
-  decisionNote?: string | null;
-}
-
-export interface MyAccessStatusDto {
-  hasAccess: boolean;
-  email: string;
-  fullName: string;
-  currentRole?: UserRole | null;
-  requests: AccessRequestDto[];
-}
 
 export interface DepartmentDto {
   id: string;
@@ -96,6 +71,7 @@ export interface AppraisalCycle {
   goalSettingEnd: string;
   minKras: number;
   maxKras: number;
+  incrementBudgetPercent?: number;
   snapshotCount: number;
   createdAtUtc: string;
   activatedAtUtc?: string | null;
@@ -122,10 +98,15 @@ export interface KraDto {
   sortOrder?: number;
   kpis: KpiDto[];
   category?: string;
+  performanceMeasure?: string;
   status?: string;
   managerRating?: number | null;
   editRequestStatus?: string;
   editRequestReason?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  doneAtUtc?: string | null;
+  closedAtUtc?: string | null;
 }
 
 export interface KraCommentDto {
@@ -158,6 +139,12 @@ export interface GoalPlanDto {
   updatedAtUtc?: string | null;
   kras: KraDto[];
   reviews: KraReviewDto[];
+}
+
+export interface TeamReviewStatusDto {
+  employeeId: string;
+  status: string;
+  selfSkipped: boolean;
 }
 
 export interface TeamGoalRowDto {
@@ -209,6 +196,8 @@ export interface IdpDto {
   employeeSignedAtUtc?: string | null;
   managerSignedAtUtc?: string | null;
   updatedAtUtc?: string | null;
+  returnReason?: string | null;
+  returnedByName?: string | null;
 }
 
 export type IdpFields = Pick<
@@ -221,6 +210,26 @@ export type IdpFields = Pick<
   | 'supportNeeded'
   | 'progressTracking'
 >;
+
+export interface TrashItemDto {
+  id: string;
+  label: string;
+}
+
+export interface DeletedRecordDto {
+  id: string;
+  label: string;
+  by: string;
+  reason: string;
+  deletedAtUtc: string;
+}
+
+export interface TeamSkillDto {
+  employeeId: string;
+  skillName: string;
+  years: number;
+  rating: number;
+}
 
 export interface SkillDto {
   id?: string;
@@ -259,7 +268,6 @@ export interface GoalsAnalyticsSummary {
 export interface GoalSelfRatingDto {
   kraId: string;
   achievementSummary: string;
-  evidenceLinks?: string | null;
   score: number;
   kpiActuals?: { kpiId: string; actualValue: string }[];
 }
@@ -301,8 +309,12 @@ export interface AppraisalReviewDto {
   overallRating?: string | null;
   overallComments?: string | null;
   developmentPlan?: string | null;
+  goalComments?: string | null;
   employeeSignedAtUtc?: string | null;
   managerSignedAtUtc?: string | null;
+  returnReason?: string | null;
+  returnedByName?: string | null;
+  selfSkippedReason?: string | null;
   id: string;
   cycleId: string;
   employeeId: string;
@@ -347,12 +359,12 @@ export interface SubmitManagerReviewRequest {
   overallRating?: string | null;
   overallComments?: string | null;
   developmentPlan?: string | null;
+  goalComments?: string | null;
 }
 
 export interface CalibrationAdjustmentDto {
   employeeId: string;
-  performance: number;
-  potential: number;
+  rating: number;
   reason: string;
   createdAtUtc: string;
 }
@@ -369,6 +381,7 @@ export interface CompensationRecommendationDto {
   employeeId: string;
   incrementPercent: number;
   promotionRecommended: boolean;
+  newJobTitle?: string | null;
   reason: string;
   status: string;
   recommendedById: string;
@@ -378,6 +391,7 @@ export interface CompensationRecommendationDto {
 }
 
 export interface PipMilestoneDto {
+  startDate?: string | null;
   id: string;
   dayNumber: number;
   dueAtUtc: string;

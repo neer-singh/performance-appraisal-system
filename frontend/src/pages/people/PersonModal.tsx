@@ -12,12 +12,13 @@ import {
   FormField,
   Grid,
   Input,
-  Modal,
   PickListField,
   ProjectField,
   Select,
   Textarea,
 } from '@/components/ui';
+
+import { FormShell } from '@/pages/people/FormShell';
 
 type PersonValues = {
   employeeCode: string;
@@ -66,16 +67,18 @@ function validate(values: PersonValues, isNew: boolean): string | null {
 /** Add or edit one person. Every field matches a line of the review form. */
 export function PersonModal({
   person,
-  open,
+  inline = false,
   managers,
   handleClosePerson,
 }: {
   person: EmployeeProfile | null;
-  open: boolean;
+  inline?: boolean;
   managers: EmployeeProfile[];
   handleClosePerson: () => void;
 }) {
   const isNew = person === null;
+  // The form on the page and the edit dialog can be open together, so their field ids differ.
+  const prefix = inline ? 'new-' : '';
   const queryClient = useQueryClient();
   const [values, setValues] = useState<PersonValues>(() => toValues(person));
   const [problem, setProblem] = useState<string | null>(null);
@@ -137,62 +140,72 @@ export function PersonModal({
   ];
 
   return (
-    <Modal
-      open={open}
-      onClose={handleClosePerson}
+    <FormShell
+      inline={inline}
+      id="add-person"
+      handleCloseShell={handleClosePerson}
       title={isNew ? 'Add a person' : `Edit ${person.fullName}`}
       description="These details fill the employee information on the review form."
       maxWidthClass="max-w-2xl"
     >
-      <Flex direction="col" gap="3">
-        <Grid cols="1-sm-2" gap="3">
-          <FormField label="Employee ID" htmlFor="person-code">
+      <Flex direction="col" gap="4">
+        <Grid cols="1-sm-2" gap="4">
+          <FormField label="Employee ID" htmlFor={`${prefix}person-code`}>
             <Input
-              id="person-code"
+              id={`${prefix}person-code`}
               value={values.employeeCode}
               onChange={handleEmployeeCodeInput}
               disabled={!isNew}
             />
           </FormField>
-          <FormField label="Full name" htmlFor="person-name">
-            <Input id="person-name" value={values.fullName} onChange={handleFullNameInput} />
+          <FormField label="Full name" htmlFor={`${prefix}person-name`}>
+            <Input id={`${prefix}person-name`} value={values.fullName} onChange={handleFullNameInput} />
           </FormField>
-          <FormField label="Work email" htmlFor="person-email">
+          <FormField label="Work email" htmlFor={`${prefix}person-email`}>
             <Input
-              id="person-email"
+              id={`${prefix}person-email`}
               type="email"
               value={values.email}
               onChange={handleEmailInput}
               disabled={!isNew}
             />
           </FormField>
-          <FormField label="Job title" htmlFor="person-title">
+          <FormField label="Job title" htmlFor={`${prefix}person-title`}>
             <PickListField
               kind="designations"
-              id="person-title"
+              id={`${prefix}person-title`}
               value={values.jobTitle}
               onChange={handleJobTitleChange}
               placeholder="Choose job title"
             />
           </FormField>
-          <FormField label="Project or team" htmlFor="person-project">
-            <ProjectField id="person-project" value={values.departmentId} onChange={handleProjectChange} />
+          <FormField label="Project or team" htmlFor={`${prefix}person-project`}>
+            <ProjectField
+              id={`${prefix}person-project`}
+              value={values.departmentId}
+              onChange={handleProjectChange}
+            />
           </FormField>
-          <FormField label="Manager" htmlFor="person-manager">
+          <FormField label="Manager" htmlFor={`${prefix}person-manager`}>
             <Select
-              id="person-manager"
+              id={`${prefix}person-manager`}
               options={managerOptions}
               value={values.managerId}
               onValueChange={handleManagerChange}
               aria-label="Manager"
             />
           </FormField>
-          <FormField label="Date of joining" htmlFor="person-joined">
-            <Input id="person-joined" type="date" value={values.joinedOn} onChange={handleJoinedInput} />
+          <FormField label="Date of joining" htmlFor={`${prefix}person-joined`}>
+            <Input
+              id={`${prefix}person-joined`}
+              type="date"
+              value={values.joinedOn}
+              onChange={handleJoinedInput}
+            />
           </FormField>
-          <FormField label="User type" htmlFor="person-type">
+          <FormField label="User type" htmlFor={`${prefix}person-type`}>
             <Select
-              id="person-type"
+              id={`${prefix}person-type`}
               options={USER_TYPES}
               value={values.userType}
               onValueChange={handleUserTypeChange}
@@ -200,10 +213,10 @@ export function PersonModal({
             />
           </FormField>
         </Grid>
-        <FormField label="Roles and responsibilities" htmlFor="person-role-resp">
+        <FormField label="Roles and responsibilities" htmlFor={`${prefix}person-role-resp`}>
           <PickListField
             kind="responsibilities"
-            id="person-role-resp"
+            id={`${prefix}person-role-resp`}
             value={values.responsibility}
             onChange={handleResponsibilityChange}
             placeholder="Choose (optional)"
@@ -212,11 +225,11 @@ export function PersonModal({
         </FormField>
         <FormField
           label="Key responsibilities"
-          htmlFor="person-key"
+          htmlFor={`${prefix}person-key`}
           hint="One per line, in the person’s own words."
         >
           <Textarea
-            id="person-key"
+            id={`${prefix}person-key`}
             rows={4}
             maxLength={2000}
             value={values.keyResponsibilities}
@@ -233,13 +246,13 @@ export function PersonModal({
         {problem && <Toast tone="error">{problem}</Toast>}
         <Flex direction="row" justify="end" gap="2">
           <Button type="button" variant="secondary" onClick={handleClosePerson}>
-            Cancel
+            {inline ? 'Clear' : 'Cancel'}
           </Button>
           <Button type="button" onClick={handleSavePerson} disabled={saveMutation.isPending}>
-            {saveMutation.isPending ? 'Saving...' : isNew ? 'Add person' : 'Save changes'}
+            {saveMutation.isPending ? 'Saving...' : isNew ? 'Save person' : 'Save changes'}
           </Button>
         </Flex>
       </Flex>
-    </Modal>
+    </FormShell>
   );
 }

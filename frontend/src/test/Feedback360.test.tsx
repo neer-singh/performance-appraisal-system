@@ -42,6 +42,7 @@ describe('360 feedback', () => {
     const user = userEvent.setup();
     renderAs(UserRole.Employee);
 
+    await user.click(await screen.findByRole('button', { name: 'Give feedback on Asha' }));
     await user.type(await screen.findByLabelText('Feedback comment for Asha'), 'Helpful');
     await user.click(screen.getByRole('radio', { name: '3 out of 5 for Asha' }));
     await user.click(screen.getByRole('button', { name: 'Submit Feedback' }));

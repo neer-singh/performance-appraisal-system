@@ -1,7 +1,7 @@
 /* Base looks of controls sit in `components`, so a utility written at the call site still wins. */
 @layer components {
   .pp-badge {
-    @apply inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold;
+    @apply inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold;
   }
 
   .pp-badge-slate {
@@ -85,11 +85,11 @@
   }
 
   .pp-btn-sm {
-    @apply min-h-[34px] px-3 py-1.5 text-xs;
+    @apply min-h-[34px] px-3 py-2 text-xs;
   }
 
   .pp-btn-lg {
-    @apply min-h-[42px] px-5 py-2.5 text-sm;
+    @apply min-h-[42px] px-5 py-2 text-sm;
   }
 
   .pp-btn-icon {
@@ -173,7 +173,7 @@
   }
 
   .pp-table-head {
-    @apply border-b border-border px-4 py-2.5 text-[11px] font-semibold tracking-wider whitespace-nowrap text-subtle-foreground uppercase;
+    @apply border-b border-border px-4 py-2 text-xs font-semibold tracking-wider whitespace-nowrap text-subtle-foreground uppercase;
   }
 
   .pp-table-cell-base {
@@ -185,7 +185,7 @@
   }
 
   .pp-tab {
-    @apply min-h-[34px] rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-muted-foreground transition-all hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-[0_2px_6px_rgba(15,23,42,0.08)];
+    @apply min-h-[34px] rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap text-muted-foreground transition-all hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-[0_2px_6px_rgba(15,23,42,0.08)];
   }
 
   .pp-status-pill {
@@ -200,7 +200,7 @@
   }
 
   .pp-brand-card {
-    @apply w-full gap-1.5 rounded-xl bg-white px-3.5 py-3 shadow-sm;
+    @apply w-full gap-2 rounded-xl bg-white px-3 py-3 shadow-sm;
   }
 
   .pp-brand-inline {
@@ -208,11 +208,11 @@
   }
 
   .pp-brand-caption {
-    @apply font-mono text-[9px] font-semibold tracking-[0.16em] text-muted-foreground uppercase leading-none;
+    @apply text-[9px] font-semibold tracking-[0.16em] text-muted-foreground uppercase leading-none;
   }
 
   .pp-brand-compact {
-    @apply min-w-0 shrink items-center rounded-md bg-white px-2 py-1.5;
+    @apply min-w-0 shrink items-center rounded-lg bg-white px-2 py-2;
   }
 
   .pp-brand-compact-img {
@@ -232,15 +232,15 @@
   }
 
   .pp-card-body {
-    @apply p-4 sm:p-5;
+    @apply p-4 sm:p-4;
   }
 
   .pp-stat-label {
-    @apply text-[11px] font-semibold tracking-wider text-subtle-foreground uppercase;
+    @apply text-xs font-semibold tracking-wider text-subtle-foreground uppercase;
   }
 
   .pp-stat-value {
-    @apply mt-1.5 font-mono text-2xl font-bold tabular-nums;
+    @apply mt-1.5 text-2xl font-bold tabular-nums;
   }
 
   .pp-stat-hint {
@@ -304,7 +304,7 @@
   }
 
   .pp-field-error {
-    @apply mt-1 text-[11px] font-normal text-red-600;
+    @apply mt-1 text-xs font-normal text-red-600;
   }
 
   .pp-page-title {
@@ -320,7 +320,7 @@
   }
 
   .pp-field-hint {
-    @apply text-[11px] text-subtle-foreground;
+    @apply text-xs text-subtle-foreground;
   }
 
   .pp-check-label {
@@ -348,7 +348,7 @@
   }
 
   .pp-person-meta {
-    @apply text-[11px] font-normal;
+    @apply text-xs font-normal;
   }
 
   .pp-person-list {
@@ -372,7 +372,7 @@
   }
 
   .pp-section-head {
-    @apply flex-row items-start justify-between gap-3;
+    @apply flex-row flex-wrap items-start justify-between gap-4;
   }
 }
 
@@ -381,7 +381,7 @@
     @apply fixed bottom-4 right-4 left-4 z-[100] flex flex-col items-end gap-2 pointer-events-none sm:left-auto;
   }
   .pp-flash {
-    @apply flex-row items-center gap-3 w-full sm:w-96 rounded-lg border bg-white p-3 text-sm shadow-lg pointer-events-auto;
+    @apply flex-row items-center gap-4 w-full sm:w-96 rounded-lg border bg-white p-4 text-sm shadow-lg pointer-events-auto;
   }
   .pp-flash-success {
     @apply border-emerald-300 bg-emerald-50 text-emerald-900;
@@ -398,16 +398,69 @@
 }
 
 @layer components {
+  .pp-rate-btn {
+    @apply h-auto rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold whitespace-nowrap text-muted-foreground;
+  }
+  .pp-rate-on {
+    @apply border-primary bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground;
+  }
+  .pp-nowrap {
+    @apply whitespace-nowrap;
+  }
+  .pp-stars-row {
+    @apply inline-flex items-center gap-2;
+  }
+  .pp-stars {
+    @apply relative inline-block text-base leading-none tracking-wide whitespace-nowrap text-muted-foreground/40;
+  }
+  .pp-stars-fill {
+    @apply absolute top-0 left-0 overflow-hidden text-primary;
+  }
+  .pp-stars-fill-text {
+    @apply text-primary;
+  }
+  .pp-stars-value {
+    @apply text-xs text-muted-foreground;
+  }
   .pp-star-btn {
-    @apply rounded-md p-0.5 transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:scale-100;
+    @apply h-auto min-w-0 px-0.5 py-1 text-2xl leading-none text-muted-foreground/40;
   }
-  .pp-star {
-    @apply h-5 w-5 text-zinc-300;
+  .pp-star-on {
+    @apply text-primary hover:text-primary;
   }
-  .pp-star-filled {
-    @apply fill-amber-400 text-amber-400;
+}
+
+/* Phones: a table row becomes a card of "column name: value" lines. */
+@layer utilities {
+  @media screen and (width < 48rem) {
+    .pp-table {
+      @apply block min-w-0;
+    }
+    .pp-table thead {
+      @apply sr-only;
+    }
+    .pp-table tbody {
+      @apply flex flex-col gap-4 divide-y-0;
+    }
+    .pp-table tr {
+      @apply block rounded-xl border border-border p-4;
+    }
+    .pp-table td {
+      @apply flex items-start justify-between gap-4 px-0 py-1 text-right [overflow-wrap:anywhere] whitespace-normal;
+    }
+    /* A long name inside a button wraps instead of being cut off. */
+    .pp-table td > * {
+      @apply h-auto min-w-0 whitespace-normal;
+    }
+    .pp-table td[data-label]:not([data-label=''])::before {
+      content: attr(data-label);
+      @apply shrink-0 text-left font-normal text-muted-foreground;
+    }
   }
-  .pp-star-text {
-    @apply ml-2 text-xs font-medium text-muted-foreground;
+}
+
+@layer utilities {
+  .pp-stat-row > * {
+    @apply min-w-[calc(50%-0.5rem)] flex-1 lg:min-w-0;
   }
 }

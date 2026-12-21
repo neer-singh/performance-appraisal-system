@@ -127,7 +127,7 @@ function CompetencyEditor({ framework }: { framework: CompetencyFrameworkDto | n
 
   return (
     <Card direction="col" className="p-4">
-      <Flex direction="col" gap="3">
+      <Flex direction="col" gap="4">
         <p className="pp-muted-xs">
           Everyone is rated on these from 1 to 5, along with their goals. Reviews already finished keep the
           list they were rated on. A new list applies to reviews not yet rated.

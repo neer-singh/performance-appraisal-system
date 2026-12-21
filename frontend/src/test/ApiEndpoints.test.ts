@@ -39,27 +39,6 @@ describe('API endpoint contracts', () => {
       { invoke: () => api.activateCycle('c1'), method: 'POST', url: '/api/org/cycles/c1/activate' },
       // Admin Portal user & reporting tree endpoints
       { invoke: api.getAdminUsers, method: 'GET', url: '/api/org/admin/users' },
-      { invoke: api.getMyAccessStatus, method: 'GET', url: '/api/org/access-requests/me' },
-      {
-        invoke: () =>
-          api.submitAccessRequest({
-            requestedRole: UserRole.Employee,
-            reason: 'Need access to annual goals',
-          }),
-        method: 'POST',
-        url: '/api/org/access-requests',
-      },
-      { invoke: api.getAdminAccessRequests, method: 'GET', url: '/api/org/admin/access-requests' },
-      {
-        invoke: () =>
-          api.reviewAccessRequest('req-1', {
-            decision: 'Approved',
-            assignedRole: UserRole.Employee,
-            departmentId: 'd1',
-          }),
-        method: 'POST',
-        url: '/api/org/admin/access-requests/req-1/review',
-      },
       {
         invoke: () =>
           api.createUser({
@@ -107,11 +86,6 @@ describe('API endpoint contracts', () => {
         invoke: () => api.reviewEmployeeGoals('c1', 'e1', 'Approved'),
         method: 'POST',
         url: '/api/appraisals/cycles/c1/goals/employee/e1/review',
-      },
-      {
-        invoke: () => api.unlockEmployeeGoals('c1', 'e1', 'Correction'),
-        method: 'POST',
-        url: '/api/appraisals/cycles/c1/goals/employee/e1/unlock',
       },
       {
         invoke: () => api.getCompetencyFrameworks(),
@@ -213,8 +187,7 @@ describe('API endpoint contracts', () => {
       {
         invoke: () =>
           api.saveCalibrationAdjustment('c1', 's1', 'e1', {
-            performance: 4,
-            potential: 4,
+            rating: 4,
             reason: 'Evidence',
           }),
         method: 'PUT',
@@ -266,9 +239,7 @@ describe('API endpoint contracts', () => {
           api.createPip('c1', 'e1', {
             goal: 'Improve',
             successCriteria: 'Measurable',
-            day30Objective: '30',
-            day60Objective: '60',
-            day90Objective: '90',
+            steps: [{ objective: 'Triage daily', startDate: '2026-11-01', endDate: '2026-11-15' }],
           }),
         method: 'POST',
         url: '/api/appraisals/cycles/c1/pip/employee/e1',

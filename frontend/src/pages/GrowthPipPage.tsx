@@ -1,3 +1,5 @@
+import { NavTab } from '@/types/enums';
+import { useOpenPerson } from '@/lib/openPerson';
 import { usePermissions } from '@/context/usePermissions';
 import { ConfirmButton } from '@/components/ui/ConfirmButton';
 import { Toast } from '@/components/ui/Toast';
@@ -10,7 +12,7 @@ import React, { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
-import { useForm } from 'react-hook-form';
+import { useFieldArray, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
@@ -31,12 +33,23 @@ import {
   LoadingSkeleton,
   Modal,
   PageHeader,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableHeader,
+  TableRow,
 } from '@/components/ui';
+import { Steps } from '@/components/ui/Steps';
 import type { PipMilestoneDto, PipPlanDto } from '@/types/api';
 
 export function GrowthPipPage() {
   return <LiveGrowthPipPage />;
 }
+
+const MAX_STEPS = 12;
+const BLANK_STEP = { objective: '', startDate: '', endDate: '' };
 
 const createPipSchema = z.object({
   goal: z.string().trim().min(1, 'Improvement Plan goal is required').max(1000, 'Maximum 1000 characters'),
@@ -45,21 +58,21 @@ const createPipSchema = z.object({
     .trim()
     .min(1, 'Success criteria are required')
     .max(4000, 'Maximum 4000 characters'),
-  day30Objective: z
-    .string()
-    .trim()
-    .min(1, 'Day 30 objective is required')
-    .max(1000, 'Maximum 1000 characters'),
-  day60Objective: z
-    .string()
-    .trim()
-    .min(1, 'Day 60 objective is required')
-    .max(1000, 'Maximum 1000 characters'),
-  day90Objective: z
-    .string()
-    .trim()
-    .min(1, 'Day 90 objective is required')
-    .max(1000, 'Maximum 1000 characters'),
+  steps: z
+    .array(
+      z
+        .object({
+          objective: z.string().trim().min(1, 'Say what to do').max(1000, 'Maximum 1000 characters'),
+          startDate: z.string().min(1, 'Start date is required'),
+          endDate: z.string().min(1, 'End date is required'),
+        })
+        .refine((step) => !step.endDate || step.endDate >= step.startDate, {
+          message: 'The end date cannot be before the start date.',
+          path: ['endDate'],
+        }),
+    )
+    .min(1)
+    .max(MAX_STEPS),
 });
 
 type CreatePipFormValues = z.infer<typeof createPipSchema>;
@@ -90,29 +103,35 @@ function PipMilestoneRow({
   };
 
   return (
-    <Grid className="pp-pip-row">
-      <Badge tone={BadgeTone.Slate}>Day {milestone.dayNumber}</Badge>
-      <Flex direction="col">
-        <Flex className="pp-label-sm">{milestone.objective}</Flex>
-        <Flex className="pp-muted-xs">Due {formatShortDate(milestone.dueAtUtc)}</Flex>
-      </Flex>
-      <Select
-        value={milestone.status}
-        onValueChange={handleMilestoneStatusChange}
-        aria-label={`Day ${milestone.dayNumber} status`}
-        disabled={!canEdit || planStatus !== PipStatus.Active || isPending}
-        data-testid="milestone-status-change-select"
-        size="sm"
-        className="w-auto"
-        options={[
-          { value: PipMilestoneStatus.Pending, label: 'Pending' },
-          { value: PipMilestoneStatus.InProgress, label: 'In Progress' },
-          { value: PipMilestoneStatus.Completed, label: 'Completed' },
-        ]}
-      />
-    </Grid>
+    <TableRow>
+      <TableCell>{milestone.objective}</TableCell>
+      <TableCell>{formatShortDate(milestone.startDate)}</TableCell>
+      <TableCell>{formatShortDate(milestone.dueAtUtc)}</TableCell>
+      <TableCell>
+        <Select
+          value={milestone.status}
+          onValueChange={handleMilestoneStatusChange}
+          aria-label={`Status of ${milestone.objective}`}
+          disabled={!canEdit || planStatus !== PipStatus.Active || isPending}
+          data-testid="milestone-status-change-select"
+          size="sm"
+          className="w-auto"
+          options={[
+            { value: PipMilestoneStatus.Pending, label: 'Pending' },
+            { value: PipMilestoneStatus.InProgress, label: 'In Progress' },
+            { value: PipMilestoneStatus.Completed, label: 'Completed' },
+          ]}
+        />
+      </TableCell>
+    </TableRow>
   );
 }
+
+const planStage = (plan: PipPlanDto) => {
+  if (plan.status === PipStatus.Active) return 3;
+  if (plan.status !== PipStatus.PendingApprovals) return 4;
+  return plan.cosignedAtUtc ? 2 : 1;
+};
 
 function LivePipPlanCard({
   plan,
@@ -188,7 +207,7 @@ function LivePipPlanCard({
   return (
     <Card>
       <CardHeader>
-        <Flex direction="row" align="start" justify="between" wrap="wrap" gap="3">
+        <Flex direction="row" align="start" justify="between" wrap="wrap" gap="4">
           <Flex direction="col">
             <CardTitle>{plan.goal}</CardTitle>
             <CardDescription>
@@ -208,12 +227,17 @@ function LivePipPlanCard({
           </Badge>
         </Flex>
       </CardHeader>
-      <CardContent className="gap-5">
+      <CardContent className="gap-4">
+        <Steps
+          label="Plan stages"
+          steps={['Created', 'Admin approval', 'Employee acknowledgement', 'In progress', 'Closed']}
+          current={planStage(plan)}
+        />
         <Flex direction="row" className="pp-pip-panel">
           <strong>Success criteria:</strong> {plan.successCriteria}
         </Flex>
         {plan.status === PipStatus.PendingApprovals && (
-          <Grid cols="1-md-2" gap="3" className="pp-pip-alert">
+          <Grid cols="1-md-2" gap="4" className="pp-pip-alert">
             <Flex direction="col" className="text-sm">
               <Flex className="font-semibold">Admin approval</Flex>
               <Flex className="text-xs">
@@ -259,46 +283,73 @@ function LivePipPlanCard({
           </Grid>
         )}
         <Flex direction="col">
-          <h3 className="pp-pip-heading">Milestones</h3>
-          <Flex className="gap-2" direction="col">
-            {plan.milestones.map((milestone) => (
-              <PipMilestoneRow
-                key={milestone.id}
-                planId={plan.id}
-                planStatus={plan.status}
-                milestone={milestone}
-                isPending={isMilestonePending}
-                canEdit={!isEmployee}
-                handleChangeStatus={handleMilestoneStatusChange}
-              />
-            ))}
+          <Flex direction="row" align="center" justify="between" gap="2">
+            <h3 className="pp-pip-heading">Steps</h3>
+            <Badge tone={BadgeTone.Crimson}>Confidential</Badge>
           </Flex>
+          <TableContainer>
+            <Table aria-label="Steps">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Step</TableHead>
+                  <TableHead>Start</TableHead>
+                  <TableHead>End</TableHead>
+                  <TableHead>Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {plan.milestones.map((milestone) => (
+                  <PipMilestoneRow
+                    key={milestone.id}
+                    planId={plan.id}
+                    planStatus={plan.status}
+                    milestone={milestone}
+                    isPending={isMilestonePending}
+                    canEdit={!isEmployee}
+                    handleChangeStatus={handleMilestoneStatusChange}
+                  />
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
         </Flex>
         {plan.status === PipStatus.Active && (
           <Flex direction="col">
             <Flex direction="row" align="center" justify="between" wrap="wrap" gap="2">
               <h3 className="pp-heading-sm">Coaching Check-Ins</h3>
-              <Button size="sm" variant="secondary" onClick={handleOpenPlanCheckIn}>
+              <Button size="sm" onClick={handleOpenPlanCheckIn}>
                 <Plus className="pp-icon" />
                 Log Check-In
               </Button>
             </Flex>
-            <Flex className="pp-pip-actions" direction="col">
-              {plan.checkIns.map((entry) => (
-                <Flex direction="col" key={entry.id} className="pp-tile">
-                  <Flex direction="row" justify="between" className="pp-pip-label">
-                    <span>
-                      {entry.authorId === currentUserId
-                        ? 'You'
-                        : (authorNames.get(entry.authorId) ?? 'Manager or Admin')}
-                    </span>
-                    <span>{formatDateTime(entry.createdAtUtc)}</span>
-                  </Flex>
-                  <p>{entry.note}</p>
-                </Flex>
-              ))}
-              {plan.checkIns.length === 0 && <p className="pp-muted-xs">No check-ins recorded.</p>}
-            </Flex>
+            {plan.checkIns.length === 0 ? (
+              <p className="pp-muted-xs">No check-ins recorded.</p>
+            ) : (
+              <TableContainer>
+                <Table aria-label="Coaching check-ins">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>By</TableHead>
+                      <TableHead>Note</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {plan.checkIns.map((entry) => (
+                      <TableRow key={entry.id}>
+                        <TableCell>{formatDateTime(entry.createdAtUtc)}</TableCell>
+                        <TableCell>
+                          {entry.authorId === currentUserId
+                            ? 'You'
+                            : (authorNames.get(entry.authorId) ?? 'Manager or Admin')}
+                        </TableCell>
+                        <TableCell>{entry.note}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
           </Flex>
         )}
         {canClose && (
@@ -345,7 +396,8 @@ function LiveGrowthPipPage() {
   const { activeCycle, currentUser, selectedUserId } = useAuth();
   const queryClient = useQueryClient();
   const cycleId = activeCycle?.id ?? '';
-  const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
+  const asked = useOpenPerson(NavTab.GrowthPip);
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState(asked?.id ?? '');
   const [createOpen, setCreateOpen] = useState(false);
   const [checkInPlanId, setCheckInPlanId] = useState<string | null>(null);
   const [acknowledgements, setAcknowledgements] = useState<Record<string, string>>({});
@@ -356,11 +408,11 @@ function LiveGrowthPipPage() {
     defaultValues: {
       goal: '',
       successCriteria: '',
-      day30Objective: '',
-      day60Objective: '',
-      day90Objective: '',
+      steps: [BLANK_STEP],
     },
   });
+  const stepList = useFieldArray({ control: createForm.control, name: 'steps' });
+  const handleAddStep = () => stepList.append(BLANK_STEP);
   const checkInForm = useForm<CheckInFormValues>({
     resolver: zodResolver(checkInSchema),
     mode: 'onChange',
@@ -521,8 +573,8 @@ function LiveGrowthPipPage() {
   return (
     <PageShell data-testid="growth-pip-page">
       <PageHeader
-        title="Improvement Plans"
-        subtitle="Plans to help someone improve, with milestones and check-ins for this cycle."
+        title="Performance Improvement Plan (PIP)"
+        subtitle="A private, time-bound plan to help someone improve."
         actions={
           <>
             {canManagePips && (
@@ -537,7 +589,7 @@ function LiveGrowthPipPage() {
 
       {canManagePips && (
         <Label className="pp-narrow-form">
-          Employee
+          Select Improvement Plan employee
           <Select
             value={employeeId}
             onValueChange={handleSelectPipEmployee}
@@ -560,7 +612,7 @@ function LiveGrowthPipPage() {
         <AlertBanner>
           {!canManagePips
             ? 'No Improvement Plan is associated with your account.'
-            : `No Improvement Plan plans for ${employeeName}.`}
+            : `No Improvement Plan yet for ${employeeName}.`}
         </AlertBanner>
       )}
       {mutationError && (
@@ -596,7 +648,7 @@ function LiveGrowthPipPage() {
         open={createOpen}
         onClose={handleCloseCreatePipModal}
         title={`Create Improvement Plan for ${employeeName}`}
-        description="All three milestone objectives are required. An admin must approve it first. Only then does the employee see it and acknowledge it."
+        description="Add each step with its start and end date. An admin must approve it first. Only then does the employee see it and acknowledge it."
       >
         <form className="space-y-3" onSubmit={createForm.handleSubmit(handleSubmitCreatePipForm)}>
           <FormField
@@ -613,17 +665,48 @@ function LiveGrowthPipPage() {
           >
             <Textarea id="create-success-criteria-input" {...createForm.register('successCriteria')} />
           </FormField>
-          {([30, 60, 90] as const).map((day) => {
-            const key = `day${day}Objective` as const;
-            const fieldError = createForm.formState.errors[key];
+          {stepList.fields.map((field, index) => {
+            const errors = createForm.formState.errors.steps?.[index];
+            // Say what is missing only for a field the person has already visited.
+            const touched = createForm.formState.touchedFields.steps?.[index];
             return (
-              <Label key={day} className="pp-stack">
-                Day {day} Objective
-                <Input {...createForm.register(key)} />
-                <FieldError message={fieldError?.message} />
-              </Label>
+              <Grid key={field.id} cols="1-sm-3" gap="4">
+                <Label className="pp-stack">
+                  Step {index + 1}
+                  <Input
+                    aria-label={`Step ${index + 1}`}
+                    {...createForm.register(`steps.${index}.objective`)}
+                  />
+                  <FieldError message={touched?.objective ? errors?.objective?.message : undefined} />
+                </Label>
+                <Label className="pp-stack">
+                  Start date
+                  <Input
+                    type="date"
+                    aria-label={`Step ${index + 1} start date`}
+                    {...createForm.register(`steps.${index}.startDate`)}
+                  />
+                  <FieldError message={touched?.startDate ? errors?.startDate?.message : undefined} />
+                </Label>
+                <Label className="pp-stack">
+                  End date
+                  <Input
+                    type="date"
+                    aria-label={`Step ${index + 1} end date`}
+                    {...createForm.register(`steps.${index}.endDate`)}
+                  />
+                  <FieldError message={touched?.endDate ? errors?.endDate?.message : undefined} />
+                </Label>
+              </Grid>
             );
           })}
+          {stepList.fields.length < MAX_STEPS && (
+            <Flex direction="row">
+              <Button type="button" variant="secondary" size="sm" onClick={handleAddStep}>
+                Add step
+              </Button>
+            </Flex>
+          )}
           {createMutation.isError && (
             <Toast tone="error">{getErrorMessage(createMutation.error, 'Unable to create the plan.')}</Toast>
           )}

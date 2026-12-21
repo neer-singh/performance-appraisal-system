@@ -7,7 +7,13 @@ namespace AppraisalService.Validators;
 public static class GoalOptions
 {
     public static readonly string[] Categories = ["Objective", "Behaviour", "Innovative", "PersonalDevelopment"];
-    public static readonly string[] Statuses = ["NotStarted", "InProgress", "Completed"];
+    public static readonly string[] Statuses = ["NotStarted", "InProgress", "Completed", "Closed"];
+
+    public const string DateOrder = "The end date cannot be before the start date.";
+
+    public static bool DatesInOrder(DateOnly? start, DateOnly? end) => start is null || end is null || end >= start;
+
+    public static bool IsDone(string status) => status is "Completed" or "Closed";
 
     public static int StatusRank(string? status) => Array.FindIndex(Statuses, x => x == status);
 }
@@ -35,7 +41,7 @@ public class KpiInputValidator : AbstractValidator<KpiInput>
             .WithMessage("Target must be a number.");
         RuleFor(x => x)
             .Must(k => !string.Equals(k.Unit?.Trim(), "%", StringComparison.Ordinal)
-                || !decimal.TryParse(k.TargetValue?.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v)
+                || !decimal.TryParse(k.TargetValue?.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out decimal v)
                 || (v >= 0m && v <= 100m))
             .WithMessage("A percent target must be between 0 and 100.");
         RuleFor(x => x.MeasurementMethod).MaximumLength(500);
@@ -51,9 +57,13 @@ public class KraInputValidator : AbstractValidator<KraInput>
     {
         RuleFor(x => x.Title).NotEmpty().MaximumLength(200);
         RuleFor(x => x.Description).MaximumLength(2000);
+        RuleFor(x => x.PerformanceMeasure).MaximumLength(500);
+        RuleFor(x => x.EndDate)
+            .Must((goal, end) => GoalOptions.DatesInOrder(goal.StartDate, end))
+            .WithMessage(GoalOptions.DateOrder);
         RuleFor(x => x.Category)
             .Must(c => GoalOptions.Categories.Contains(c))
-            .WithMessage("Category must be one of: Objective, Behaviour, Innovative, PersonalDevelopment.");
+            .WithMessage("Focus area must be one of: Objective, Behaviour, Innovative, PersonalDevelopment.");
         RuleForEach(x => x.Kpis)
             .Cascade(CascadeMode.Stop)
             .NotNull()
@@ -94,13 +104,5 @@ public class ReviewGoalPlanValidator : AbstractValidator<ReviewGoalPlanRequest>
         RuleFor(x => x.KraComments).Must(comments => comments is null || comments.Count <= 20)
             .WithMessage("Too many goal comments.");
         RuleForEach(x => x.KraComments).ChildRules(c => c.RuleFor(k => k.Comment).MaximumLength(1000));
-    }
-}
-
-public class UnlockGoalPlanValidator : AbstractValidator<UnlockGoalPlanRequest>
-{
-    public UnlockGoalPlanValidator()
-    {
-        RuleFor(x => x.Reason).NotEmpty().MinimumLength(5).MaximumLength(1000);
     }
 }

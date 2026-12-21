@@ -1,28 +1,34 @@
-import { StarRating } from '@/components/ui/StarRating';
+import { StarRating, Stars } from '@/components/ui/StarRating';
 import { usePermissions } from '@/context/usePermissions';
 import { Toast } from '@/components/ui/Toast';
 import { useCycleClosed } from '@/context/useCycleClosed';
 import React, { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
 import { getErrorMessage } from '@/lib/utils';
 import { BadgeTone } from '@/types/enums';
+import { PERFORMANCE_BANDS } from '@/lib/appraisalUtils';
 import type { DirectoryEntry, FeedbackResultDto, FeedbackTaskDto } from '@/types/api';
 import {
   AlertBanner,
   Badge,
   Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   Flex,
+  Grid,
   Label,
   LoadingSkeleton,
   PageHeader,
   PageShell,
+  Section,
+  StatRow,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableHeader,
+  TableRow,
   Textarea,
 } from '@/components/ui';
 import { PersonSearch } from '@/components/ui/PersonSearch';
@@ -32,18 +38,20 @@ function TaskRow({ cycleId, task }: { cycleId: string; task: FeedbackTaskDto }) 
   const [score, setScore] = useState(0);
   const [comment, setComment] = useState('');
   const cycleClosed = useCycleClosed();
+  const [open, setOpen] = useState(false);
   const submit = useMutation({
     mutationFn: () => api.submitFeedback(cycleId, task.id, { score, comment }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['feedback-tasks', cycleId] }),
   });
 
+  const handleOpenFeedbackForm = () => setOpen(true);
   const handlePickFeedbackStar = (value: number) => setScore(value);
   const handleCommentChange = (event: React.ChangeEvent<HTMLTextAreaElement>) =>
     setComment(event.target.value);
   const handleSubmitFeedbackTask = () => submit.mutate();
 
   return (
-    <Flex direction="col" gap="3" className="pp-feedback-item">
+    <Flex direction="col" gap="4" className="pp-feedback-item">
       <Flex direction="row" justify="between" align="center" gap="2">
         <span className="pp-heading-sm">Feedback on {task.employeeName}</span>
         <Badge tone={task.submittedAtUtc ? BadgeTone.Emerald : BadgeTone.Amber}>
@@ -51,7 +59,18 @@ function TaskRow({ cycleId, task }: { cycleId: string; task: FeedbackTaskDto }) 
         </Badge>
       </Flex>
       {task.note && <p className="pp-hint-xs">{task.note}</p>}
-      {!task.submittedAtUtc && !cycleClosed && (
+      {!task.submittedAtUtc && !cycleClosed && !open && (
+        <Button
+          size="sm"
+          variant="secondary"
+          className="self-start"
+          aria-label={`Give feedback on ${task.employeeName}`}
+          onClick={handleOpenFeedbackForm}
+        >
+          Give feedback
+        </Button>
+      )}
+      {!task.submittedAtUtc && !cycleClosed && open && (
         <>
           <StarRating value={score} label={task.employeeName} handlePickStar={handlePickFeedbackStar} />
           <Textarea
@@ -77,57 +96,26 @@ function TaskRow({ cycleId, task }: { cycleId: string; task: FeedbackTaskDto }) 
   );
 }
 
-/** Average, response rate and a 1-5 spread of the ratings that have come back. */
-function RatingSummary({ results }: { results: FeedbackResultDto[] }) {
-  const rated = results.filter((r) => r.submittedAtUtc && typeof r.score === 'number');
-  if (results.length === 0) return null;
-  const average = rated.length ? rated.reduce((sum, r) => sum + (r.score ?? 0), 0) / rated.length : null;
-
+/** How the returned ratings are spread over the 1 to 5 scale. */
+function RatingSpread({ rated }: { rated: FeedbackResultDto[] }) {
   return (
-    <Flex direction="col" gap="3" className="pp-feedback-summary" data-testid="feedback-rating-summary">
-      <Flex direction="row" wrap="wrap" gap="6">
-        <Flex direction="col">
-          <span className="pp-feedback-figure">{average === null ? '—' : average.toFixed(1)}</span>
-          <span className="pp-hint-xs">Average rating out of 5</span>
-        </Flex>
-        <Flex direction="col">
-          <span className="pp-feedback-figure">
-            {rated.length} of {results.length}
-          </span>
-          <span className="pp-hint-xs">People have replied</span>
-        </Flex>
-      </Flex>
-      <Flex direction="col" gap="1" aria-label="How the ratings are spread">
-        {[5, 4, 3, 2, 1].map((score) => {
-          const count = rated.filter((r) => r.score === score).length;
-          const percent = rated.length ? Math.round((count / rated.length) * 100) : 0;
-          return (
-            <Flex key={score} direction="row" align="center" gap="2" className="pp-feedback-bar-row">
-              <span className="pp-feedback-bar-label">{score} / 5</span>
-              <Flex className="pp-feedback-bar-track">
-                <Flex className="pp-feedback-bar-fill" style={{ width: `${percent}%` }} />
-              </Flex>
-              <span className="pp-feedback-bar-count">{count}</span>
+    <Section title="How the ratings are spread" data-testid="feedback-rating-summary">
+      {PERFORMANCE_BANDS.map(({ band, label }) => {
+        const count = rated.filter((r) => r.score === band).length;
+        const percent = rated.length ? Math.round((count / rated.length) * 100) : 0;
+        return (
+          <Flex key={band} direction="row" align="center" gap="2" className="pp-feedback-bar-row">
+            <span className="pp-feedback-bar-label">
+              <Stars value={band} label={label} />
+            </span>
+            <Flex className="pp-feedback-bar-track">
+              <Flex className="pp-feedback-bar-fill" style={{ width: `${percent}%` }} />
             </Flex>
-          );
-        })}
-      </Flex>
-    </Flex>
-  );
-}
-
-function ResultRow({ result }: { result: FeedbackResultDto }) {
-  return (
-    <Flex direction="col" gap="1" className="pp-feedback-card">
-      <Flex direction="row" justify="between" align="center" gap="2">
-        <span className="font-semibold">{result.providerName}</span>
-        <Badge tone={result.submittedAtUtc ? BadgeTone.Emerald : BadgeTone.Amber}>
-          {result.submittedAtUtc ? `${result.score} / 5` : 'Waiting'}
-        </Badge>
-      </Flex>
-      {result.comment && <p>{result.comment}</p>}
-      <p className="pp-hint-xs">Requested by {result.requestedByName}</p>
-    </Flex>
+            <span className="pp-feedback-bar-count">{count}</span>
+          </Flex>
+        );
+      })}
+    </Section>
   );
 }
 
@@ -150,6 +138,12 @@ function ManageFeedback({ cycleId }: { cycleId: string }) {
     queryFn: () => api.getFeedbackResults(cycleId, employeeId),
     enabled: Boolean(employeeId),
   });
+  const everyone = useQueries({
+    queries: (employeeId ? [] : (sent.data ?? [])).map((item) => ({
+      queryKey: ['feedback-results', cycleId, item.employeeId],
+      queryFn: () => api.getFeedbackResults(cycleId, item.employeeId),
+    })),
+  });
   const request = useMutation({
     mutationFn: () =>
       api.requestFeedback(cycleId, employeeId, { providerIds: providers.map((p) => p.id), note }),
@@ -170,70 +164,119 @@ function ManageFeedback({ cycleId }: { cycleId: string }) {
   const handleRequest = () => request.mutate();
   const handleProvidersChange = (next: DirectoryEntry[]) => setProviders(next);
 
+  const rows = results.data ?? [];
+  const shown = employeeId
+    ? rows.map((result) => ({ ...result, about: employee[0]?.fullName ?? '' }))
+    : everyone.flatMap((query, index) =>
+        (query.data ?? []).map((result) => ({ ...result, about: sent.data?.[index]?.employeeName ?? '' })),
+      );
+  const failed = results.error ?? everyone.find((query) => query.error)?.error;
+  const rated = shown.filter((r) => r.submittedAtUtc && typeof r.score === 'number');
+  const average = rated.length ? rated.reduce((sum, r) => sum + (r.score ?? 0), 0) / rated.length : null;
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Request feedback</CardTitle>
-        <CardDescription>
-          Only you, the employee&apos;s managers and Admin see the answers. The employee does not.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="gap-4">
-        {Boolean(sent.data?.length) && (
-          <Flex direction="col" gap="1" className="pp-feedback-quote">
-            <span className="font-semibold">Requests you have sent</span>
-            {sent.data?.map((item) => (
-              <span key={item.employeeId}>
-                {item.employeeName}: {item.answered} of {item.asked} answered
-              </span>
-            ))}
-          </Flex>
+    <>
+      <AlertBanner tone="warning">
+        Feedback is visible only to the employee’s manager, that manager’s manager and Admin. The employee
+        never sees it.
+      </AlertBanner>
+
+      <StatRow
+        stats={[
+          {
+            label: 'People have replied',
+            value: shown.length ? `${rated.length} of ${shown.length}` : '—',
+          },
+          {
+            label: 'Average rating',
+            value: <Stars value={average} label="average feedback" showValue />,
+          },
+        ]}
+      />
+
+      <Grid cols="1-xl-2" gap="4" align="start">
+        <Section title="Request feedback">
+          <PersonSearch
+            id="feedback-employee"
+            label="About whom"
+            selected={employee}
+            onChange={handleEmployeeChange}
+            reportsOnly
+            excludeIds={currentUser ? [currentUser.id] : []}
+          />
+          {!cycleClosed && (
+            <>
+              <PersonSearch
+                id="feedback-providers"
+                label="Ask these people"
+                selected={providers}
+                onChange={handleProvidersChange}
+                multiple
+                excludeIds={[employeeId, ...rows.map((r) => r.providerId)].filter(Boolean)}
+              />
+              <Label htmlFor="feedback-note">Note to providers (optional)</Label>
+              <Textarea id="feedback-note" maxLength={1000} value={note} onChange={handleNoteChange} />
+              {request.isError && (
+                <Toast tone="error">{getErrorMessage(request.error, 'Unable to request feedback.')}</Toast>
+              )}
+              <Button
+                className="self-start"
+                disabled={!employeeId || providers.length === 0 || request.isPending}
+                onClick={handleRequest}
+              >
+                Send request
+              </Button>
+              {(!employeeId || providers.length === 0) && (
+                <p className="pp-hint-xs">Choose who it is about and at least one person to ask.</p>
+              )}
+            </>
+          )}
+        </Section>
+        <RatingSpread rated={rated} />
+      </Grid>
+
+      <Section title="Requests you have sent">
+        {failed && (
+          <AlertBanner tone="error">{getErrorMessage(failed, 'Unable to load feedback.')}</AlertBanner>
         )}
-        <PersonSearch
-          id="feedback-employee"
-          label="About whom"
-          selected={employee}
-          onChange={handleEmployeeChange}
-          reportsOnly
-          excludeIds={currentUser ? [currentUser.id] : []}
-        />
-        {employeeId && (
-          <>
-            {!cycleClosed && (
-              <>
-                <PersonSearch
-                  id="feedback-providers"
-                  label="Ask these people"
-                  selected={providers}
-                  onChange={handleProvidersChange}
-                  multiple
-                  excludeIds={[employeeId, ...(results.data ?? []).map((r) => r.providerId)]}
-                />
-                <Label htmlFor="feedback-note">Note to providers (optional)</Label>
-                <Textarea id="feedback-note" maxLength={1000} value={note} onChange={handleNoteChange} />
-                {request.isError && (
-                  <Toast tone="error">{getErrorMessage(request.error, 'Unable to request feedback.')}</Toast>
-                )}
-                <Button disabled={providers.length === 0 || request.isPending} onClick={handleRequest}>
-                  Send request
-                </Button>
-                {providers.length === 0 && <p className="pp-hint-xs">Choose at least one person to ask.</p>}
-              </>
-            )}
-            {results.isError && (
-              <AlertBanner tone="error">
-                {getErrorMessage(results.error, 'Unable to load feedback.')}
-              </AlertBanner>
-            )}
-            <RatingSummary results={results.data ?? []} />
-            {(results.data ?? []).map((result) => (
-              <ResultRow key={result.id} result={result} />
-            ))}
-            {results.data?.length === 0 && <p className="pp-hint-sm">No feedback requested yet.</p>}
-          </>
+        {!employeeId && !sent.data?.length && (
+          <p className="pp-hint-sm">You have not asked for feedback yet.</p>
         )}
-      </CardContent>
-    </Card>
+        {employeeId && results.data?.length === 0 && <p className="pp-hint-sm">No feedback requested yet.</p>}
+        {shown.length > 0 && (
+          <TableContainer>
+            <Table aria-label="Requests you have sent">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>About</TableHead>
+                  <TableHead>Asked</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Rating</TableHead>
+                  <TableHead>Comment</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shown.map((result) => (
+                  <TableRow key={result.id}>
+                    <TableCell>{result.about}</TableCell>
+                    <TableCell>{result.providerName}</TableCell>
+                    <TableCell>
+                      <Badge tone={result.submittedAtUtc ? BadgeTone.Emerald : BadgeTone.Amber}>
+                        {result.submittedAtUtc ? 'Submitted' : 'Pending'}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Stars value={result.submittedAtUtc ? result.score : null} label="feedback" />
+                    </TableCell>
+                    <TableCell>{result.comment || '—'}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
+      </Section>
+    </>
   );
 }
 
@@ -252,21 +295,20 @@ export function Feedback360Page() {
 
   return (
     <PageShell data-testid="feedback-360-page">
-      <PageHeader title="360 Degree Feedback" subtitle={activeCycle?.fiscalYear ?? ''} />
+      <PageHeader
+        title="360 Degree Feedback"
+        subtitle={
+          canRequest ? 'Ask anyone for feedback about people in your team.' : (activeCycle?.fiscalYear ?? '')
+        }
+      />
       {canRequest && <ManageFeedback cycleId={cycleId} />}
-      <Card>
-        <CardHeader>
-          <CardTitle>Feedback asked of you</CardTitle>
-          <CardDescription>Submitted feedback cannot be edited.</CardDescription>
-        </CardHeader>
-        <CardContent className="gap-3">
-          {tasks.isError && <AlertBanner tone="error">Unable to load feedback requests.</AlertBanner>}
-          {tasks.data?.length === 0 && <p className="pp-hint-sm">Nobody has asked for your feedback yet.</p>}
-          {(tasks.data ?? []).map((task) => (
-            <TaskRow key={task.id} cycleId={cycleId} task={task} />
-          ))}
-        </CardContent>
-      </Card>
+      <Section title="Feedback asked of you" description="Submitted feedback cannot be edited.">
+        {tasks.isError && <AlertBanner tone="error">Unable to load feedback requests.</AlertBanner>}
+        {tasks.data?.length === 0 && <p className="pp-hint-sm">Nobody has asked for your feedback yet.</p>}
+        {(tasks.data ?? []).map((task) => (
+          <TaskRow key={task.id} cycleId={cycleId} task={task} />
+        ))}
+      </Section>
     </PageShell>
   );
 }

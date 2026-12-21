@@ -48,30 +48,10 @@ export const PERFORMANCE_BANDS = [
   { band: 5, label: 'Outstanding' },
 ] as const;
 
-export const NINE_BOX_LABELS: ReadonlyArray<ReadonlyArray<string>> = [
-  [
-    'Low Potential · High Performance',
-    'Moderate Potential · High Performance',
-    'High Potential · High Performance',
-  ],
-  [
-    'Low Potential · Medium Performance',
-    'Moderate Potential · Medium Performance',
-    'High Potential · Medium Performance',
-  ],
-  [
-    'Low Potential · Low Performance',
-    'Moderate Potential · Low Performance',
-    'High Potential · Low Performance',
-  ],
-];
-
 export function isGoalEditable(status: GoalStatus): boolean {
-  return status === GoalStatus.Draft || status === GoalStatus.ChangesRequested;
-}
-
-export function isGoalUnlockable(status: GoalStatus): boolean {
-  return status === GoalStatus.Approved || status === GoalStatus.Locked;
+  return (
+    status === GoalStatus.Draft || status === GoalStatus.Submitted || status === GoalStatus.ChangesRequested
+  );
 }
 
 export function isGoalApprovedOrLocked(status: GoalStatus): boolean {
@@ -97,12 +77,6 @@ export function getPerformanceBand(score: number): { band: number; label: string
   const band = score > 0 ? clampNumber(Math.round(score), 1, 5) : 3;
   const matched = PERFORMANCE_BANDS.find((entry) => entry.band === band) ?? PERFORMANCE_BANDS[2];
   return { band, label: matched.label };
-}
-
-export function getNineBoxPlacement(performance: number, potential: number): string {
-  const perfRow = clampNumber(3 - performance, 0, 2);
-  const potCol = clampNumber(potential - 1, 0, 2);
-  return NINE_BOX_LABELS[perfRow]?.[potCol] ?? 'Core Performer';
 }
 
 export function getManagerReviewLevel(relationship?: string): ReviewLevel.L1 | ReviewLevel.L2 {

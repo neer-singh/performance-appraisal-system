@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
 import { CalibrationPage } from '@/pages/CalibrationPage';
@@ -97,11 +96,11 @@ describe('closed cycle', () => {
 
   it.each([
     ['goals', MyGoalsPage, /Submit for Approval/],
-    ['self review', SelfReviewPage, /Submit Self-Review/],
+    ['self review', SelfReviewPage, /Submit self-appraisal/],
     ['manager reviews', ManagerReviewsPage, /Submit (Senior )?Manager Review/],
     ['calibration', CalibrationPage, /New Calibration Session/],
     ['compensation', CompensationPage, /^Approve$/],
-    ['feedback', Feedback360Page, /Submit Feedback/],
+    ['feedback', Feedback360Page, /Give feedback/],
   ])('offers the %s action while active and hides it once closed', async (name, Page, action) => {
     mockApi();
     if (name === 'self review') {
@@ -125,9 +124,9 @@ describe('closed cycle', () => {
 
   it('lets a manager read a submitted plan but not decide on it', async () => {
     mockApi();
-    const user = userEvent.setup();
+
     show(CycleStatus.Closed, <TeamGoalsPage />);
-    await user.click((await screen.findAllByRole('button', { name: /^(Review|View)$/ }))[0]);
+    await screen.findByRole('button', { name: 'Hide' });
     expect((await screen.findAllByText(/Quality/)).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: /Approve All/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Request Changes/ })).not.toBeInTheDocument();

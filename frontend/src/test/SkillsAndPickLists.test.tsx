@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { SkillsPage } from '@/pages/SkillsPage';
+import { MySkillsPanel } from '@/pages/SkillsPage';
 import { PickListField } from '@/components/ui/PickListField';
 import { chooseOption } from '@/test/selectHelpers';
 
@@ -28,17 +28,14 @@ describe('My Skills', () => {
     ]);
   });
 
-  it('adds a skill with years and a 1-5 rating, then saves the whole list', async () => {
+  it('adds a skill with years and a 1-5 rating and saves the whole list', async () => {
     const user = userEvent.setup();
-    renderWithQuery(<SkillsPage />);
-
-    expect(await screen.findByLabelText('Skill 1 name')).toHaveValue('SQL');
+    renderWithQuery(<MySkillsPanel />);
+    expect(await screen.findByRole('img', { name: '4 out of 5 for SQL' })).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Skill name'), 'React');
+    await user.type(screen.getByLabelText('Years used'), '2.5');
+    await user.click(screen.getByRole('radio', { name: '5 out of 5 for this skill' }));
     await user.click(screen.getByRole('button', { name: 'Add skill' }));
-    await user.type(screen.getByLabelText('Skill 2 name'), 'React');
-    await user.type(screen.getByLabelText('Skill 2 years'), '2.5');
-    await user.click(screen.getByRole('radio', { name: '5 out of 5 for React' }));
-    await user.click(screen.getByRole('button', { name: 'Save skills' }));
-
     await waitFor(() =>
       expect(mockedApi.saveMySkills).toHaveBeenCalledWith([
         { skillName: 'SQL', years: 3, rating: 4 },
@@ -48,15 +45,25 @@ describe('My Skills', () => {
     expect(await screen.findByText('Skills saved.')).toBeInTheDocument();
   });
 
-  it('blocks saving a repeated skill name', async () => {
+  it('updates a skill added again and removes a skill after confirming', async () => {
     const user = userEvent.setup();
-    renderWithQuery(<SkillsPage />);
-    await screen.findByLabelText('Skill 1 name');
+    renderWithQuery(<MySkillsPanel />);
+    await screen.findByRole('img', { name: '4 out of 5 for SQL' });
+    expect(screen.getByRole('button', { name: 'Add skill' })).toBeDisabled();
+    await user.type(screen.getByLabelText('Skill name'), 'sql');
+    await user.type(screen.getByLabelText('Years used'), '4');
+    await user.click(screen.getByRole('radio', { name: '2 out of 5 for this skill' }));
     await user.click(screen.getByRole('button', { name: 'Add skill' }));
-    await user.type(screen.getByLabelText('Skill 2 name'), 'sql');
-    await user.type(screen.getByLabelText('Skill 2 years'), '1');
-    expect(screen.getByText('Each skill can be listed only once.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save skills' })).toBeDisabled();
+    await waitFor(() =>
+      expect(mockedApi.saveMySkills).toHaveBeenLastCalledWith([{ skillName: 'sql', years: 4, rating: 2 }]),
+    );
+    await user.click(screen.getAllByRole('button', { name: /^Remove / })[0]);
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() =>
+      expect(mockedApi.saveMySkills).toHaveBeenLastCalledWith([
+        { skillName: 'React', years: 2.5, rating: 5 },
+      ]),
+    );
   });
 });
 

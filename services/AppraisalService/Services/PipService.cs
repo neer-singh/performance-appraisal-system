@@ -14,6 +14,8 @@ namespace AppraisalService.Services;
 
 public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEndpoint? publishEndpoint = null)
 {
+    private const int MaxSteps = 12;
+
     private static readonly JsonSerializerOptions AuditJsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly int[] sourceArray = [30, 60, 90];
 
@@ -57,10 +59,15 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
         }
 
         if (!ValidText(request.Goal, 1000) || !ValidText(request.SuccessCriteria, 4000) ||
-            !ValidText(request.Day30Objective, 1000) || !ValidText(request.Day60Objective, 1000) ||
-            !ValidText(request.Day90Objective, 1000))
+            request.Steps is not { Count: >= 1 and <= MaxSteps } ||
+            request.Steps.Any(x => !ValidText(x.Objective, 1000)))
         {
-            return Bad<PipPlanDto>("Goal, success criteria, and all three milestone objectives are required and must fit their field limits.");
+            return Bad<PipPlanDto>($"Goal, success criteria and 1 to {MaxSteps} steps are required and must fit their field limits.");
+        }
+
+        if (request.Steps.Any(x => x.StartDate == default || x.EndDate < x.StartDate))
+        {
+            return Bad<PipPlanDto>("Every step needs a start date and an end date that is not before it.");
         }
 
         if (await db.PipPlans.AnyAsync(x => x.CycleId == cycleId && x.EmployeeId == employeeId &&
@@ -83,20 +90,20 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
             CosignedById = createdByAdmin ? actorId : null,
             CosignedAtUtc = createdByAdmin ? started : null
         };
-        string[] objectives = [request.Day30Objective.Trim(), request.Day60Objective.Trim(), request.Day90Objective.Trim()];
-        foreach ((int day, int index) in sourceArray.Select((day, index) => (day, index)))
+        foreach ((PipStepInput step, int index) in request.Steps.OrderBy(x => x.StartDate).Select((step, index) => (step, index)))
         {
             plan.Milestones.Add(new PipMilestone
             {
                 Id = Guid.NewGuid(),
                 PipPlanId = plan.Id,
-                DayNumber = day,
-                DueAtUtc = started.AddDays(day),
-                Objective = objectives[index]
+                DayNumber = index + 1,
+                StartDate = step.StartDate,
+                DueAtUtc = step.EndDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+                Objective = step.Objective.Trim()
             });
         }
         db.PipPlans.Add(plan);
-        AddAudit(plan, actorId, "Created", null, new { plan.Status, plan.Goal, Milestones = new[] { 30, 60, 90 } });
+        AddAudit(plan, actorId, "Created", null, new { plan.Status, plan.Goal, Steps = plan.Milestones.Count });
         if (createdByAdmin)
         {
             AddAudit(plan, actorId, "AdminApproved", null, new { plan.CosignedById, plan.CosignedAtUtc, plan.Status });
@@ -339,9 +346,9 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
         }
 
         List<PipMilestone> milestones = await db.PipMilestones.Where(x => x.PipPlanId == planId).ToListAsync(ct);
-        if (milestones.Count != 3 || milestones.Any(x => x.Status != PipMilestoneStatus.Completed))
+        if (milestones.Count == 0 || milestones.Any(x => x.Status != PipMilestoneStatus.Completed))
         {
-            return Conflict<PipPlanDto>("All three milestones must be completed before closing the improvement plan.");
+            return Conflict<PipPlanDto>("All steps must be completed before closing the improvement plan.");
         }
 
         if (!ValidText(request.Reason, 1000))
@@ -399,7 +406,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
             "PipCreated",
             "[Confidential] Action needed: your Improvement Plan",
             "Improvement Plan shared with you",
-            "A confidential Improvement Plan with 30, 60 and 90 day milestones has been shared with you. Please read and acknowledge it in Improvement Plans. If you do nothing, it is acknowledged automatically after 48 hours.",
+            "A confidential Improvement Plan with dated steps has been shared with you. Please read and acknowledge it in Improvement Plans. If you do nothing, it is acknowledged automatically after 48 hours.",
             Guid.NewGuid(),
             ct);
 
@@ -453,7 +460,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
                 "PipActivated",
                 "[Confidential] Your Improvement Plan is now active",
                 "Improvement Plan active",
-                "Your improvement plan is acknowledged and active. Your 30, 60 and 90 day milestone dates are now set.",
+                "Your improvement plan is acknowledged and active. Your step dates are shown in the plan.",
                 corr,
                 ct);
             await NotificationHelper.SendAsync(
@@ -498,7 +505,8 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
         plan.StartedAtUtc = DateTime.UtcNow;
         plan.Status = PipStatus.Active;
         plan.ActivatedAtUtc = DateTime.UtcNow;
-        foreach (PipMilestone milestone in plan.Milestones)
+        // Older plans count 30, 60 and 90 days from activation; dated steps keep their own dates.
+        foreach (PipMilestone milestone in plan.Milestones.Where(x => x.StartDate is null))
         {
             milestone.DueAtUtc = plan.StartedAtUtc.AddDays(milestone.DayNumber);
         }
@@ -578,7 +586,7 @@ public sealed class PipService(AppraisalDbContext db, IOrgClient org, IPublishEn
     private static bool ValidText(string? value, int maxLength) =>
         !string.IsNullOrWhiteSpace(value) && value.Trim().Length <= maxLength;
     private static PipMilestoneDto ToDto(PipMilestone item) =>
-        new(item.Id, item.DayNumber, item.DueAtUtc, item.Objective, item.Status.ToString(), item.CompletedAtUtc);
+        new(item.Id, item.DayNumber, item.DueAtUtc, item.Objective, item.Status.ToString(), item.CompletedAtUtc, item.StartDate);
     private static PipCheckInDto ToDto(PipCheckIn item) =>
         new(item.Id, item.PipMilestoneId, item.AuthorId, item.Note, item.CreatedAtUtc);
     private static ServiceResult<T> Ok<T>(T data) => new(true, StatusCodes.Status200OK, data);

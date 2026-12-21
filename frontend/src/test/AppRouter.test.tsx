@@ -1,18 +1,14 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { render, screen } from '@testing-library/react';
 import { App } from '@/App';
 import { useAuth } from '@/context/AuthContext';
-import { api } from '@/lib/api';
 import { Flex } from '@/components/ui/Layout';
-import { AccessRequestStatus, UserRole } from '@/types/enums';
+import { UserRole } from '@/types/enums';
 import { chooseOption } from '@/test/selectHelpers';
 
 jest.mock('@/lib/api', () => ({
-  api: {
-    submitAccessRequest: jest.fn(),
-  },
+  api: {},
 }));
 
 // App gates on the gateway session first; these tests cover routing once signed in.
@@ -27,7 +23,7 @@ jest.mock('@/components/layout/NotificationCenter', () => ({
   NotificationCenter: () => null,
 }));
 jest.mock('@/pages/MyGoalsPage', () => ({ MyGoalsPage: () => <Flex data-testid="app-page">goals</Flex> }));
-jest.mock('@/pages/SkillsPage', () => ({ SkillsPage: () => <Flex data-testid="app-page">skills</Flex> }));
+jest.mock('@/pages/IdpPage', () => ({ IdpPage: () => <Flex data-testid="app-page">competency</Flex> }));
 jest.mock('@/pages/TeamGoalsPage', () => ({ TeamGoalsPage: () => <Flex data-testid="app-page">team</Flex> }));
 jest.mock('@/pages/AdminPortalPage', () => ({
   AdminPortalPage: () => <Flex data-testid="app-page">admin</Flex>,
@@ -77,61 +73,6 @@ describe('application navigation', () => {
     expect(screen.queryByTestId('app-page')).not.toBeInTheDocument();
   });
 
-  it('shows self-service access request screen for Pending Cloudflare users and submits requests', async () => {
-    const user = userEvent.setup();
-    const refreshAccessStatus = jest.fn();
-    jest.mocked(api.submitAccessRequest).mockResolvedValue({
-      id: 'req-1',
-      email: 'pending@andortech.com',
-      fullName: 'Pending Person',
-      requestedRole: UserRole.Employee,
-      reason: 'Need access for Engineering Q1 goals',
-      status: AccessRequestStatus.Pending,
-      submittedAtUtc: '2026-12-11T10:00:00Z',
-    });
-
-    jest.mocked(useAuth).mockReturnValue({
-      selectedUserId: null,
-      currentUser: null,
-      cycles: [],
-      activeCycle: null,
-      isLoading: false,
-      authError: false,
-      pendingAccess: {
-        hasAccess: false,
-        email: 'pending@andortech.com',
-        fullName: 'Pending Person',
-        currentRole: null,
-        requests: [],
-      },
-      refreshAccessStatus,
-      selectCycleId: jest.fn(),
-    } as never);
-
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={qc}>
-        <App />
-      </QueryClientProvider>,
-    );
-
-    expect(screen.getByTestId('access-request-view')).toBeInTheDocument();
-    expect(screen.queryByTestId('app-page')).not.toBeInTheDocument();
-
-    await user.type(screen.getByLabelText(/Team & Access Reason/i), 'Need access for Engineering Q1 goals');
-    await user.click(screen.getByRole('button', { name: 'Submit Access Request' }));
-
-    await waitFor(() =>
-      expect(api.submitAccessRequest).toHaveBeenCalledWith({
-        requestedRole: UserRole.Employee,
-        reason: 'Need access for Engineering Q1 goals',
-      }),
-    );
-
-    await user.click(screen.getByRole('button', { name: 'Refresh Status' }));
-    expect(refreshAccessStatus).toHaveBeenCalled();
-  });
-
   it('routes each authorized navigation tab to its matching lazy page', async () => {
     const user = userEvent.setup();
     const selectCycleId = jest.fn();
@@ -151,8 +92,6 @@ describe('application navigation', () => {
       activeCycle: { id: 'cycle-1', fiscalYear: 'FY 2025-26', status: 'Active' } as never,
       isLoading: false,
       authError: false,
-      pendingAccess: null,
-      refreshAccessStatus: jest.fn(),
       selectCycleId,
     });
 
@@ -160,17 +99,16 @@ describe('application navigation', () => {
     expect(await screen.findByText('goals')).toBeInTheDocument();
 
     const routes: Array<[string, string]> = [
-      ['My Skills', 'skills'],
-      ['Team Alignment', 'team'],
-      ['People & Cycles', 'admin'],
-      ['Self-Review', 'self-review'],
+      ['Self-Appraisal', 'self-review'],
       ['Manager Reviews', 'manager-review'],
       ['360 Degree Feedback', 'feedback'],
-      ['Calibration & Talent Grid', 'calibration'],
-      ['Compensation & Promotions', 'compensation'],
-      ['Improvement Plans', 'growth'],
-      ['People Analytics', 'analytics'],
-      ['My Goals', 'goals'],
+      ['Competency Assessment', 'competency'],
+      ['Rating & Calibration', 'calibration'],
+      ['Increment & Promotion', 'compensation'],
+      ['Performance Improvement Plan (PIP)', 'growth'],
+      ['Human Resources (HR) Dashboard', 'analytics'],
+      ['Admin', 'admin'],
+      ['Goal Setting', 'goals'],
     ];
     for (const [label, expectedPage] of routes) {
       await user.click(screen.getAllByRole('button', { name: label })[0]);
@@ -201,8 +139,6 @@ describe('tab persistence', () => {
       activeCycle: null,
       isLoading: false,
       authError: false,
-      pendingAccess: null,
-      refreshAccessStatus: jest.fn(),
       selectCycleId: jest.fn(),
     });
 

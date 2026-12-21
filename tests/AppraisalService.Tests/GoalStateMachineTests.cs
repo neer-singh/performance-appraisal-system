@@ -59,16 +59,12 @@ public class GoalStateMachineTests
     {
         GoalStateMachine.CanEmployeeEdit(GoalPlanStatus.Draft).Should().BeTrue();
         GoalStateMachine.CanEmployeeEdit(GoalPlanStatus.ChangesRequested).Should().BeTrue();
-        GoalStateMachine.CanEmployeeEdit(GoalPlanStatus.Submitted).Should().BeFalse();
+        GoalStateMachine.CanEmployeeEdit(GoalPlanStatus.Submitted).Should().BeTrue();
         GoalStateMachine.CanEmployeeEdit(GoalPlanStatus.Approved).Should().BeFalse();
         GoalStateMachine.CanEmployeeEdit(GoalPlanStatus.Locked).Should().BeFalse();
 
         GoalStateMachine.CanManagerReview(GoalPlanStatus.Submitted).Should().BeTrue();
         GoalStateMachine.CanManagerReview(GoalPlanStatus.Draft).Should().BeFalse();
-
-        GoalStateMachine.CanHrUnlock(GoalPlanStatus.Approved).Should().BeTrue();
-        GoalStateMachine.CanHrUnlock(GoalPlanStatus.Locked).Should().BeTrue();
-        GoalStateMachine.CanHrUnlock(GoalPlanStatus.Draft).Should().BeFalse();
     }
 
     [Fact]

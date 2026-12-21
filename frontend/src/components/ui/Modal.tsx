@@ -54,7 +54,7 @@ export function Modal({
           className={cn('pp-modal', maxWidthClass)}
           {...(description ? {} : { 'aria-describedby': undefined })}
         >
-          <Flex direction="row" align="start" justify="between" gap="3" className="pp-panel-head">
+          <Flex direction="row" align="start" justify="between" gap="4" className="pp-panel-head">
             <Flex direction="col" gap="1">
               <DialogPrimitive.Title className="pp-card-title">{title}</DialogPrimitive.Title>
               {description && (

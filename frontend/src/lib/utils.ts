@@ -73,3 +73,13 @@ export function formatStatus(status: string): string {
   const words = status.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+export function formatReviewPeriod(cycle: {
+  name: string;
+  reviewPeriodStart?: string | null;
+  reviewPeriodEnd?: string | null;
+}): string {
+  return cycle.reviewPeriodStart
+    ? `${formatMonthYear(cycle.reviewPeriodStart)} to ${formatMonthYear(cycle.reviewPeriodEnd)}`
+    : cycle.name;
+}

@@ -1,6 +1,6 @@
 @layer utilities {
   .pp-pip-row {
-    @apply grid gap-2 rounded-xl border border-zinc-200 p-3 md:grid-cols-[auto_1fr_auto] md:items-center;
+    @apply grid gap-2 rounded-xl border border-zinc-200 p-4 md:grid-cols-[auto_1fr_auto] md:items-center;
   }
 
   .pp-label-sm {
@@ -8,11 +8,11 @@
   }
 
   .pp-pip-panel {
-    @apply rounded-xl bg-zinc-50 p-3 text-sm;
+    @apply rounded-xl bg-zinc-50 p-4 text-sm;
   }
 
   .pp-pip-alert {
-    @apply rounded-xl border border-amber-200 bg-amber-50 p-3;
+    @apply rounded-xl border border-amber-200 bg-amber-50 p-4;
   }
 
   .pp-pip-heading {

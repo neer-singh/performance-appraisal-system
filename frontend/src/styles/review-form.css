@@ -1,19 +1,6 @@
 @layer components {
-  .pp-form-title {
-    @apply text-xl font-semibold;
-  }
-  .pp-form-section {
-    @apply border-t border-zinc-200 pt-4;
-  }
   .pp-form-text {
     @apply whitespace-pre-line text-sm;
-  }
-  .pp-check-on,
-  .pp-check-off {
-    @apply inline-flex h-5 w-5 items-center justify-center rounded border border-zinc-400;
-  }
-  .pp-check-on {
-    @apply border-emerald-600 bg-emerald-600 text-white;
   }
   .pp-sign-done {
     @apply text-sm font-medium;
@@ -21,11 +8,11 @@
 }
 
 @media print {
-  body * {
+  body:has(.pp-review-form) * {
     visibility: hidden;
   }
-  .pp-review-form,
-  .pp-review-form * {
+  body:has(.pp-review-form) .pp-review-form,
+  body:has(.pp-review-form) .pp-review-form * {
     visibility: visible;
   }
   .pp-review-form {
@@ -43,6 +30,11 @@
 
 @layer components {
   .pp-idp-list {
-    @apply list-disc space-y-1 pl-5 text-sm;
+    @apply space-y-1.5 text-sm;
+  }
+
+  .pp-idp-box,
+  .pp-idp-list > li {
+    @apply rounded-lg border border-border px-3 py-2;
   }
 }

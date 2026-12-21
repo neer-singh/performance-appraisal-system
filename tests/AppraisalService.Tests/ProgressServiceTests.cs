@@ -1,3 +1,4 @@
+using AppraisalService.Contracts;
 using AppraisalService.Data;
 using AppraisalService.Domain;
 using AppraisalService.Services;
@@ -62,11 +63,11 @@ public class ProgressServiceTests
 
         (await service.GetAsync(Cycle, Guid.NewGuid(), PermissionCatalog.Defaults(AppRoles.Employee), default)).StatusCode.Should().Be(403);
 
-        var result = await service.GetAsync(Cycle, Boss, PermissionCatalog.Defaults(AppRoles.Manager), default);
+        ServiceResult<List<CycleProgressRowDto>> result = await service.GetAsync(Cycle, Boss, PermissionCatalog.Defaults(AppRoles.Manager), default);
         result.Success.Should().BeTrue();
         result.Data.Should().HaveCount(2);
 
-        var asha = result.Data!.Single(r => r.FullName == "Asha");
+        CycleProgressRowDto asha = result.Data!.Single(r => r.FullName == "Asha");
         asha.Goals.Should().Be("Approved");
         asha.SelfReview.Should().Be("Done");
         asha.ManagerReviewed.Should().BeTrue();
@@ -77,7 +78,7 @@ public class ProgressServiceTests
         asha.ManagerSigned.Should().BeFalse();
         asha.Idp.Should().Be("Signed");
 
-        var ravi = result.Data!.Single(r => r.FullName == "Ravi");
+        CycleProgressRowDto ravi = result.Data!.Single(r => r.FullName == "Ravi");
         ravi.Goals.Should().Be("NotStarted");
         ravi.SelfReview.Should().Be("NotStarted");
         ravi.NeedsSeniorReview.Should().BeFalse();
