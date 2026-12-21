@@ -1,10 +1,9 @@
 stateDiagram-v2
   direction TB
   [*] --> Draft: employee saves first time
-  Draft --> Submitted: submit at 100.00%
-  Submitted --> Approved: L1 approves
-  Submitted --> ChangesRequested: L1 requests changes
+  Draft --> Submitted: submit
+  Submitted --> Approved: manager approves
+  Submitted --> ChangesRequested: manager requests changes
   ChangesRequested --> Submitted: employee resubmits
-  Approved --> Locked: admin locks / self-review starts
-  Approved --> ChangesRequested: admin unlock (reason audited)
-  Locked --> ChangesRequested: admin unlock (reason audited)
+  Approved --> Locked: self-appraisal opens
+  note right of Approved: A change needs an edit request with a reason that the manager approves. A new goal can be added any time and is editable until the manager approves it. The Admin unlock was removed on 20 Dec 2026.

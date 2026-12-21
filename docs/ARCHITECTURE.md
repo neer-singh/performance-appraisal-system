@@ -44,7 +44,7 @@ flowchart LR
 - **`goal_plans`**: `id (uuid PK)`, `cycle_id`, `employee_id`, `status` (`Draft`, `Submitted`, `ChangesRequested`, `Approved`, `Locked`), `submitted_at`, `approved_at`, `approved_by`, `locked_at`, `version (xmin/rowversion)`, `updated_at`
 - **`kras`**: `id (uuid PK)`, `goal_plan_id (FK)`, `title`, `description`, `weightage (decimal(5,2))`, `sort_order`
 - **`kpis`**: `id (uuid PK)`, `kra_id (FK)`, `metric_name`, `target_value`, `unit`, `measurement_method`, `sort_order`
-- **`kra_reviews`**: `id (uuid PK)`, `goal_plan_id (FK)`, `reviewer_id`, `reviewer_role`, `decision` (`Approved`, `ChangesRequested`, `Unlocked`), `comment`, `created_at`
+- **`kra_reviews`**: `id (uuid PK)`, `goal_plan_id (FK)`, `reviewer_id`, `reviewer_role`, `decision` (`Approved`, `ChangesRequested`), `comment`, `created_at`
 - **`audit_logs`** *(Append-Only)*: `id (uuid PK)`, `actor_id`, `actor_role`, `action`, `entity_type`, `entity_id`, `cycle_id`, `employee_id`, `before_json`, `after_json`, `reason`, `correlation_id`, `created_at`
 
 ---

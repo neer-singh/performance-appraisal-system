@@ -38,3 +38,5 @@ Every finished piece of work is noted here with its end time. "Checked" says wha
 | 08:04 | Full CI checks pass locally: frontend lint, format, types, coverage (statements 92.7, branches 85.1, functions 88.2), build; new test drives every screen as all three roles, including failed saves and loads | 157 pass |
 | 08:16 | Two repeat runs of all tests give the same result; live read routes (51) as four users give no server errors; no secrets found in repo files | probe, scan |
 | 08:24 | Real app, four users, desktop and 390 px: every button pressed with saves aborted in the browser; no crashes, no console errors, nothing wider than the screen | press script |
+| 03:27 | Confluence pack rewritten (page by page, 563f2a3); stale terms fixed in 5 repo docs; old 14 Dec pack removed | not published: no Confluence access |
+| 22 Dec | Confluence updated through the connector: 31 pages synced to 563f2a3; diagram sources fixed in repo (02-06, 09, 11) | PNG re-render and 2 new pages pending |

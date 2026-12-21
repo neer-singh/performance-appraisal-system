@@ -1,17 +1,18 @@
 flowchart TB
-  g1["1 · Goals<br/>Employee writes KRAs + KPIs (100.00%)"] --> g2{"L1 manager<br/>approves?"}
+  g1["1 · Goals<br/>Employee adds goals (0 to 50) with dates"] --> g2{"Manager<br/>approves?"}
   g2 -- request changes --> g1
-  g2 -- approve --> s1["2 · Self-review<br/>Employee rates own KRAs + competencies"]
-  s1 --> r1["3 · L1 review<br/>Direct manager rates"]
-  r1 --> r2["4 · L2 review<br/>Skip-level rates + private note"]
-  n1["360° · Manager or Admin asks people"] --> n3["They respond<br/>(seen by L1, L2 and Admin only)"]
-  r2 --> k1["5 · Calibration<br/>Admin / HR · distribution + 9-box, audited"]
+  g2 -- approve --> s1["2 · Self-appraisal<br/>Employee rates own goals and competencies (1 to 5)"]
+  s1 --> r1["3 · Manager review<br/>Direct manager rates (can start without self-appraisal, with a reason)"]
+  r1 --> r2["4 · Second-level review<br/>Senior manager changes ratings if needed + private note"]
+  n1["360° · Manager or Admin asks people"] --> n3["They respond<br/>(seen by manager, senior manager and Admin only)"]
+  r2 --> k1["5 · Calibration<br/>One rating 1 to 5 with a reason, audited"]
   n3 -.-> k1
-  k1 --> c1["6a · Pay<br/>L1 recommends % → L2 approves → HR approves"]
-  k1 --> p1["6b · Growth plan (if needed)<br/>Employee acknowledges + HR co-signs"]
+  k1 --> sg["Sign-off<br/>Employee signs, then manager"]
+  k1 --> c1["6a · Increment and promotion<br/>Manager recommends % → senior manager approves → Admin approves"]
+  k1 --> p1["6b · Improvement plan (if needed)<br/>Admin approves, employee acknowledges"]
   classDef emp fill:#FFE4E6,stroke:#E11D48,stroke-width:2px,color:#18181B
   classDef mgr fill:#E0E7FF,stroke:#4F46E5,stroke-width:2px,color:#18181B
   classDef adm fill:#F1F5F9,stroke:#334155,stroke-width:2px,color:#18181B
-  class g1,s1 emp
+  class g1,s1,sg emp
   class g2,r1,r2,n1 mgr
   class k1,c1,p1 adm

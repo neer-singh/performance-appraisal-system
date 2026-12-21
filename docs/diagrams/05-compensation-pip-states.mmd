@@ -1,15 +1,16 @@
 stateDiagram-v2
   direction LR
-  state "Compensation (increment % only)" as Comp {
-    [*] --> PendingManager: L1 recommends
-    PendingManager --> PendingAdmin: L2 approves
-    PendingManager --> Rejected: L2 rejects
-    PendingAdmin --> Approved: HR approves
-    PendingAdmin --> Rejected: HR rejects
+  state "Increment and promotion (no cap, budget per cycle)" as Comp {
+    [*] --> PendingManager: manager recommends
+    PendingManager --> PendingAdmin: senior manager approves
+    PendingManager --> Rejected: senior manager rejects (reason)
+    PendingAdmin --> Approved: Admin approves
+    PendingAdmin --> Rejected: Admin rejects (reason)
+    Rejected --> PendingManager: manager recommends again
   }
-  state "Growth plan (PIP)" as Pip {
-    [*] --> PendingApprovals: manager / admin creates
-    PendingApprovals --> Active: employee acknowledges + HR co-signs
+  state "Improvement plan (PIP), steps with own dates" as Pip {
+    [*] --> PendingApprovals: manager or Admin creates
+    PendingApprovals --> Active: Admin approves, employee acknowledges (or 48 hours pass)
     Active --> Completed
     Active --> Cancelled
   }

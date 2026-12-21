@@ -41,7 +41,7 @@ Neutral greys use Tailwind `zinc` only (never `slate`). Status/semantic tints (e
 | `Submitted` | `#EFF6FF` | `#1D4ED8` | `#BFDBFE` | Awaiting L1/L2 review |
 | `ChangesRequested` | `#FFFBEB` | `#B45309` | `#FDE68A` | Returned by manager with feedback |
 | `Approved` | `#ECFDF5` | `#047857` | `#A7F3D0` | Signed off by manager |
-| `Locked` | `#F5F3FF` | `#6D28D9` | `#DDD6FE` | Frozen for evaluation; HR unlock only |
+| `Locked` | `#F5F3FF` | `#6D28D9` | `#DDD6FE` | Frozen for evaluation; changes need an approved edit request |
 
 ---
 

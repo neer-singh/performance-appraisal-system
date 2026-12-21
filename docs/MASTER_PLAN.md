@@ -33,8 +33,8 @@
    - Entities: `Kras`, `Kpis`, `KraReviews`, `AuditLogs` (append-only)
    - Validation (FluentValidation): 100.00% weightage required on submit (`DECIMAL(5,2)`), >=1 KPI per KRA, non-empty titles/targets
    - State machine: `Draft -> Submitted -> ChangesRequested -> Approved -> Locked`
-   - HR Unlock escape hatch (`Approved/Locked -> ChangesRequested` or `Draft`) requiring non-empty audit reason
-   - Outbox/MassTransit events published to RabbitMQ: `GoalSubmittedEvent`, `GoalReviewedEvent`, `GoalUnlockedEvent`
+   - Approved goals change only through an edit request that the manager approves (the old Admin unlock was removed on 20 Dec 2026)
+   - Outbox/MassTransit events published to RabbitMQ: `GoalSubmittedEvent`, `GoalReviewedEvent`
 4. **NotificationService (`services/NotificationService`)**:
    - MassTransit consumers sending rich HTML emails via MailKit/SMTP (Mailpit in dev)
 5. **AnalyticsService (`services/AnalyticsService`, Python 3.14 FastAPI)**:
@@ -44,7 +44,7 @@
    - Corporate SaaS shell (Left role-aware sidebar, Top bar with active cycle pill, signed-in user + Sign out; Dev User Switcher in local development only; AndorTech logo in sidebar and sign-in page)
    - My Goals (Employee): sticky 100% weightage bar, KRA cards + inline KPI rows, guided empty state, Zod validation, Submit confirmation modal, Activity & Feedback drawer
    - Team Goals (L1/L2 Manager): summary KPI cards, TanStack Table of direct reports, drill-down review with `Approve All` / `Request Changes` (mandatory comment)
-   - HR Operations & Analytics: Cycle create/activate UI, Unlock Employee Goals modal (mandatory reason), Apache ECharts funnel & department chart
+   - HR Operations & Analytics: Cycle create/activate UI, Apache ECharts funnel & department chart
 
 ### Phase 2: Self-Appraisal, L1/L2 Reviews & Competencies
 - **Tasks:**
@@ -83,7 +83,6 @@
 | `GET /api/appraisals/cycles/{cycleId}/goals/team` | `AppraisalService` | `Manager`, `Admin` | Team goal status list |
 | `GET /api/appraisals/cycles/{cycleId}/goals/employee/{empId}` | `AppraisalService` | Owner, L1/L2 (verified), `HR` | View specific employee goal sheet & timeline |
 | `POST /api/appraisals/cycles/{cycleId}/goals/employee/{empId}/review` | `AppraisalService` | `Manager` (verified L1/L2) | `Approve` or `RequestChanges` (comment required) |
-| `POST /api/appraisals/cycles/{cycleId}/goals/employee/{empId}/unlock` | `AppraisalService` | `HR` | Unlock `Approved`/`Locked` goals with audit reason |
 | `GET /api/analytics/goals-summary?cycleId={id}` | `AnalyticsService` | `Admin`, `Manager` | Funnel counts + department progress (scoped by role) |
 
 ---

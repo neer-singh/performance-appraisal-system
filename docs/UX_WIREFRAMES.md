@@ -11,7 +11,7 @@ flowchart TD
     F360 --> L1
     L1 --> L2["Feature 3: L2 Skip-Level Review<br/>(Auto-skip if no L2) (Phase 2)"]
     L2 --> CAL["Feature 6: Rating & Calibration<br/>Calibrated Rating & Bell Curve (Phase 3)"]
-    CAL -->|Low Rating / Risk| PIP["Feature 8: PIP Workflow<br/>30/60/90 Days (Phase 4)"]
+    CAL -->|Low Rating / Risk| PIP["Feature 8: PIP Workflow<br/>Steps with own dates (Phase 4)"]
     CAL -->|Approved| INC["Feature 7: Increment % & Promotion<br/>L1->L2->HR->Director (Phase 3)"]
     G --> ANA["Feature 9: HR Dashboard & Analytics<br/>(Phase 1 Funnel + Phase 4 SciPy)"]
 ```
@@ -72,7 +72,7 @@ Drill-down Review Drawer / Page:
 | [+ Create Cycle]                                                             |
 | Active Cycle: FY 2026-27  | Goal Window: Apr 1 - Apr 30 | [Snapshot: 10 emp] |
 | Governance Queue:                                                            |
-| - Rakesh Mandal [Approved]  -> [Unlock Goals] (Modal requires audit reason)    |
+| - Rakesh Mandal [Approved]  -> [Open goals]                              |
 +------------------------------------------------------------------------------+
 | Goal Analytics Dashboard (Powered by Python AnalyticsService)                |
 | [Completion: 62.5%] [Submitted/Approved: 5/8] [Avg KRAs: 3.4] [100% Valid]   |
@@ -86,7 +86,7 @@ Drill-down Review Drawer / Page:
 ---
 
 ## 3. Wireframe Blueprints for Phases 2–4 (Features 2–9)
-- **Feature 2 (Self-Appraisal):** Two-column accordion per KRA: left column shows locked KRA/KPI targets; right column has Achievement Summary textarea, Evidence links, and 1–5 Self-Rating selector.
+- **Feature 2 (Self-Appraisal):** Two-column accordion per KRA: left column shows locked KRA/KPI targets; right column has Achievement Summary textarea and 1–5 Self-Rating selector.
 - **Feature 3 (L1/L2 Reviews):** Three-column comparison matrix (`Employee Self` | `L1 Rating & Notes` | `L2 Review & Private Note toggle`).
 - **Feature 4 (360° Feedback):** Manager/Admin: type-to-search "About whom" and "Ask these people", note, results list. Everyone: "Feedback asked of you" with rating and comment. The employee sees no results.
 - **Feature 5 (Competencies):** Expandable behavioral anchor tooltips per 1–5 pill (`1: Developing`, `3: Consistently Meets`, `5: Role Model`).

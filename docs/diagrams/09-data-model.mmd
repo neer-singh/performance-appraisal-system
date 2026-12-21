@@ -3,7 +3,6 @@ erDiagram
   DEPARTMENT ||--o{ EMPLOYEE : has
   EMPLOYEE ||--o{ EMPLOYEE : "manages (L1)"
   EMPLOYEE ||--o{ AUTH_SESSION : owns
-  EMPLOYEE ||--o{ ACCESS_REQUEST : "reviews (admin)"
   APPRAISAL_CYCLE ||--o{ CYCLE_EMPLOYEE_SNAPSHOT : freezes
   EMPLOYEE ||--o{ CYCLE_EMPLOYEE_SNAPSHOT : in
   EMPLOYEE ||--o{ GOAL_PLAN : "owns (by id, appraisal_db)"
@@ -15,4 +14,5 @@ erDiagram
   APPRAISAL_REVIEW ||--o{ KRA_REVIEW : rates
   APPRAISAL_REVIEW ||--o| COMPENSATION : "leads to"
   APPRAISAL_CYCLE ||--o{ FEEDBACK_REQUEST : "360°"
-  PIP ||--|{ PIP_MILESTONE : "30/60/90"
+  PIP ||--|{ PIP_MILESTONE : "steps with own dates"
+  GOAL_PLAN ||--o{ DELETED_RECORD : "admin delete and restore"

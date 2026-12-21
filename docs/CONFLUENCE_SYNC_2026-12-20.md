@@ -1,6 +1,62 @@
-Confluence `PAS` update — 20 Dec 2026
+Confluence `PAS` update pack, 20 Dec 2026
 
-**Status of this content:** the agreed Stitch design, now built in the app and checked on a test copy (20 Dec 2026). Not yet deployed or committed.
+**Source of truth:** branch `feat/phase1-foundation-and-goals`, commit `563f2a3` (GitHub `neer-singh/performance-appraisal-system`). Put "Synced with commit 563f2a3" in every page footer.
+**Status:** the app matches this pack and passed local checks (tests, lint, build, 85% coverage). Not deployed. This file replaces `CONFLUENCE_SYNC_2026-12-14.md` as the latest pack.
+**Published 22 Dec 2026 (UTC) through the Atlassian connector:** 31 pages in space PAS edited to match commit `563f2a3` (ADR page now has ADR-020 to ADR-022 and the 20 Dec row; Calibration page renamed to Rating & Calibration; Access Requests page kept as history, marked removed; Testing page has the new results). **Not done:** the PNG pictures of diagrams 02, 03, 04, 05, 06, 09, 11 on Confluence are still the old renders (sources in `docs/diagrams/*.mmd` are updated; the picture tool could not be installed); 360° Feedback was read and already correct; new pages "Appraisal Rules (agreed)" and "Future (not in v1)" were not created.
+
+## A. What changed since the 14 Dec pack (the reason for the update)
+1. Screens rebuilt to the agreed Stitch design; same components on phone and desktop.
+2. Tabs: the nine requirement topics plus Admin (Admin sees 10).
+3. Goals: 0 to 50 per person, start and end dates, progress status with dates, edit request after approval.
+4. Reviews: manager can start without self-appraisal (reason shown), send back with reason, second-level review, final rating cards, split by project or team (hidden under 3 rated).
+5. Calibration: one rating 1 to 5 with a reason; session and history; 9-box removed.
+6. Increment: no cap; budget per cycle set by Admin; HR Dashboard shows budget used.
+7. Improvement plan: steps with own dates; Admin approval; 48-hour auto acknowledgement.
+8. Development Plan includes skills; manager can send it back; prints to PDF.
+9. Admin can see, change, delete and restore everything except own record.
+10. Removed: evidence links, goal plan unlock, access requests, 9-box, separate skills page.
+11. Sign-in: username and one shared password (ADR-018). Cloudflare Access is built but not deployed.
+
+## B. Page by page (36 pages)
+
+**Rewrite now**
+
+| Page | Change |
+|---|---|
+| Home | Sign-in note, role list, demo URL note, link to Appraisal Rules; no v2 bullet |
+| 01 Product Vision & Roadmap | v1-only scope; stages 1 to 4 implemented; remove access-request and unlock lines; status "built, not deployed" |
+| 03 System Architecture & Security | Identity = password sign-in (ADR-018); events: remove `GoalUnlockedEvent`; add review flow, delete and restore (trash), audit; no v2 section (one link to Future page) |
+| RBAC & Org Hierarchy | Retitle "(v1)"; roster tree (Admins, Shrikanth > Swopna > Rakesh, Karunesh > Reshma); Admin rule; 360 visibility: employee never sees feedback about self |
+| ADRs | Add ADR-018 and the 20 Dec decisions; mark unlock and access-request decisions "removed 20 Dec"; mark switcher and Cloudflare ADRs as not the v1 sign-in |
+| Docker & Deployment Runbook | Sign-in keys in `infra/.env`; frontend proxy re-finds the gateway after restart; demo overlay needed for gateway |
+| 05 Feature Specifications | Replace access-request text with the 11 points in section A |
+| Access Requests & Onboarding | Mark "Removed on 20 Dec 2026" (keep for history) |
+| Screen Inventory | 10 tabs, sign-in screen, notifications list, Review Form, Development Plan; remove 9-box and skills screens |
+| OKRs & Goals; Team Alignment; Phase 1 | Goal dates, 0 to 50, edit request flow, team skill filter, no unlock |
+| Self-Review & Competency; Manager Reviews; Phase 2 | Skip self-appraisal, send back, second-level queue, final rating cards, Development Plan with skills |
+| People & Cycles (Admin) | Cycle type, review period, increment budget, delete and restore, project list, CSV import; no access requests |
+| Calibration (was Calibration & 9-Box) | Rename; one rating 1 to 5, sessions, history, send back; no 9-box |
+| Compensation & Promotions | No cap, budget per cycle, new job title, reject then recommend again |
+| Growth & PIP; Phase 4 | Own-date steps, Admin approval, 48-hour acknowledgement |
+| 360 Degree Feedback; Phase 3 | Manager asks anyone about a team member; employee never sees it; replace "nominates peers, 3 or more" |
+| 04 Design System & UX Screens | Same components on phone and desktop; flex and grid only; shared fonts, gaps, radius |
+| Leadership & HR Alignment Sheet | Mirror `docs/PRANGYA_HR_MEETING_SHEET.md` (unlock, cap and PIP rows updated); mark decided items |
+| 06 Engineering Setup, QA & Operations; Automated Testing | Test counts: .NET 15, 63, 57, 50; frontend 157; analytics 25; every-route and every-screen tests; 85% gates |
+| Database Design & Audit Logs | New tables for deleted records, review flow columns, goal dates; v2 columns "unused" |
+| v2 Plan; SaaS Benchmark Matrix | v2 Plan under "Future (not in v1)"; benchmark: note our 360 rule differs |
+
+**No change:** 02 SaaS Benchmark & Leadership Decisions, Obsidian-Rail tokens, Environment & Access Audit Log, the three templates; Microservices & Event Contracts (add `/api/auth/login` row, remove unlock event).
+
+**New pages:** "Appraisal Rules (agreed)" under 01; "Sign-in & Sessions (v1)" under 03; "Future (not in v1)".
+
+## C. Repo docs fixed in this pass (so the pack and the repo agree)
+`MASTER_PLAN.md` (unlock route, unlock event, unlock modal), `UX_WIREFRAMES.md` (unlock button, evidence links, 30/60/90), `PRANGYA_HR_MEETING_SHEET.md` (cap, PIP, unlock rows), `DESIGN_SYSTEM.md` (Locked note), `ARCHITECTURE.md` (decision list).
+
+## D. Done check (after publishing)
+CQL `space = PAS AND text ~ "<term>"` and `git grep -i` for: `switcher`, `X-Dev-User-Id`, `unlock`, `evidence`, `access request`, `9-box`, `11%`, `30/60/90`, `nominat`, `Entra` / `v2` (v2 only on the Future page and ADR-008). Zero hits outside history notes.
+
+---
+Content below is the page text to paste.
 
 ## Menu
 | Page | Employee | Manager | Admin |

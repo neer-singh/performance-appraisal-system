@@ -1,11 +1,14 @@
 stateDiagram-v2
   direction TB
   [*] --> NotStarted
-  NotStarted --> SelfDraft: employee starts (goals auto-lock)
+  NotStarted --> SelfDraft: employee starts
+  NotStarted --> SelfSubmitted: manager starts without self-appraisal (reason recorded)
   SelfDraft --> SelfSubmitted: employee submits
-  SelfSubmitted --> L1Submitted: L1 manager rates
-  SelfSubmitted --> L2Submitted: L1 rates, no L2 manager (L2 skipped)
-  L1Submitted --> L2Submitted: L2 rates + private note
-  L2Submitted --> Calibrated: admin calibrates
+  SelfSubmitted --> L1Submitted: manager rates
+  L1Submitted --> L2Submitted: senior manager reviews (skipped if none)
+  L2Submitted --> Calibrated: calibration (rating 1 to 5 + reason)
   Calibrated --> [*]
-  note right of Calibrated: Employee sees manager scores only now (ADR-013)
+  L1Submitted --> SelfSubmitted: send back with reason
+  L2Submitted --> L1Submitted: send back with reason
+  SelfSubmitted --> SelfDraft: send back to employee with reason
+  note right of Calibrated: Employee sees manager scores only now. Employee signs, then manager signs.

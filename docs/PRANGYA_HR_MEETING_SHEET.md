@@ -8,8 +8,8 @@
 ## 1. Implementation & Delivery Status (Phases 1–4 Built)
 - **Phase 1 (Implemented & Pushed):** Core Platform (`ApiGateway`, `OrgService`, `AppraisalService`, `NotificationService`) + **OKRs & Goals**, **Team Alignment**, **People & Cycles (Admin)**, **Goal Completion Funnel Analytics**
 - **Phase 2 (Implemented & Pushed):** **Self-Review**, **Manager Reviews (L1 & L2 Skip-Level)**, **Competency Assessment (`70/30` configurable split)**
-- **Phase 3 (Implemented & Pushed):** **360° Feedback (`>= 3` anonymity threshold)**, **Calibration**, **Compensation & Promos (`%`-only, `11%` cap)**
-- **Phase 4 (Implemented & Pushed):** **Growth Plans (PIP — 30/60/90 days, HR co-sign)** + **Statistical People Analytics (`Polars` + `SciPy` z-scores)**
+- **Phase 3 (Implemented & Pushed):** **360° Feedback (`>= 3` anonymity threshold)**, **Calibration**, **Compensation & Promos (`%`-only, no cap, budget per cycle)**
+- **Phase 4 (Implemented & Pushed):** **Growth Plans (PIP — steps with their own dates, Admin approval)** + **Statistical People Analytics (`Polars` + `SciPy` z-scores)**
 
 ---
 
@@ -40,14 +40,14 @@
 |---|---|---|---|---|
 | 1 | **Cycle Eligibility** | Active full-time staff included in cycle snapshot | Auto-exclude probation (&lt;3–6 mo) / notice period | Confirm eligibility rule |
 | 2 | **Goal Weightage** | Must sum to **100.00%** before submission (`DECIMAL(5,2)`) | Allow pro-rated KRAs for mid-year joiners | Confirm `100%` rule |
-| 3 | **Goal Lifecycle** | `Draft -> Submitted -> ChangesRequested -> Approved -> Locked` (Admin unlock requires audit reason) | Auto-lock on deadline without L1 approval | Confirm unlock governance |
+| 3 | **Goal Lifecycle** | `Draft -> Submitted -> ChangesRequested -> Approved -> Locked` (changes after approval need a manager-approved edit request) | Auto-lock on deadline without L1 approval | Decided 20 Dec 2026 |
 | 4 | **Review Routing** | **Employee -> L1 -> L2 Skip-Level** (auto-skips L2 if `L2ManagerId == null`) | Optional L2 sign-off only for extreme ratings | Confirm L2 routing |
 | 5 | **L2 Note Privacy** | `L2PrivateNotes` hidden from employees by default | Release summary after calibration lock | Confirm L2 note privacy |
 | 6 | **360° Feedback** | Answered by the manager (ADR-019): manager-raised, named, hidden from employee | — | — |
 | 7 | **Rating Scale & Split** | **1–5 scale**; **70% KRA + 30% Competency** (configurable via `AppraisalScoring`) | 60/40 or department-specific split | Confirm `70/30` split |
 | 8 | **Calibration Curve** | **Guideline Bell Curve (non-forced)** + one calibrated rating + logged audit changes | Strict forced distribution quota | Confirm non-forced curve |
 | 9 | **Compensation Privacy** | Stores **Increment `%` (no cap) & Promotion** only — zero raw CTC PII; `L1 -> L2 -> Admin` | Add encrypted CTC bands for Finance/Admin later | Confirm `%`-only rule |
-| 10 | **PIP Governance** | **30/60/90-day milestones**, mandatory separate HR/Admin co-sign + employee acknowledgement | Fixed duration or auto-trigger below rating 2 | Confirm co-sign rule |
+| 10 | **PIP Governance** | **steps with their own start and end dates**, mandatory separate HR/Admin co-sign + employee acknowledgement | Fixed duration or auto-trigger below rating 2 | Confirm co-sign rule |
 | 11 | **Mid-Cycle Transfers** | Freeze `cycle_employee_snapshots` at launch; Admin reassigns if needed | Dynamic transfer to incoming L1 immediately | Confirm snapshot rule |
 
 ---
