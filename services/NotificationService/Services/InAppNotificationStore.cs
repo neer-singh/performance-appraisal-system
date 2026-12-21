@@ -62,7 +62,7 @@ public sealed class InAppNotificationStore(IHubContext<NotificationHub> hubConte
             .Group($"{NotificationHub.UserGroupPrefix}{key}")
             .SendAsync("ReceiveNotification", item, ct);
 
-        logger.LogInformation("Pushed SignalR notification '{EventType}' to {Email}", eventType, key);
+        logger.LogInformation("Pushed SignalR notification '{EventType}'", eventType);
     }
 
     public List<InAppNotificationDto> GetForUser(string email)

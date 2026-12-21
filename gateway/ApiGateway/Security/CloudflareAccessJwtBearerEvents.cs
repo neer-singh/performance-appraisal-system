@@ -91,8 +91,7 @@ public sealed class CloudflareAccessJwtBearerEvents(
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
             logger.LogInformation(
-                "Cloudflare Access email {Email} is not yet linked to an active employee; issuing Pending principal.",
-                normalizedEmail);
+                "Cloudflare Access email is not yet linked to an active employee; issuing Pending principal.");
             List<Claim> pendingClaims = PluggableIdentityHandler.BuildClaims(new ResolvedIdentity
             {
                 Id = Guid.Empty,

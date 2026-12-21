@@ -50,6 +50,6 @@ public sealed class MailKitEmailSender(IConfiguration configuration, ILogger<Mai
         await client.SendAsync(message, ct);
         await client.DisconnectAsync(true, ct);
 
-        logger.LogInformation("Sent email '{Subject}' to {Recipient}", subject, toEmail);
+        logger.LogInformation("Sent an email notification.");
     }
 }

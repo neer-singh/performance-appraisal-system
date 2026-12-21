@@ -84,7 +84,7 @@ public sealed class EntraIdJwtBearerEvents(
                 return;
             }
 
-            logger.LogInformation("Microsoft account {Email} is not yet linked to an active employee; issuing Pending principal.", email);
+            logger.LogInformation("Microsoft account is not yet linked to an active employee; issuing Pending principal.");
             List<Claim> pendingClaims = PluggableIdentityHandler.BuildClaims(new ResolvedIdentity
             {
                 Id = Guid.Empty,
