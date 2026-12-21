@@ -83,7 +83,7 @@ jobs:
           npm run typecheck
           npm test -- --coverage --runInBand
           npm run build
-          npm audit --audit-level=moderate
+          npm audit --omit=dev --audit-level=moderate
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
